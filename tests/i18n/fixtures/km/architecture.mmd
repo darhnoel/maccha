@@ -1,0 +1,5 @@
+architecture-beta
+    group api(cloud)[សេវាកម្មខាងក្រោយ]
+    service web(server)[ម៉ាស៊ីនមេគេហទំព័រ] in api
+    service db(database)[មូលដ្ឋានទិន្នន័យអតិថិជននិងការបញ្ជាទិញ] in api
+    web:R --> L:db

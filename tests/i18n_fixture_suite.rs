@@ -6,6 +6,26 @@ use std::path::PathBuf;
 
 const LANGS: [&str; 6] = ["ja", "km", "km-en", "zh", "ko", "th"];
 const DIAGRAMS: [&str; 6] = ["flowchart", "sequence", "class", "state", "mindmap", "pie"];
+/// Khmer-only fixtures for the other 17 diagram types, so `km` covers all 23.
+const KM_EXTRA: [&str; 17] = [
+    "er",
+    "journey",
+    "timeline",
+    "gantt",
+    "requirement",
+    "gitgraph",
+    "c4",
+    "sankey",
+    "quadrant",
+    "zenuml",
+    "block",
+    "packet",
+    "kanban",
+    "architecture",
+    "radar",
+    "treemap",
+    "xychart",
+];
 
 fn fixture_path(lang: &str, diagram: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -22,6 +42,11 @@ fn all_fixtures() -> Vec<(String, Result<String, String>)> {
             let name = format!("{lang}/{diagram}.mmd");
             out.push((name, fs::read_to_string(&path).map_err(|e| e.to_string())));
         }
+    }
+    for diagram in KM_EXTRA {
+        let path = fixture_path("km", diagram);
+        let name = format!("km/{diagram}.mmd");
+        out.push((name, fs::read_to_string(&path).map_err(|e| e.to_string())));
     }
     out
 }

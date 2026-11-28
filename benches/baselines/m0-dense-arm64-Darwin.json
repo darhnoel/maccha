@@ -1,0 +1,17 @@
+{
+  "benches": {
+    "layout_edge_routing/dense_40_80": 7898779587.5,
+    "layout_edge_routing/dense_60_180": 21936168920.8,
+    "layout_edge_routing/dense_80_320": 67962972312.7,
+    "layout_edge_routing_grid_modes/grid/dense_40_80": 7122653445.8,
+    "layout_edge_routing_grid_modes/grid/dense_60_180": 21026314625.1,
+    "layout_edge_routing_grid_modes/grid/dense_80_320": 68913117204.1,
+    "layout_edge_routing_grid_modes/heuristic/dense_40_80": 6811831429.2,
+    "layout_edge_routing_grid_modes/heuristic/dense_60_180": 20340394845.9,
+    "layout_edge_routing_grid_modes/heuristic/dense_80_320": 68301520175.2
+  },
+  "machine": "arm64",
+  "name": "m0-dense",
+  "settings": "harness defaults: 10 samples, 100 ms warm-up, 300 ms measurement",
+  "system": "Darwin"
+}

@@ -15,6 +15,7 @@ mod pie;
 mod quadrant;
 mod radar;
 mod requirement;
+mod sankey;
 use crate::ir::{DiagramKind, Direction, Graph, NodeStyle, Subgraph};
 use anyhow::{Result, bail};
 use architecture::parse_architecture_diagram;
@@ -40,6 +41,7 @@ use quadrant::parse_quadrant_diagram;
 use radar::parse_radar_diagram;
 use regex::Regex;
 use requirement::parse_requirement_diagram;
+use sankey::parse_sankey_diagram;
 use std::collections::{HashMap, VecDeque};
 
 static INIT_RE: Lazy<Regex> =
@@ -1000,58 +1002,6 @@ fn split_args(input: &str) -> Vec<String> {
         args.push(trimmed.to_string());
     }
     args
-}
-
-fn parse_sankey_diagram(input: &str) -> Result<ParseOutput> {
-    let mut graph = Graph::new();
-    graph.kind = DiagramKind::Sankey;
-    graph.direction = Direction::LeftRight;
-    let (lines, init_config) = preprocess_input(input)?;
-
-    for raw_line in lines {
-        let line = raw_line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        let lower = line.to_ascii_lowercase();
-        if lower.starts_with("sankey") {
-            continue;
-        }
-        let parts = split_args(line);
-        if parts.len() < 3 {
-            continue;
-        }
-        let from = strip_quotes(parts[0].trim());
-        let to = strip_quotes(parts[1].trim());
-        let value = parts[2].trim();
-        if from.is_empty() || to.is_empty() {
-            continue;
-        }
-        graph.ensure_node(&from, None, Some(crate::ir::NodeShape::Rectangle));
-        graph.ensure_node(&to, None, Some(crate::ir::NodeShape::Rectangle));
-        let label = if value.is_empty() {
-            None
-        } else {
-            Some(value.to_string())
-        };
-        graph.edges.push(crate::ir::Edge {
-            from,
-            to,
-            label,
-            start_label: None,
-            end_label: None,
-            directed: true,
-            arrow_start: false,
-            arrow_end: true,
-            arrow_start_kind: None,
-            arrow_end_kind: None,
-            start_decoration: None,
-            end_decoration: None,
-            style: crate::ir::EdgeStyle::Solid,
-        });
-    }
-
-    Ok(ParseOutput { graph, init_config })
 }
 
 fn parse_zenuml_diagram(input: &str) -> Result<ParseOutput> {
@@ -2431,14 +2381,6 @@ mod tests {
         let parsed = parse_mermaid("timeline LR\n  2020 : Launch").unwrap();
         assert_eq!(parsed.graph.direction, Direction::LeftRight);
         assert_eq!(parsed.graph.timeline.direction, Some(Direction::LeftRight));
-    }
-
-    #[test]
-    fn parse_sankey_basic() {
-        let input = "sankey\n  A, B, 10\n  B, C, 5";
-        let parsed = parse_mermaid(input).unwrap();
-        assert_eq!(parsed.graph.kind, DiagramKind::Sankey);
-        assert_eq!(parsed.graph.edges.len(), 2);
     }
 
     #[test]

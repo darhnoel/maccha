@@ -9,6 +9,8 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build_freshness import SOURCE_ROOTS, sources_newer_than  # noqa: E402
 
 
 STRICT_METRICS = {
@@ -142,12 +144,7 @@ def bin_needs_rebuild(bin_path: Path):
     for path in candidates:
         if path.exists() and path.stat().st_mtime > bin_mtime:
             return True
-    src_dir = ROOT / "src"
-    if src_dir.exists():
-        for path in src_dir.rglob("*.rs"):
-            if path.stat().st_mtime > bin_mtime:
-                return True
-    return False
+    return sources_newer_than(bin_path, SOURCE_ROOTS)
 
 
 def build_release(bin_path: Path):

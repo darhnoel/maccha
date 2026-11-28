@@ -6,12 +6,15 @@ import html
 import json
 import os
 import subprocess
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build_freshness import SOURCE_ROOTS, sources_newer_than  # noqa: E402
 
 
 def run(cmd: List[str]) -> subprocess.CompletedProcess:
@@ -29,10 +32,7 @@ def mmdr_needs_rebuild(bin_path: Path) -> bool:
     for path in candidates:
         if path.exists() and path.stat().st_mtime > bin_mtime:
             return True
-    for path in (ROOT / "src").rglob("*.rs"):
-        if path.stat().st_mtime > bin_mtime:
-            return True
-    return False
+    return sources_newer_than(bin_path, SOURCE_ROOTS)
 
 
 def ensure_mmdr(bin_path: Path) -> None:

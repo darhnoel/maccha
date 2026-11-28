@@ -34,6 +34,7 @@
             ++ pkgs.lib.optionals pkgs.stdenv.isDarwin [
               pkgs.libiconv
             ];
+          cargoBuildFlags = [ "-p" "mmdr" ];
           doCheck = false;
           meta = {
             description = "Fast Mermaid diagram renderer in pure Rust - 23 diagram types, 100-1400x faster than mermaid-cli";

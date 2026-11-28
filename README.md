@@ -121,19 +121,21 @@ mmdr parses Mermaid syntax natively in Rust and renders directly to SVG. No brow
 ## Installation
 
 ```bash
-# crates.io (after the first mermaidrs release)
-cargo install mermaidrs
+# crates.io (after the first release)
+cargo install mmdr
 
 # From GitHub
-cargo install --git https://github.com/darhnoel/mermaid-rs
+cargo install --git https://github.com/darhnoel/mermaid-rs mmdr
 
 # From a local checkout
-cargo install --path .
+cargo install --path crates/mmdr
 
 # Nix (flake)
 nix run github:darhnoel/mermaid-rs -- --help
 nix profile install github:darhnoel/mermaid-rs
 ```
+
+Library users depend on the `mermaidrs` crate instead; the CLI lives in the `mmdr` crate.
 
 ## Quick Start
 
@@ -382,7 +384,7 @@ mermaidrs = "0.1.0"
 <details>
 <summary><strong>Minimal dependencies (for embedding)</strong></summary>
 
-For tools like Zola that only need SVG rendering, disable default features to avoid CLI and PNG dependencies:
+For tools like Zola that only need SVG rendering, disable default features to avoid the PNG dependencies. The CLI is a separate crate (`mmdr`), so the library never pulls in `clap`:
 
 ```toml
 [dependencies]
@@ -391,7 +393,6 @@ mermaidrs = { version = "0.1.0", default-features = false }
 
 | Feature | Default | Description |
 |:--------|:-------:|:------------|
-| `cli` | Yes | CLI binary and clap dependency |
 | `png` | Yes | PNG output via resvg/usvg |
 
 With current locked dependencies, this reduces the dependency graph from about 123 crates to about 71 crates.
@@ -467,7 +468,7 @@ println!("  Render: {}us", result.render_us);
 
 ```bash
 cargo test
-cargo run -- -i docs/diagrams/architecture.mmd -o target/out.svg -e svg
+cargo run -p mmdr -- -i docs/diagrams/architecture.mmd -o target/out.svg -e svg
 ```
 
 **Remote build/test over SSH (optional):**
@@ -487,7 +488,7 @@ touch your normal remote working copy unless you set `MMDR_REMOTE_DIR` to that p
 
 **Benchmarks:**
 ```bash
-cargo bench --features benchmark --bench renderer  # Microbenchmarks
+cargo bench -p mermaidrs --features benchmark --bench renderer  # Microbenchmarks
 cargo build --locked --release && python3 scripts/bench_compare.py  # full suite vs mermaid-cli
 python3 scripts/bench_render.py --help  # focused end-to-end PNG benchmark options
 ```

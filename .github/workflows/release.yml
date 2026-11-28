@@ -44,14 +44,15 @@ jobs:
         with:
           python-version: "3.x"
       - run: python3 scripts/check_repo.py
-      - run: cargo fmt -- --check
-      - run: cargo clippy --all-targets --all-features -- -D warnings
-      - run: cargo test --locked --all-features --lib --bins --tests --examples
-      - run: cargo test --locked --no-default-features --lib
-      - run: cargo test --locked --doc --all-features
-      - run: cargo build --locked --release --features cli
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - run: cargo test --locked --workspace --all-features --lib --bins --tests --examples
+      - run: cargo test --locked -p mermaidrs --no-default-features --lib
+      - run: cargo test --locked --workspace --doc --all-features
+      - run: cargo build --locked --release --bin mmdr
       - run: python3 scripts/hard_gate.py
-      - run: cargo publish --dry-run --locked
+      # mmdr cannot be dry-run packaged before mermaidrs is on crates.io
+      - run: cargo publish --dry-run --locked -p mermaidrs
 
   build:
     needs: verify-release
@@ -87,7 +88,7 @@ jobs:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
       - name: Build
-        run: cargo build --locked --release --target ${{ matrix.target }}
+        run: cargo build --locked --release --target ${{ matrix.target }} --bin mmdr
       - name: Verify binary version (unix)
         if: runner.os != 'Windows'
         run: |
@@ -130,16 +131,18 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
-      - id: check-published
-        name: Check if this version is already on crates.io
+      - id: check-mermaidrs
+        name: Check if mermaidrs is already on crates.io
+        env:
+          CRATE: mermaidrs
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           status="$(curl --retry 3 --retry-all-errors -sS -o crate-response.json -w '%{http_code}' \
-            "https://crates.io/api/v1/crates/mermaidrs/$VERSION")"
+            "https://crates.io/api/v1/crates/$CRATE/$VERSION")"
           case "$status" in
             200)
               echo "already_published=true" >> "$GITHUB_OUTPUT"
-              echo "mermaidrs $VERSION is already published on crates.io; skipping publish."
+              echo "$CRATE $VERSION is already published on crates.io; skipping publish."
               ;;
             404)
               echo "already_published=false" >> "$GITHUB_OUTPUT"
@@ -150,8 +153,35 @@ jobs:
               exit 1
               ;;
           esac
-      - name: Publish to crates.io
-        if: steps.check-published.outputs.already_published != 'true'
+      - name: Publish mermaidrs to crates.io
+        if: steps.check-mermaidrs.outputs.already_published != 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        run: cargo publish --locked
+        run: cargo publish --locked -p mermaidrs
+      - id: check-mmdr
+        name: Check if mmdr is already on crates.io
+        env:
+          CRATE: mmdr
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          status="$(curl --retry 3 --retry-all-errors -sS -o crate-response.json -w '%{http_code}' \
+            "https://crates.io/api/v1/crates/$CRATE/$VERSION")"
+          case "$status" in
+            200)
+              echo "already_published=true" >> "$GITHUB_OUTPUT"
+              echo "$CRATE $VERSION is already published on crates.io; skipping publish."
+              ;;
+            404)
+              echo "already_published=false" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "Unexpected crates.io response: HTTP $status" >&2
+              cat crate-response.json >&2
+              exit 1
+              ;;
+          esac
+      - name: Publish mmdr to crates.io
+        if: steps.check-mmdr.outputs.already_published != 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: cargo publish --locked -p mmdr

@@ -33,6 +33,11 @@ def check_markdown_links(errors: list[str]) -> None:
 def check_versions(errors: list[str]) -> None:
     cargo = tomllib.loads(read("Cargo.toml"))
     version = cargo["package"]["version"]
+    cli_version = tomllib.loads(read("crates/mmdr/Cargo.toml"))["package"]["version"]
+    if cli_version != version:
+        errors.append(
+            f"crates/mmdr/Cargo.toml: version {cli_version} differs from mermaidrs {version}"
+        )
     expected = {
         "README.md": [
             rf'mermaidrs = "{re.escape(version)}"',
@@ -141,7 +146,13 @@ def check_workflows(errors: list[str]) -> None:
         "cachix/install-nix-action@v31.10.7",
         "nix flake check --all-systems --no-build --print-build-logs",
         "nix build .#packages.x86_64-linux.default --print-build-logs",
-        "cargo test --locked --all-features --lib --bins --tests --examples",
+        "cargo fmt --all -- --check",
+        "cargo clippy --workspace --all-targets --all-features -- -D warnings",
+        "cargo check --locked -p mermaidrs --no-default-features",
+        "cargo check --locked -p mmdr --no-default-features",
+        "cargo test --locked --workspace --all-features --lib --bins --tests --examples",
+        "cargo package --locked -p mermaidrs",
+        "cargo build --locked --release --bin mmdr",
     ]
     for item in required_ci:
         if item not in ci:
@@ -154,8 +165,11 @@ def check_workflows(errors: list[str]) -> None:
         "verify-release:",
         "fetch-depth: 0",
         "git merge-base --is-ancestor",
-        "cargo build --locked --release --features cli",
-        "cargo publish --dry-run --locked",
+        "cargo build --locked --release --bin mmdr",
+        "cargo build --locked --release --target ${{ matrix.target }} --bin mmdr",
+        "cargo publish --dry-run --locked -p mermaidrs",
+        "cargo publish --locked -p mermaidrs",
+        "cargo publish --locked -p mmdr",
         'case "$status" in',
     ]
     for item in required_release:

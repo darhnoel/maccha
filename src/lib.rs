@@ -78,10 +78,9 @@
 //!
 //! ## Cargo Features
 //!
-//! - **`cli`** (default) - CLI binary support. Disable for library-only usage.
 //! - **`png`** (default) - PNG output via resvg. Disable for SVG-only usage.
 //! - **`scene`** (optional) - Renderer-neutral native vector commands via SVG/usvg
-//!   normalization. Independent of `png` and `cli`, with no rasterization.
+//!   normalization. Independent of `png`, with no rasterization.
 //!
 //! For minimal dependencies (e.g., embedding in other tools like Zola):
 //!
@@ -90,8 +89,6 @@
 //! mermaidrs = { version = "0.1.0", default-features = false }
 //! ```
 
-#[cfg(feature = "cli")]
-pub mod cli;
 pub mod config;
 mod edge_geometry;
 pub mod error;
@@ -424,10 +421,6 @@ pub fn render_with_detailed_timing(
         layout_stages,
     })
 }
-
-// Re-export cli::run for the binary
-#[cfg(feature = "cli")]
-pub use cli::run;
 
 #[cfg(test)]
 mod tests {

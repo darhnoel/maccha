@@ -474,3 +474,15 @@ sequenceDiagram
 
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn version_flag_reports_package_version() {
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_mmdr"))
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout).trim(),
+        format!("mmdr {}", env!("CARGO_PKG_VERSION"))
+    );
+}

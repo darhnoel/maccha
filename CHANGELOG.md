@@ -3,6 +3,7 @@
 ## mermaidrs v0.1.0 (unreleased)
 
 - Forked from mermaid-rs-renderer v0.3.1 (https://github.com/1jehuang/mermaid-rs-renderer) and renamed to `mermaidrs`. Entries below this one are the upstream project's history.
+- The CLI moved to the `mmdr` crate; `mermaidrs::run` and the `cli` feature are gone.
 
 ## v0.3.0 (2026-07-02)
 

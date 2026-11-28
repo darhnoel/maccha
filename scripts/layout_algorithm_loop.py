@@ -20,6 +20,8 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build_freshness import SOURCE_ROOTS, sources_newer_than  # noqa: E402
 DEFAULT_FIXTURES = [
     ROOT / "tests/fixtures/flowchart/ports_arrow_pathing_regression.mmd",
     ROOT / "tests/fixtures/flowchart/complex.mmd",
@@ -83,8 +85,9 @@ def binary_needs_rebuild(binary: Path) -> bool:
         return True
     stamp = binary.stat().st_mtime
     candidates = [ROOT / "Cargo.toml", ROOT / "Cargo.lock"]
-    candidates.extend((ROOT / "src").rglob("*.rs"))
-    return any(path.exists() and path.stat().st_mtime > stamp for path in candidates)
+    if any(path.exists() and path.stat().st_mtime > stamp for path in candidates):
+        return True
+    return sources_newer_than(binary, SOURCE_ROOTS)
 
 
 def ensure_binary(binary: Path) -> None:

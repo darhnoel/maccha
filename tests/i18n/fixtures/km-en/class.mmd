@@ -1,0 +1,7 @@
+classDiagram
+    class "Order ការបញ្ជាទិញ" as Order {
+        +order_id លេខកូដ
+        +confirm បញ្ជាក់()
+    }
+    class "Customer អតិថិជន" as Customer
+    Customer "1" --> "*" Order : បង្កើត order

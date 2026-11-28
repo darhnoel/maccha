@@ -1,0 +1,8 @@
+stateDiagram-v2
+    state "等待中" as Waiting
+    state "处理中" as Processing
+    state "已完成" as Done
+    [*] --> Waiting
+    Waiting --> Processing : 收到新订单以后先检查库存，然后立即开始处理
+    Processing --> Done : 已发货
+    Done --> [*]

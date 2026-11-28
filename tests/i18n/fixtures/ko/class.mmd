@@ -1,0 +1,7 @@
+classDiagram
+    class "주문" as Order {
+        +주문 번호
+        +구매 확정()
+    }
+    class "고객" as Customer
+    Customer "1" --> "*" Order : 웹사이트나 모바일 앱으로 주문

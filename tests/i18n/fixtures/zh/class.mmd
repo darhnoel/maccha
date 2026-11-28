@@ -1,0 +1,7 @@
+classDiagram
+    class "订单" as Order {
+        +订单编号
+        +确认购买()
+    }
+    class "顾客" as Customer
+    Customer "1" --> "*" Order : 通过网站或者手机应用下单

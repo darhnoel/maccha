@@ -1,0 +1,8 @@
+stateDiagram-v2
+    state "待機中" as Waiting
+    state "処理中" as Processing
+    state "完了" as Done
+    [*] --> Waiting
+    Waiting --> Processing : 新しい注文を受け取って在庫を確認したあと、すぐに処理を始める
+    Processing --> Done : 発送済み
+    Done --> [*]

@@ -1,0 +1,7 @@
+classDiagram
+    class "ការបញ្ជាទិញ" as Order {
+        +លេខកូដការបញ្ជាទិញ
+        +បញ្ជាក់ការទិញ()
+    }
+    class "អតិថិជន" as Customer
+    Customer "1" --> "*" Order : ធ្វើការបញ្ជាទិញឬកក់ទុកជាមុន

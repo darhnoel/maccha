@@ -1,0 +1,7 @@
+classDiagram
+    class "คำสั่งซื้อ" as Order {
+        +หมายเลขคำสั่งซื้อ
+        +ยืนยันการซื้อ()
+    }
+    class "ลูกค้า" as Customer
+    Customer "1" --> "*" Order : สั่งซื้อหรือจองล่วงหน้า

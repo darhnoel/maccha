@@ -1,0 +1,6 @@
+sequenceDiagram
+    participant C as Browser
+    participant S as API server
+    C->>S: ផ្ញើ POST request ដើម្បីបង្កើត order ថ្មី
+    S-->>C: ឆ្លើយតបជាមួយ status 201 និង invoice
+    Note over C,S: token នឹងផុតកំណត់ក្នុងរយៈពេល ២៤ ម៉ោង

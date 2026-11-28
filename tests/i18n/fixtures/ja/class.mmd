@@ -1,0 +1,7 @@
+classDiagram
+    class "注文" as Order {
+        +注文番号
+        +確定する()
+    }
+    class "顧客" as Customer
+    Customer "1" --> "*" Order : 注文する、または予約する

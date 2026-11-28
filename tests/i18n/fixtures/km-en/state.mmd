@@ -1,0 +1,8 @@
+stateDiagram-v2
+    state "Pending កំពុងរង់ចាំ" as Waiting
+    state "Processing កំពុងដំណើរការ" as Processing
+    state "Done បានបញ្ចប់" as Done
+    [*] --> Waiting
+    Waiting --> Processing : ទទួលបាន webhook ពី payment gateway
+    Processing --> Done : shipped រួចរាល់
+    Done --> [*]

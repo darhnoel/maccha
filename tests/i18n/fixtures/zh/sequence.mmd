@@ -1,0 +1,6 @@
+sequenceDiagram
+    participant C as 用户
+    participant S as 服务器
+    C->>S: 提交一个包含三件商品的订单，并选择明天送货
+    S-->>C: 订单已收到，发票稍后通过电子邮件发送。
+    Note over C,S: 请在二十四小时内完成付款，否则订单将被自动取消。

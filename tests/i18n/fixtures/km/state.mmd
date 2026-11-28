@@ -1,0 +1,8 @@
+stateDiagram-v2
+    state "កំពុងរង់ចាំ" as Waiting
+    state "កំពុងដំណើរការ" as Processing
+    state "បានបញ្ចប់" as Done
+    [*] --> Waiting
+    Waiting --> Processing : ទទួលបានការបញ្ជាទិញថ្មីហើយពិនិត្យមើលទំនិញក្នុងស្តុក
+    Processing --> Done : បានដឹកជញ្ជូនរួចរាល់
+    Done --> [*]

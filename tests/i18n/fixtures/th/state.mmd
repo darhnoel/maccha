@@ -1,0 +1,8 @@
+stateDiagram-v2
+    state "กำลังรอ" as Waiting
+    state "กำลังดำเนินการ" as Processing
+    state "เสร็จสิ้น" as Done
+    [*] --> Waiting
+    Waiting --> Processing : ได้รับคำสั่งซื้อใหม่แล้วตรวจสอบสินค้าในคลังก่อนเริ่มดำเนินการ
+    Processing --> Done : จัดส่งแล้ว
+    Done --> [*]

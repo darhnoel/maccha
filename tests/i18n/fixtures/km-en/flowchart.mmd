@@ -1,0 +1,5 @@
+flowchart TD
+    A["អ្នកប្រើប្រាស់ចូល login ទៅកាន់ dashboard ដោយប្រើ email និង password"] --> B{"password ត្រឹមត្រូវទេ?"}
+    B -->|OK| C["បង្ហាញ dashboard និង report ប្រចាំថ្ងៃ"]
+    B -->|Error| D["បង្ហាញ error message ហើយស្នើឱ្យបញ្ចូល password ម្តងទៀត"]
+    D --> A

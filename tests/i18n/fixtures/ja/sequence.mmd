@@ -1,0 +1,6 @@
+sequenceDiagram
+    participant C as ユーザー
+    participant S as サーバー
+    C->>S: 商品を三つ注文して、配送日を「明日」に指定する
+    S-->>C: 注文を受け付けました。請求書を送ります。
+    Note over C,S: 支払いは二十四時間以内に完了してください。期限を過ぎるとキャンセルされます。

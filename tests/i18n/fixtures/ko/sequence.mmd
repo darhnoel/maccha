@@ -1,0 +1,6 @@
+sequenceDiagram
+    participant C as 사용자
+    participant S as 서버
+    C->>S: 상품 세 개를 주문하고 배송 날짜를 내일로 지정합니다
+    S-->>C: 주문이 접수되었습니다. 청구서를 이메일로 보내드립니다.
+    Note over C,S: 결제는 이십사 시간 안에 완료해야 하며 그렇지 않으면 주문이 취소됩니다.

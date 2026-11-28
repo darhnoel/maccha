@@ -1,0 +1,8 @@
+stateDiagram-v2
+    state "대기 중" as Waiting
+    state "처리 중" as Processing
+    state "완료" as Done
+    [*] --> Waiting
+    Waiting --> Processing : 새 주문을 받으면 재고를 확인한 뒤 바로 처리를 시작합니다
+    Processing --> Done : 발송 완료
+    Done --> [*]

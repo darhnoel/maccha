@@ -158,20 +158,41 @@ fn collect_mmd(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-fn render_corpus(root: &Path) -> BTreeMap<String, String> {
+/// Every corpus fixture path, sorted.
+fn corpus_files(root: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     for dir in CORPUS_DIRS {
         collect_mmd(&root.join(dir), &mut files);
     }
     files.sort();
     files
+}
+
+/// Repo-relative, `/`-separated path of a corpus file.
+fn corpus_rel(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root)
+        .expect("corpus file under the manifest dir")
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+/// Snapshot names produced by more than one of `rel_paths`, sorted.
+fn duplicate_snapshot_names(rel_paths: &[String]) -> Vec<String> {
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    for rel in rel_paths {
+        *counts.entry(snapshot_name(rel)).or_default() += 1;
+    }
+    counts
+        .into_iter()
+        .filter_map(|(name, count)| (count > 1).then_some(name))
+        .collect()
+}
+
+fn render_corpus(root: &Path) -> BTreeMap<String, String> {
+    corpus_files(root)
         .iter()
         .map(|path| {
-            let rel = path
-                .strip_prefix(root)
-                .expect("corpus file under the manifest dir")
-                .to_string_lossy()
-                .replace('\\', "/");
+            let rel = corpus_rel(root, path);
             let source =
                 fs::read_to_string(path).unwrap_or_else(|err| panic!("reading {rel}: {err}"));
             (snapshot_name(&rel), render_snapshot(&source))
@@ -308,16 +329,28 @@ fn differs_reports_first_difference_byte_offset_with_context() {
 }
 
 #[test]
+fn duplicate_snapshot_names_reports_flattening_collisions() {
+    let rels = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    // `x__y/z.mmd` and `x/y__z.mmd` both flatten to `x__y__z.snap`.
+    assert_eq!(
+        duplicate_snapshot_names(&rels(&["x__y/z.mmd", "x/y__z.mmd", "other/ok.mmd"])),
+        vec!["x__y__z.snap".to_string()]
+    );
+    assert!(duplicate_snapshot_names(&rels(&["a/b.mmd", "a/c.mmd"])).is_empty());
+}
+
+#[test]
 fn snapshot_names_are_unique() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut files = Vec::new();
-    for dir in CORPUS_DIRS {
-        collect_mmd(&root.join(dir), &mut files);
-    }
+    let rels = corpus_files(root)
+        .iter()
+        .map(|path| corpus_rel(root, path))
+        .collect::<Vec<_>>();
+    assert!(!rels.is_empty(), "corpus is empty");
     assert_eq!(
-        render_corpus(root).len(),
-        files.len(),
-        "two corpus files flatten to the same snapshot name"
+        duplicate_snapshot_names(&rels),
+        Vec::<String>::new(),
+        "corpus files flatten to the same snapshot name"
     );
 }
 

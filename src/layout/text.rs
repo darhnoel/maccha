@@ -66,7 +66,7 @@ pub(super) fn measure_label_with_max_width(
         .iter()
         .map(|line| text_width(line, font_size, font_family, fast_metrics))
         .fold(0.0, f32::max);
-    let avg_char = average_char_width(font_family, font_size, fast_metrics);
+    let avg_char = average_char_width_px(font_family, font_size, fast_metrics);
     let guard_width = max_len as f32 * avg_char;
     // Keep the historical guard against under-measured font metrics. The
     // wrapping fix lives in `wrap_line`: oversized tokens are split before
@@ -455,7 +455,7 @@ fn fallback_text_width(text: &str, font_size: f32) -> f32 {
     width * font_size
 }
 
-fn average_char_width(font_family: &str, font_size: f32, fast_metrics: bool) -> f32 {
+fn average_char_width_px(font_family: &str, font_size: f32, fast_metrics: bool) -> f32 {
     if fast_metrics {
         return font_size * 0.56;
     }
@@ -468,7 +468,7 @@ fn max_label_width_px(
     font_family: &str,
     fast_metrics: bool,
 ) -> f32 {
-    let avg_char = average_char_width(font_family, font_size, fast_metrics);
+    let avg_char = average_char_width_px(font_family, font_size, fast_metrics);
     (max_chars.max(1) as f32) * avg_char
 }
 

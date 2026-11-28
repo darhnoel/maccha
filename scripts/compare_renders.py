@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Check that HEAD renders every fixture byte-identically to a base commit.
 
-Builds `mmdr` at --base REF (in a temporary git worktree under
-target/compare/base) and at the current checkout, renders the whole fixture
+Builds `mmdr` at --base REF (in a temporary git worktree outside the repo,
+so cargo never sees this checkout as a parent workspace) and at the current checkout, renders the whole fixture
 corpus with both binaries from the current checkout's root, and compares exit
 code, stdout and stderr. Prints one `DIFF <fixture>` line per difference, then
-`<N> fixtures, <D> differences`; exits 1 if D > 0.
+`<N> fixtures, <D> differences`; exits 1 if D > 0, 2 on a tool failure or an
+empty corpus.
 
 Usage: python3 scripts/compare_renders.py --base REF
 """
@@ -14,8 +15,10 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,6 +44,13 @@ def corpus(root: Path) -> list[str]:
 def differences(base: dict[str, Result], head: dict[str, Result]) -> list[str]:
     """Sorted fixtures whose (exit code, stdout, stderr) differ."""
     return sorted(k for k in base.keys() | head.keys() if base.get(k) != head.get(k))
+
+
+def exit_code(total: int, diffs: int) -> int:
+    """2 for an empty corpus, 1 if any fixture differs, else 0."""
+    if total == 0:
+        return 2
+    return 1 if diffs > 0 else 0
 
 
 def build(worktree: Path, target_dir: Path) -> Path:
@@ -74,37 +84,39 @@ def main() -> int:
     args = ap.parse_args()
 
     compare_dir = ROOT / "target" / "compare"
-    base_tree = compare_dir / "base"
     compare_dir.mkdir(parents=True, exist_ok=True)
-
-    # Remove a stale worktree left by an interrupted run.
-    if base_tree.exists():
-        subprocess.run(
-            ["git", "worktree", "remove", "--force", str(base_tree)],
-            cwd=ROOT,
-            capture_output=True,
-        )
-    _git("worktree", "prune")
+    tmp = Path(tempfile.mkdtemp(prefix="mermaidrs-compare-"))
+    base_tree = tmp / "base"
 
     try:
+        _git("worktree", "prune")
         _git("worktree", "add", "--detach", str(base_tree), args.base)
         base_bin = build(base_tree, compare_dir / "target-base")
         head_bin = build(ROOT, compare_dir / "target-head")
         files = corpus(ROOT)
         base = render_all(base_bin, ROOT, files)
         head = render_all(head_bin, ROOT, files)
+    except subprocess.CalledProcessError as e:
+        cmd = " ".join(map(str, e.cmd))
+        print(f"error: `{cmd}` failed with exit code {e.returncode}", file=sys.stderr)
+        return 2
     finally:
         subprocess.run(
             ["git", "worktree", "remove", "--force", str(base_tree)],
             cwd=ROOT,
             capture_output=True,
         )
+        shutil.rmtree(tmp, ignore_errors=True)
+        subprocess.run(["git", "worktree", "prune"], cwd=ROOT, capture_output=True)
 
+    if not files:
+        print("error: no fixtures found", file=sys.stderr)
+        return exit_code(0, 0)
     diffs = differences(base, head)
     for f in diffs:
         print(f"DIFF {f}")
     print(f"{len(files)} fixtures, {len(diffs)} differences")
-    return 1 if diffs else 0
+    return exit_code(len(files), len(diffs))
 
 
 if __name__ == "__main__":

@@ -1,3 +1,4 @@
+mod util;
 use crate::config::LayoutConfig;
 #[cfg(feature = "png")]
 use crate::config::RenderConfig;
@@ -15,6 +16,7 @@ use serde::Serialize;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::path::Path;
+use util::{edge_dom_id, escape_xml, link_attrs, normalize_font_family};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct SvgDimensions {
@@ -59,10 +61,6 @@ fn fit_dimensions_to_preferred_ratio(
         height = width / target_ratio;
     }
     (width.max(1.0), height.max(1.0))
-}
-
-fn edge_dom_id(edge_idx: usize) -> String {
-    format!("edge-{edge_idx}")
 }
 
 /// How many pixels the arrowhead marker penetrates past the path endpoint.
@@ -2359,20 +2357,6 @@ fn render_error(layout: &ErrorLayout, _theme: &Theme, _config: &LayoutConfig) ->
     svg.push_str("</g>");
 
     svg
-}
-
-fn normalize_font_family(font_family: &str) -> String {
-    let normalized = font_family
-        .split(',')
-        .map(|part| part.trim().trim_matches('\'').trim_matches('"'))
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join(",");
-    if normalized.is_empty() {
-        "sans-serif".to_string()
-    } else {
-        normalized
-    }
 }
 
 fn error_style_block(theme: &Theme) -> String {
@@ -6007,15 +5991,6 @@ pub fn write_output_png(
     Ok(())
 }
 
-fn escape_xml(input: &str) -> String {
-    input
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&apos;")
-}
-
 #[cfg(feature = "png")]
 fn parse_hex_color(input: &str) -> Option<resvg::tiny_skia::Color> {
     let color = input.trim();
@@ -6046,41 +6021,6 @@ fn parse_hex_color(input: &str) -> Option<resvg::tiny_skia::Color> {
         _ => return None,
     };
     Some(resvg::tiny_skia::Color::from_rgba8(r, g, b, a))
-}
-
-fn safe_link_url(url: &str) -> Option<&str> {
-    let url = url.trim();
-    if url.is_empty() || url.chars().any(|ch| ch.is_ascii_control()) {
-        return None;
-    }
-
-    // A colon before the first path/query/fragment delimiter denotes a URI
-    // scheme. Keep normal relative links, but allow only non-executable
-    // schemes when Mermaid input is rendered into an embeddable SVG.
-    let delimiter = url.find(['/', '?', '#']).unwrap_or(url.len());
-    if let Some(colon) = url.find(':').filter(|colon| *colon < delimiter) {
-        let scheme = &url[..colon];
-        if !matches!(
-            scheme.to_ascii_lowercase().as_str(),
-            "http" | "https" | "mailto" | "tel"
-        ) {
-            return None;
-        }
-    }
-    Some(url)
-}
-
-fn link_attrs(link: &crate::ir::NodeLink) -> Option<String> {
-    let url = escape_xml(safe_link_url(&link.url)?);
-    let mut attrs = format!("href=\"{}\" xlink:href=\"{}\"", url, url);
-    if let Some(target) = link.target.as_deref() {
-        let target = escape_xml(target);
-        attrs.push_str(&format!(" target=\"{}\"", target));
-        if target == "_blank" {
-            attrs.push_str(" rel=\"noopener noreferrer\"");
-        }
-    }
-    Some(attrs)
 }
 
 fn edge_decoration_svg(
@@ -7079,12 +7019,6 @@ mod tests {
         let path = rounded_polyline_path(&[(0.0, 0.0), (20.0, 0.0), (40.0, 0.0)], 10.0);
 
         assert_eq!(path, "M 0.000,0.000 L 20.000,0.000 L 40.000,0.000");
-    }
-
-    #[test]
-    fn normalize_font_family_falls_back_for_blank_input() {
-        assert_eq!(normalize_font_family(""), "sans-serif");
-        assert_eq!(normalize_font_family("  ,  , "), "sans-serif");
     }
 
     #[test]

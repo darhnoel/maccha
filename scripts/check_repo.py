@@ -156,7 +156,7 @@ def check_workflows(errors: list[str]) -> None:
         "MERMAIDRS_SNAPSHOTS=check cargo test --locked -p mermaidrs --test snapshot_suite -- --ignored",
         "cargo check --locked -p mmdr --no-default-features",
         "cargo test --locked --workspace --all-features --lib --bins --tests --examples",
-        "cargo package --locked -p mermaidrs",
+        "cargo package --locked -p mermaidrs -p mmdr",
         "cargo build --locked --release --bin mmdr",
     ]
     for item in required_ci:
@@ -172,7 +172,7 @@ def check_workflows(errors: list[str]) -> None:
         "git merge-base --is-ancestor",
         "cargo build --locked --release --bin mmdr",
         "cargo build --locked --release --target ${{ matrix.target }} --bin mmdr",
-        "cargo publish --dry-run --locked -p mermaidrs",
+        "cargo publish --dry-run --locked -p mermaidrs -p mmdr",
         "cargo publish --locked -p mermaidrs",
         "cargo publish --locked -p mmdr",
         'case "$status" in',

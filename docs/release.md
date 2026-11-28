@@ -27,10 +27,10 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace --all-features --lib --bins --tests --examples
 cargo test --locked -p mermaidrs --no-default-features --lib
 cargo test --locked --workspace --doc --all-features
-cargo package --locked -p mermaidrs   # mmdr cannot be packaged before mermaidrs is on crates.io
+cargo package --locked -p mermaidrs -p mmdr   # mmdr is verified against the locally packaged mermaidrs
 cargo build --locked --release --bin mmdr
 python3 scripts/hard_gate.py
-cargo publish --dry-run --locked -p mermaidrs
+cargo publish --dry-run --locked -p mermaidrs -p mmdr
 ```
 4. Commit and push to `master`.
 5. Verify the tree is clean, derive the version from Cargo metadata, then create
@@ -53,6 +53,8 @@ Workflow: `.github/workflows/release.yml`
 - Publishes `mermaidrs`, then `mmdr`, to crates.io.
 - Verifies tag version matches `Cargo.toml`.
 - Verifies the tagged commit is reachable from `master` and reruns release gates.
+- Dry-run packages and verifies both crates (`mmdr` against the locally packaged
+  `mermaidrs`) before any publish.
 - Skips the publish of each crate whose exact version already exists.
 
 ## Verify publish
@@ -71,7 +73,7 @@ token only for the current shell and publish the locked dependency graph:
 ```bash
 read -rsp "crates.io token: " CARGO_REGISTRY_TOKEN && echo
 export CARGO_REGISTRY_TOKEN
-cargo publish --dry-run --locked -p mermaidrs
+cargo publish --dry-run --locked -p mermaidrs -p mmdr
 cargo publish --locked -p mermaidrs
 cargo publish --locked -p mmdr
 unset CARGO_REGISTRY_TOKEN

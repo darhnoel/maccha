@@ -51,8 +51,9 @@ jobs:
       - run: cargo test --locked --workspace --all-features --lib --bins --tests --examples --no-fail-fast
       - run: cargo test --locked -p mermaidrs --no-default-features --lib
       - run: cargo test --locked --workspace --doc --all-features
-      # mmdr cannot be packaged before mermaidrs is on crates.io
-      - run: cargo package --locked -p mermaidrs
+      # Packages both crates; mmdr is verified against the locally packaged
+      # mermaidrs, so it need not be on crates.io yet.
+      - run: cargo package --locked -p mermaidrs -p mmdr
       - name: Test compile packaged crate
         run: |
           set -euo pipefail

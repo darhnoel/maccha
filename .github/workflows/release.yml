@@ -51,8 +51,9 @@ jobs:
       - run: cargo test --locked --workspace --doc --all-features
       - run: cargo build --locked --release --bin mmdr
       - run: python3 scripts/hard_gate.py
-      # mmdr cannot be dry-run packaged before mermaidrs is on crates.io
-      - run: cargo publish --dry-run --locked -p mermaidrs
+      # Package and verify both crates (mmdr against the locally packaged
+      # mermaidrs) before anything is published.
+      - run: cargo publish --dry-run --locked -p mermaidrs -p mmdr
 
   build:
     needs: verify-release

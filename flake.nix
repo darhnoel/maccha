@@ -1,5 +1,5 @@
 {
-  description = "Fast Mermaid diagram renderer in pure Rust - 23 diagram types, 100-1400x faster than mermaid-cli";
+  description = "Fast Mermaid diagram renderer in pure Rust - 23 diagram types";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
@@ -37,7 +37,7 @@
           cargoBuildFlags = [ "-p" "mmdr" ];
           doCheck = false;
           meta = {
-            description = "Fast Mermaid diagram renderer in pure Rust - 23 diagram types, 100-1400x faster than mermaid-cli";
+            description = "Fast Mermaid diagram renderer in pure Rust - 23 diagram types";
             homepage = "https://github.com/darhnoel/mermaid-rs";
             license = pkgs.lib.licenses.mit;
             mainProgram = "mmdr";

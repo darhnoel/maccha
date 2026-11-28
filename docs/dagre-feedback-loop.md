@@ -115,7 +115,7 @@ The loop is only sound if metrics are bit-reproducible:
   dependence in layout code. Any stochastic search inside the layout
   algorithm must use a fixed seed derived from the fixture content hash.
 - Font metrics come from the bundled deterministic text measurement
-  (`src/text_metrics.rs`), never from system font fallback, when the loop
+  (`src/text/metrics.rs`), never from system font fallback, when the loop
   runs. The runner sets the same config (`tests/fixtures/modern-config.json`)
   recorded in `tests/quality_baseline.json`.
 - Mermaid-cli outputs are not assumed deterministic. They are cached by

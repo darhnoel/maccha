@@ -384,7 +384,7 @@ mermaidrs = "0.1.0"
 <details>
 <summary><strong>Minimal dependencies (for embedding)</strong></summary>
 
-For tools like Zola that only need SVG rendering, disable default features to avoid the PNG dependencies.:
+For tools like Zola that only need SVG rendering, disable default features to avoid the PNG dependencies:
 
 ```toml
 [dependencies]

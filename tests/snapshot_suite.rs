@@ -6,7 +6,8 @@
 //! (GitHub Actions `ubuntu-24.04`), selected with `MERMAIDRS_SNAPSHOTS`:
 //!
 //! * `check`  – compare and fail on any missing, orphan or differing snapshot
-//! * `update` – rewrite `tests/snapshots/*.snap` from the current renderer
+//! * `update` – rewrite `tests/snapshots/*.snap` from the current renderer;
+//!   refused off Linux unless `MERMAIDRS_SNAPSHOTS_FORCE=1`
 //!
 //! The gate test is `#[ignore]`d, so a plain `cargo test` on another machine
 //! reports it as ignored instead of passing it; CI runs it with `-- --ignored`.
@@ -22,6 +23,8 @@ const CORPUS_DIRS: [&str; 3] = [
     "docs/comparison_sources",
     "benches/fixtures",
 ];
+const CONTEXT_CHARS: usize = 40;
+const FORCE_VAR: &str = "MERMAIDRS_SNAPSHOTS_FORCE";
 const SNAPSHOT_DIR: &str = "tests/snapshots";
 const ENV_VAR: &str = "MERMAIDRS_SNAPSHOTS";
 const LENIENT_MARKER: &str = "--- lenient render (strict validation failed) ---\n";
@@ -82,19 +85,53 @@ fn lenient_render(source: &str) -> anyhow::Result<String> {
     Ok(mermaidrs::render_svg(&layout_result, &theme, &layout))
 }
 
+/// Byte offset of the first difference between two strings, backed off to a
+/// char boundary so it can be used to slice either one.
+fn first_difference(a: &str, b: &str) -> usize {
+    let mut offset = a
+        .bytes()
+        .zip(b.bytes())
+        .position(|(x, y)| x != y)
+        .unwrap_or_else(|| a.len().min(b.len()));
+    while !a.is_char_boundary(offset) || !b.is_char_boundary(offset) {
+        offset -= 1;
+    }
+    offset
+}
+
+/// Up to `CONTEXT_CHARS` characters on each side of `offset`, newlines escaped.
+fn context(text: &str, offset: usize) -> String {
+    let start = text[..offset]
+        .char_indices()
+        .rev()
+        .take(CONTEXT_CHARS)
+        .last()
+        .map_or(offset, |(i, _)| i);
+    let end = text[offset..]
+        .char_indices()
+        .nth(CONTEXT_CHARS)
+        .map_or(text.len(), |(i, _)| offset + i);
+    text[start..end].escape_debug().to_string()
+}
+
+/// Recording rewrites the reference snapshots, which only the Linux reference
+/// runner may do: other platforms have different fonts.
+fn may_record(os: &str, force: bool) -> bool {
+    os == "linux" || force
+}
+
 fn compare(expected: &BTreeMap<String, String>, actual: &BTreeMap<String, String>) -> Vec<String> {
     let mut problems = Vec::new();
     for (name, current) in actual {
         match expected.get(name) {
             None => problems.push(format!("missing snapshot: {name}")),
             Some(recorded) if recorded != current => {
-                let line = recorded
-                    .lines()
-                    .zip(current.lines())
-                    .position(|(a, b)| a != b)
-                    .unwrap_or_else(|| recorded.lines().count().min(current.lines().count()))
-                    + 1;
-                problems.push(format!("differs: {name} (first difference at line {line})"));
+                let offset = first_difference(recorded, current);
+                problems.push(format!(
+                    "differs: {name} (first difference at byte {offset}: expected `{}`, actual `{}`)",
+                    context(recorded, offset),
+                    context(current, offset)
+                ));
             }
             Some(_) => {}
         }
@@ -176,6 +213,12 @@ fn fixture_svgs_match_reference_snapshots() {
     let snapshot_dir = root.join(SNAPSHOT_DIR);
     match mode {
         Mode::Update => {
+            let os = std::env::consts::OS;
+            let force = std::env::var(FORCE_VAR).as_deref() == Ok("1");
+            assert!(
+                may_record(os, force),
+                "refusing to record snapshots on {os} (set {FORCE_VAR}=1 to override)"
+            );
             fs::create_dir_all(&snapshot_dir).expect("creating tests/snapshots");
             for name in load_snapshots(&snapshot_dir).keys() {
                 fs::remove_file(snapshot_dir.join(name)).expect("removing old snapshot");
@@ -243,6 +286,47 @@ fn check_mode_reports_missing_and_orphan_snapshots() {
     assert!(problems.contains(&"orphan snapshot: gone.snap".to_string()));
     assert!(problems.iter().any(|p| p.starts_with("differs: a.snap")));
     assert_eq!(problems.len(), 3);
+}
+
+#[test]
+fn differs_reports_first_difference_byte_offset_with_context() {
+    let expected = BTreeMap::from([("a.snap".to_string(), "abcdefgX".to_string())]);
+    let actual = BTreeMap::from([("a.snap".to_string(), "abcdefgY".to_string())]);
+    let problems = compare(&expected, &actual);
+    assert_eq!(problems.len(), 1);
+    assert!(
+        problems[0].starts_with("differs: a.snap (first difference at byte 7: "),
+        "{}",
+        problems[0]
+    );
+    assert!(
+        problems[0].contains("expected `abcdefgX`"),
+        "{}",
+        problems[0]
+    );
+    assert!(problems[0].contains("actual `abcdefgY`"), "{}", problems[0]);
+}
+
+#[test]
+fn snapshot_names_are_unique() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut files = Vec::new();
+    for dir in CORPUS_DIRS {
+        collect_mmd(&root.join(dir), &mut files);
+    }
+    assert_eq!(
+        render_corpus(root).len(),
+        files.len(),
+        "two corpus files flatten to the same snapshot name"
+    );
+}
+
+#[test]
+fn recording_is_refused_off_linux_unless_forced() {
+    assert!(may_record("linux", false));
+    assert!(!may_record("macos", false));
+    assert!(!may_record("windows", false));
+    assert!(may_record("macos", true));
 }
 
 #[test]

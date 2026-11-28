@@ -29,6 +29,7 @@ import json
 import os
 import platform
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -51,6 +52,13 @@ def collect(criterion_dir: Path, baseline: str) -> dict[str, float]:
         data = json.loads(estimates.read_text(encoding="utf-8"))
         results[key] = float(data["mean"]["point_estimate"])
     return results
+
+
+def clear_baseline(criterion_dir: Path, baseline: str) -> None:
+    """Remove every saved `<baseline>` directory so stale runs cannot leak in."""
+    for stale in list(criterion_dir.glob(f"**/{baseline}")):
+        if stale.is_dir():
+            shutil.rmtree(stale)
 
 
 def regressions(
@@ -90,6 +98,7 @@ def bench_command(name: str, bench_filter: str | None) -> tuple[list[str], dict[
 
 def run_benches(name: str, bench_filter: str | None) -> dict[str, float]:
     command, env = bench_command(name, bench_filter)
+    clear_baseline(CRITERION_DIR, name)
     subprocess.run(command, cwd=ROOT, env=env, check=True)
     return collect(CRITERION_DIR, name)
 
@@ -102,7 +111,7 @@ def filtered(values: dict[str, float], bench_filter: str | None) -> dict[str, fl
 
 
 def record(args: argparse.Namespace) -> int:
-    results = run_benches(args.name, args.filter)
+    results = filtered(run_benches(args.name, args.filter), args.filter)
     if not results:
         print("no Criterion results found", file=sys.stderr)
         return 1

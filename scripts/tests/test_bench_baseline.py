@@ -1,10 +1,14 @@
 """Tests for scripts/bench_baseline.py (stdlib unittest)."""
 
+import argparse
+import contextlib
+import io
 import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -22,6 +26,41 @@ class CollectTest(unittest.TestCase):
             self.assertEqual(
                 bb.collect(Path(d), "m0"), {"render_svg/flowchart_small": 1234.5}
             )
+
+
+class ClearBaselineTest(unittest.TestCase):
+    def test_stale_baseline_dirs_are_cleared(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            stale = [
+                root / "render_svg" / "flowchart_small" / "m0",
+                root / "layout_edge_routing" / "dense" / "m0",
+            ]
+            keep = root / "render_svg" / "flowchart_small" / "other"
+            for p in stale + [keep]:
+                p.mkdir(parents=True)
+                (p / "estimates.json").write_text("{}")
+            bb.clear_baseline(root, "m0")
+            self.assertFalse(any(p.exists() for p in stale))
+            self.assertTrue(keep.exists())
+            self.assertEqual(bb.collect(root, "m0"), {})
+
+
+class RecordTest(unittest.TestCase):
+    def test_record_applies_filter(self):
+        results = {"render_svg/a": 1.0, "layout_edge_routing/b": 2.0}
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            args = argparse.Namespace(name="t", filter=bb.FAST_GROUPS)
+            with (
+                mock.patch.object(bb, "ROOT", root),
+                mock.patch.object(bb, "BASELINE_DIR", root / "baselines"),
+                mock.patch.object(bb, "run_benches", return_value=results),
+            ):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(bb.record(args), 0)
+            out = next((root / "baselines").glob("t-*.json"))
+            self.assertEqual(json.loads(out.read_text())["benches"], {"render_svg/a": 1.0})
 
 
 class CompareTest(unittest.TestCase):

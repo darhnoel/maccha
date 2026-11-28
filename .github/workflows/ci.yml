@@ -89,6 +89,7 @@ jobs:
         run: |
           MERMAIDRS_SNAPSHOTS=update cargo test --locked -p mermaidrs --test snapshot_suite -- --ignored
           python3 scripts/font_fingerprint.py > tests/snapshots/ENVIRONMENT.txt
+          git status --short tests/snapshots | head -50
       - uses: actions/upload-artifact@v4
         if: ${{ inputs.record_snapshots }}
         with:

@@ -1,4 +1,5 @@
-use super::{extract_leading_decoration, mask_bracket_content, strip_quotes};
+use super::flowchart::extract_leading_decoration;
+use super::{mask_bracket_content, strip_quotes};
 use crate::ir::{Direction, Graph};
 use once_cell::sync::Lazy;
 use regex::Regex;

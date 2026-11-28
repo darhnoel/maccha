@@ -1,8 +1,8 @@
 //! Unicode width classification shared between layout-time fast metrics and
 //! glyph-advance text measurement.
 //!
-//! Both `layout::text::fallback_text_width` and
-//! `text_metrics::FontFace::measure_width` need to identify CJK ideographs,
+//! Both `text::width::fallback_text_width` and
+//! `text::metrics::FontFace::measure_width` need to identify CJK ideographs,
 //! emoji, and emoji-cluster glue (ZWJ, variation selectors, skin-tone
 //! modifiers, regional-indicator flag pairs, keycap sequences) so they can
 //! agree on per-glyph widths. This module owns the codepoint tables and the

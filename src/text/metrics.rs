@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use ttf_parser::{Face, GlyphId};
 
-use crate::unicode_width::{Cluster, consume_cluster, is_cjk_wide_char};
+use crate::text::unicode_width::{Cluster, consume_cluster, is_cjk_wide_char};
 
 static TEXT_MEASURER: Lazy<Mutex<TextMeasurer>> = Lazy::new(|| Mutex::new(TextMeasurer::new()));
 const FONT_CACHE_VERSION: &str = "v2-font-family-case";

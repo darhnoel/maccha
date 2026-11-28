@@ -2,7 +2,7 @@ use super::text::text_block_svg_with_font_size;
 use super::util::{escape_xml, normalize_font_family};
 use crate::config::LayoutConfig;
 use crate::layout::PieData;
-use crate::text_metrics;
+use crate::text::metrics;
 use crate::theme::Theme;
 
 pub(super) fn render_pie(pie: &PieData, theme: &Theme, config: &LayoutConfig) -> String {
@@ -93,7 +93,7 @@ pub(super) fn render_pie(pie: &PieData, theme: &Theme, config: &LayoutConfig) ->
         let font_size = theme.pie_section_text_size;
         let arc_len = radius * span;
         let percent_width =
-            text_metrics::measure_text_width(&percent_text, font_size, theme.font_family.as_str())
+            metrics::measure_text_width(&percent_text, font_size, theme.font_family.as_str())
                 .unwrap_or(percent_text.chars().count() as f32 * font_size * 0.55);
         let outside = !suppress_outside_labels
             && crate::layout::pie_label_is_outside(arc_len, percent_width, span);
@@ -206,7 +206,7 @@ pub(super) fn render_pie(pie: &PieData, theme: &Theme, config: &LayoutConfig) ->
                 lx = label_x,
                 ly = label.y
             ));
-            let label_width = text_metrics::measure_text_width(
+            let label_width = metrics::measure_text_width(
                 label.text.as_str(),
                 label.font_size,
                 theme.font_family.as_str(),

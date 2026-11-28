@@ -733,7 +733,7 @@ fn estimate_text_width(text: &str, font_size: f32, font_family: &str, fast_metri
     if fast_metrics && text.is_ascii() {
         return text.chars().map(c4_char_width_factor).sum::<f32>() * font_size;
     }
-    text_metrics::measure_text_width(text, font_size, font_family)
+    metrics::measure_text_width(text, font_size, font_family)
         .unwrap_or_else(|| text.chars().map(c4_char_width_factor).sum::<f32>() * font_size)
 }
 

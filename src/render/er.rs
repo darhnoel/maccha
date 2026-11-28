@@ -2,7 +2,7 @@ use super::text::{is_divider_line, text_block_svg_anchor, text_lines_svg};
 use super::util::{escape_xml, normalize_font_family};
 use crate::config::LayoutConfig;
 use crate::layout::TextBlock;
-use crate::text_metrics;
+use crate::text::metrics;
 use crate::theme::Theme;
 
 pub(super) fn render_er_node_label(
@@ -90,12 +90,9 @@ pub(super) fn render_er_node_label(
                 use_columns = false;
                 break;
             }
-            let width = text_metrics::measure_text_width(
-                first,
-                theme.font_size,
-                theme.font_family.as_str(),
-            )
-            .unwrap_or(first.chars().count() as f32 * theme.font_size * 0.6);
+            let width =
+                metrics::measure_text_width(first, theme.font_size, theme.font_family.as_str())
+                    .unwrap_or(first.chars().count() as f32 * theme.font_size * 0.6);
             max_type_width = max_type_width.max(width);
             parsed.push((*idx, first.to_string(), rest.to_string()));
         }
@@ -251,7 +248,7 @@ fn er_badge_svg(
 ) -> (String, f32) {
     let font_family = normalize_font_family(font_family);
     let pad_x = (font_size * 0.45).max(4.0);
-    let text_width = text_metrics::measure_text_width(text, font_size * 0.72, &font_family)
+    let text_width = metrics::measure_text_width(text, font_size * 0.72, &font_family)
         .unwrap_or(font_size * 0.9);
     let width = text_width + pad_x * 2.0;
     let height = (font_size * 0.9).max(10.0);
@@ -360,12 +357,11 @@ pub(super) fn render_er_node(
     for attr in &attrs {
         if !attr.data_type.is_empty()
             && let Some(width) =
-                text_metrics::measure_text_width(&attr.data_type, font_size, &theme.font_family)
+                metrics::measure_text_width(&attr.data_type, font_size, &theme.font_family)
         {
             max_type_width = max_type_width.max(width);
         }
-        if let Some(width) =
-            text_metrics::measure_text_width(&attr.name, font_size, &theme.font_family)
+        if let Some(width) = metrics::measure_text_width(&attr.name, font_size, &theme.font_family)
         {
             max_name_width = max_name_width.max(width);
         }
@@ -373,7 +369,7 @@ pub(super) fn render_er_node(
             let mut row_badge_width = 0.0f32;
             for key in attr.keys.iter().take(2) {
                 let text_width =
-                    text_metrics::measure_text_width(key, font_size * 0.72, &theme.font_family)
+                    metrics::measure_text_width(key, font_size * 0.72, &theme.font_family)
                         .unwrap_or(font_size * 0.9);
                 let badge_width = text_width + (font_size * 0.45).max(4.0) * 2.0;
                 row_badge_width += badge_width + font_size * 0.4;

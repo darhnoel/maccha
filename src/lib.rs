@@ -99,9 +99,8 @@ pub mod parser;
 pub mod render;
 #[cfg(feature = "scene")]
 pub mod scene;
-mod text_metrics;
+pub(crate) mod text;
 pub mod theme;
-pub(crate) mod unicode_width;
 pub mod validator;
 
 // Re-export commonly used types at crate root for ergonomic library usage

@@ -199,7 +199,7 @@ pub(super) fn compute_pie_layout(graph: &Graph, theme: &Theme, config: &LayoutCo
                 continue;
             }
             let percent_text = format!("{:.0}%", slice.value / total * 100.0);
-            let percent_width = crate::text_metrics::measure_text_width(
+            let percent_width = crate::text::metrics::measure_text_width(
                 percent_text.as_str(),
                 theme.pie_section_text_size,
                 theme.font_family.as_str(),

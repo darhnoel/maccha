@@ -1,7 +1,7 @@
 use super::text::{text_block_svg, text_block_svg_with_font_size, text_line_svg_with_font_size};
 use super::util::{escape_xml, normalize_font_family};
 use crate::config::LayoutConfig;
-use crate::text_metrics;
+use crate::text::metrics;
 use crate::theme::{Theme, parse_color_to_hsl};
 
 pub(super) fn render_gantt(
@@ -184,12 +184,9 @@ pub(super) fn render_gantt(
                 .unwrap_or("");
             if !label_text.is_empty() {
                 let font_size = task_font * 0.95;
-                let text_width = text_metrics::measure_text_width(
-                    label_text,
-                    font_size,
-                    theme.font_family.as_str(),
-                )
-                .unwrap_or(label_text.chars().count() as f32 * font_size * 0.55);
+                let text_width =
+                    metrics::measure_text_width(label_text, font_size, theme.font_family.as_str())
+                        .unwrap_or(label_text.chars().count() as f32 * font_size * 0.55);
                 let pad = (font_size * 0.6).max(6.0);
                 if task.width >= text_width + pad * 2.0 && bar_height >= font_size * 1.1 {
                     let text_x = task.x + task.width / 2.0;

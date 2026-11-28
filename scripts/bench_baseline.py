@@ -54,10 +54,29 @@ def collect(criterion_dir: Path, baseline: str) -> dict[str, float]:
     return results
 
 
+RESERVED_NAMES = frozenset({"base", "new", "change", "report"})
+
+
+def validate_name(name: str) -> str:
+    """A baseline name that is safe to use in a glob and as a directory name."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
+        raise ValueError(
+            f"invalid baseline name {name!r}: use only letters, digits, '_' and '-'"
+        )
+    if name in RESERVED_NAMES:
+        raise ValueError(
+            f"invalid baseline name {name!r}: reserved by Criterion "
+            f"({', '.join(sorted(RESERVED_NAMES))})"
+        )
+    return name
+
+
 def clear_baseline(criterion_dir: Path, baseline: str) -> None:
     """Remove every saved `<baseline>` directory so stale runs cannot leak in."""
+    validate_name(baseline)
+    base = criterion_dir.resolve()
     for stale in list(criterion_dir.glob(f"**/{baseline}")):
-        if stale.is_dir():
+        if stale.is_dir() and stale.resolve().is_relative_to(base) and stale.resolve() != base:
             shutil.rmtree(stale)
 
 
@@ -111,6 +130,7 @@ def filtered(values: dict[str, float], bench_filter: str | None) -> dict[str, fl
 
 
 def record(args: argparse.Namespace) -> int:
+    validate_name(args.name)
     results = filtered(run_benches(args.name, args.filter), args.filter)
     if not results:
         print("no Criterion results found", file=sys.stderr)
@@ -154,7 +174,10 @@ def main() -> int:
     cmp_.add_argument("--filter", default=FAST_GROUPS, help=f"Criterion bench filter regex (default: {FAST_GROUPS})")
     cmp_.set_defaults(func=compare)
     args = parser.parse_args()
-    return args.func(args)
+    try:
+        return args.func(args)
+    except ValueError as err:
+        parser.error(str(err))
 
 
 if __name__ == "__main__":

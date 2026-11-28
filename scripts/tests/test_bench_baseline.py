@@ -46,6 +46,34 @@ class ClearBaselineTest(unittest.TestCase):
             self.assertEqual(bb.collect(root, "m0"), {})
 
 
+class ClearBaselineValidationTest(unittest.TestCase):
+    def test_clear_baseline_rejects_path_like_names(self):
+        with tempfile.TemporaryDirectory() as d:
+            outer = Path(d)
+            root = outer / "criterion"
+            victim = root / "render_svg" / "m0"
+            victim.mkdir(parents=True)
+            (outer / "x").mkdir()
+            for name in ["..", "../x", "a/b", ""]:
+                with self.subTest(name=name):
+                    with self.assertRaises(ValueError):
+                        bb.clear_baseline(root, name)
+            self.assertTrue(victim.exists())
+            self.assertTrue((outer / "x").exists())
+            self.assertTrue(root.exists())
+
+    def test_clear_baseline_rejects_reserved_criterion_names(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for name in ["base", "new", "change", "report"]:
+                kept = root / "render_svg" / "a" / name
+                kept.mkdir(parents=True)
+                with self.subTest(name=name):
+                    with self.assertRaises(ValueError):
+                        bb.clear_baseline(root, name)
+                    self.assertTrue(kept.exists())
+
+
 class RecordTest(unittest.TestCase):
     def test_record_applies_filter(self):
         results = {"render_svg/a": 1.0, "layout_edge_routing/b": 2.0}

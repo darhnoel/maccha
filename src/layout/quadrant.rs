@@ -95,7 +95,7 @@ pub(super) fn compute_quadrant_layout(
         .unwrap_or(padding);
 
     let base_grid_x = y_axis_width + padding;
-    let grid_y = title_height + padding;
+    let base_grid_y = title_height + padding;
 
     // Measure points before fixing the canvas bounds. QuadrantPointLayout has a
     // single anchor shared by the marker and its label, so reserve any label
@@ -128,6 +128,23 @@ pub(super) fn compute_quadrant_layout(
         })
         .fold(0.0, f32::max);
 
+    // Same for the vertical axis: a wrapped label centred on a point at the
+    // top (y = 1) or bottom (y = 0) edge can extend past the canvas.
+    let base_height = base_grid_y + grid_size + x_axis_height + padding;
+    let top_overflow = measured_points
+        .iter()
+        .map(|(_, y, label, _)| {
+            (label.height / 2.0 - (base_grid_y + (1.0 - y) * grid_size)).max(0.0)
+        })
+        .fold(0.0, f32::max);
+    let grid_y = base_grid_y + top_overflow;
+    let bottom_overflow = measured_points
+        .iter()
+        .map(|(_, y, label, _)| {
+            (base_grid_y + (1.0 - y) * grid_size + label.height / 2.0 - base_height).max(0.0)
+        })
+        .fold(0.0, f32::max);
+
     let points: Vec<QuadrantPointLayout> = measured_points
         .into_iter()
         .map(|(x, y, label, color)| QuadrantPointLayout {
@@ -139,7 +156,7 @@ pub(super) fn compute_quadrant_layout(
         .collect();
 
     let width = base_width + left_overflow + right_overflow;
-    let height = grid_y + grid_size + x_axis_height + padding;
+    let height = base_height + top_overflow + bottom_overflow;
 
     Layout {
         kind: graph.kind,

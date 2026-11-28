@@ -822,6 +822,46 @@ fn pie_all_zero_values_use_equal_finite_slices() {
 }
 
 #[test]
+fn quadrant_wrapped_point_labels_stay_inside_canvas_vertically() {
+    // A label long enough to wrap onto several lines on any font set: the
+    // canvas must grow (and the grid shift) so its box stays inside, at the
+    // top edge (y = 1) and the bottom edge (y = 0). Linux CI fonts already
+    // wrap the shorter label in the test below; this reproduces it anywhere.
+    let label =
+        "A point label that is long enough to wrap onto several lines on every platform and font";
+    let parsed = parse_mermaid(&format!(
+        "quadrantChart\n  {label}: [0.5, 1]\n  {label} too: [0.5, 0]\n"
+    ))
+    .unwrap();
+    let layout = compute_layout(&parsed.graph, &Theme::modern(), &LayoutConfig::default());
+    let DiagramData::Quadrant(quadrant) = &layout.diagram else {
+        panic!("expected quadrant")
+    };
+    for point in &quadrant.points {
+        assert!(
+            point.label.lines.len() > 2,
+            "label should wrap: {:?}",
+            point.label.lines
+        );
+        let top = point.y - point.label.height / 2.0;
+        let bottom = point.y + point.label.height / 2.0;
+        assert!(top >= 0.0, "label top {top} is above the canvas");
+        assert!(
+            bottom <= layout.height,
+            "label bottom {bottom} is below canvas height {}",
+            layout.height
+        );
+    }
+    let top_point = &quadrant.points[0];
+    assert_eq!(
+        top_point.y, quadrant.grid_y,
+        "y = 1 must still sit on the grid's top edge"
+    );
+    let bottom_point = &quadrant.points[1];
+    assert_eq!(bottom_point.y, quadrant.grid_y + quadrant.grid_height);
+}
+
+#[test]
 fn quadrant_point_label_bboxes_stay_inside_canvas() {
     let parsed = parse_mermaid(
         "quadrantChart\n  Very long left boundary label: [0, 1]\n  Much much longer right boundary point label: [1, 0]\n",

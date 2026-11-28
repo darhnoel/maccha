@@ -15,7 +15,6 @@
     "src/layout/routing.rs": 3002,
     "src/layout/sequence.rs": 1678,
     "src/layout/subgraphs.rs": 1892,
-    "src/parser.rs": 7710,
     "src/render.rs": 7190
   },
   "limit": 1000

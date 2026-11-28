@@ -3,6 +3,12 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      record_snapshots:
+        description: Re-record SVG snapshots on the reference runner and upload them as an artifact
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -47,6 +53,35 @@ jobs:
             --all-features \
             --locked \
             --no-run
+
+  snapshots:
+    name: SVG snapshots (reference runner)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Check reference font environment
+        if: ${{ !inputs.record_snapshots }}
+        run: |
+          fc-list : family style file | LC_ALL=C sort | sha256sum | cut -d' ' -f1 > /tmp/fonts.sha
+          if ! diff -q /tmp/fonts.sha tests/snapshots/ENVIRONMENT.txt; then
+            echo "::error::Reference font environment changed on ubuntu-24.04. Snapshots were not compared. Re-record them deliberately (workflow_dispatch record_snapshots=true) and review the diff."
+            exit 1
+          fi
+      - name: Check snapshots
+        if: ${{ !inputs.record_snapshots }}
+        run: MERMAIDRS_SNAPSHOTS=check cargo test --locked --test snapshot_suite
+      - name: Record snapshots
+        if: ${{ inputs.record_snapshots }}
+        run: |
+          MERMAIDRS_SNAPSHOTS=update cargo test --locked --test snapshot_suite
+          fc-list : family style file | LC_ALL=C sort | sha256sum | cut -d' ' -f1 > tests/snapshots/ENVIRONMENT.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.record_snapshots }}
+        with:
+          name: snapshots
+          path: tests/snapshots/
 
   platform:
     name: Platform (${{ matrix.os }})

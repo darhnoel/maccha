@@ -10,6 +10,7 @@ homepage = "https://github.com/darhnoel/mermaid-rs"
 keywords = ["mermaid", "diagram", "svg", "renderer", "cli"]
 categories = ["command-line-utilities", "visualization"]
 exclude = [
+    "tests/snapshots/",
     "node_modules/",
     "comparison/",
     "tmp/",

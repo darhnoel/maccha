@@ -157,7 +157,7 @@ Other facts that shape the design:
 ### 5.2 How Python reaches the engine
 
 - **A. PyO3 extension built with maturin, abi3 wheels (chosen).** Native speed,
-  no subprocess, one wheel per platform covering Python 3.10+.
+  no subprocess, one wheel per platform covering Python 3.9+.
 - **B. Bundle the CLI and call it as a subprocess.** Simple, but there is no
   structured scene API without a JSON protocol, each call pays process startup,
   and errors are poorer.

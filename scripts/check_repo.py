@@ -5,11 +5,9 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import subprocess
 import sys
-import tempfile
 import tomllib
 from pathlib import Path
 
@@ -137,7 +135,7 @@ def check_workflows(errors: list[str]) -> None:
     required_ci = [
         "python3 scripts/check_repo.py",
         "docker://rhysd/actionlint:1.7.12",
-        "shellcheck scripts/remote-cargo.sh .github/scripts/*.sh",
+        "shellcheck scripts/remote-cargo.sh",
         "python3 -m compileall -q scripts",
         "os: [macos-latest, windows-latest]",
         "cachix/install-nix-action@v31.10.7",
@@ -159,7 +157,6 @@ def check_workflows(errors: list[str]) -> None:
         "cargo build --locked --release --features cli",
         "cargo publish --dry-run --locked",
         'case "$status" in',
-        "SHA_LINUX_ARM",
     ]
     for item in required_release:
         if item not in release:
@@ -167,37 +164,12 @@ def check_workflows(errors: list[str]) -> None:
     build_section = release.split("\n  build:", 1)[-1].split("\n  publish-crate:", 1)[0]
     if "permissions:\n      contents: write" not in build_section:
         errors.append(".github/workflows/release.yml: only the release-asset job should receive contents: write")
+    if "1jehuang" in release:
+        errors.append(".github/workflows/release.yml: must not publish to upstream-owned repositories or taps")
     release_docs = read("docs/release.md")
-    for secret in ("CARGO_REGISTRY_TOKEN", "HOMEBREW_TAP_TOKEN", "AUR_SSH_KEY"):
+    for secret in ("CARGO_REGISTRY_TOKEN",):
         if secret not in release_docs:
             errors.append(f"docs/release.md: missing setup for {secret}")
-
-
-def check_release_generators(errors: list[str]) -> None:
-    with tempfile.TemporaryDirectory(prefix="mmdr-release-check-") as temp_dir:
-        root = Path(temp_dir)
-        (root / "homebrew-mmdr" / "Formula").mkdir(parents=True)
-        env = os.environ | {
-            "VERSION": "9.8.7",
-            "SHA_MACOS_INTEL": "a" * 64,
-            "SHA_MACOS_ARM": "b" * 64,
-            "SHA_LINUX_INTEL": "c" * 64,
-            "SHA_LINUX_ARM": "d" * 64,
-        }
-        result = subprocess.run(
-            ["bash", str(ROOT / ".github/scripts/update-homebrew.sh")],
-            cwd=root,
-            env=env,
-            capture_output=True,
-            text=True,
-        )
-        if result.returncode != 0:
-            errors.append(f"update-homebrew.sh failed: {' '.join(result.stderr.split())[:240]}")
-            return
-        formula = (root / "homebrew-mmdr" / "Formula" / "mmdr.rb").read_text(encoding="utf-8")
-        for target in ("x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"):
-            if target not in formula:
-                errors.append(f"update-homebrew.sh: generated formula lacks {target}")
 
 
 def main() -> int:
@@ -209,7 +181,6 @@ def main() -> int:
     check_python_tools(errors)
     check_package_metadata(errors)
     check_workflows(errors)
-    check_release_generators(errors)
     if errors:
         for error in errors:
             print(f"error: {error}", file=sys.stderr)

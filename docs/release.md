@@ -6,13 +6,11 @@ This repository publishes binaries and the Rust crate from a version tag.
 
 Add the release credentials to GitHub repository secrets:
 
-1. `CARGO_REGISTRY_TOKEN`: a crates.io API token with publish permission.
-2. `HOMEBREW_TAP_TOKEN`: a GitHub token that can push to `1jehuang/homebrew-mmdr`.
-3. `AUR_SSH_KEY`: the private SSH key registered for the `mmdr-bin` AUR package.
+1. `CARGO_REGISTRY_TOKEN`: a crates.io API token with publish permission for
+   the `mermaidrs` crate.
 
-Add each secret under `Settings -> Secrets and variables -> Actions`. The
-release workflow publishes the crate before updating Homebrew and AUR, so test
-all three credentials before creating a tag.
+Add it under `Settings -> Secrets and variables -> Actions` before creating a
+tag.
 
 ## Release checklist
 
@@ -53,8 +51,6 @@ Workflow: `.github/workflows/release.yml`
 - Verifies tag version matches `Cargo.toml`.
 - Verifies the tagged commit is reachable from `master` and reruns release gates.
 - Skips publish if that exact crate version already exists.
-- Updates the Homebrew formula for Intel/Arm macOS and Linux.
-- Updates the `mmdr-bin` AUR package.
 
 ## Verify publish
 

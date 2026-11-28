@@ -1,22 +1,26 @@
 <div align="center">
 
-# mmdr
+# mermaidrs
 
-**100–1400x faster Mermaid rendering. Pure Rust. Zero browser dependencies.**
+**Native Mermaid rendering in pure Rust. No browser, no Node.js. CLI: `mmdr`.**
 
 [Installation](#installation) | [Quick Start](#quick-start) | [Benchmarks](#performance) | [Examples](#diagram-types)
 
 </div>
 
+> mermaidrs began as a fork of [mermaid-rs-renderer](https://github.com/1jehuang/mermaid-rs-renderer) by 1jehuang (MIT).
+
 > **Note:** This library is under active early development. Visual output quality is improving rapidly but may not yet match mermaid-cli in all cases. Bug reports and PRs are welcome.
 
 ## Performance
+
+> Benchmarks below were measured by the upstream project on v0.3.x.
 
 mmdr renders diagrams **100–1400x faster** than mermaid-cli by eliminating browser overhead.
 With the built-in font cache (warm after first run), tiny diagrams reach **500–900×** (and `--fastText` exceeds **1600×**).
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/benchmarks/comparison.svg" alt="Performance comparison" width="600">
+  <img src="docs/benchmarks/comparison.svg" alt="Performance comparison" width="600">
 </p>
 
 <div align="center">
@@ -64,7 +68,7 @@ On tiny/common diagrams this reaches **1600–2069×** speedups:
 </details>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/benchmarks/breakdown.svg" alt="Pipeline breakdown" width="500">
+  <img src="docs/benchmarks/breakdown.svg" alt="Pipeline breakdown" width="500">
 </p>
 
 <details>
@@ -73,7 +77,7 @@ On tiny/common diagrams this reaches **1600–2069×** speedups:
 When used as a Rust library, mmdr is even faster with no process spawn overhead:
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/benchmarks/library.svg" alt="Library performance" width="500">
+  <img src="docs/benchmarks/library.svg" alt="Library performance" width="500">
 </p>
 
 | Diagram | Library Time |
@@ -117,24 +121,18 @@ mmdr parses Mermaid syntax natively in Rust and renders directly to SVG. No brow
 ## Installation
 
 ```bash
-# crates.io (recommended)
-cargo install mermaid-rs-renderer
+# crates.io (after the first mermaidrs release)
+cargo install mermaidrs
 
-# From source
+# From GitHub
+cargo install --git https://github.com/darhnoel/mermaid-rs
+
+# From a local checkout
 cargo install --path .
 
-# Homebrew (macOS/Linux)
-brew tap 1jehuang/mmdr && brew install mmdr
-
-# Scoop (Windows)
-scoop bucket add mmdr https://github.com/1jehuang/scoop-mmdr && scoop install mmdr
-
-# AUR (Arch)
-yay -S mmdr-bin
-
 # Nix (flake)
-nix run github:1jehuang/mermaid-rs-renderer -- --help
-nix profile install github:1jehuang/mermaid-rs-renderer
+nix run github:darhnoel/mermaid-rs -- --help
+nix profile install github:darhnoel/mermaid-rs
 ```
 
 ## Quick Start
@@ -174,21 +172,21 @@ mmdr supports **23 Mermaid diagram types**:
 <tr>
 <td align="center" width="50%">
 <strong>Flowchart</strong><br>
-<img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/flowchart_mmdr.svg" alt="Flowchart" width="100%">
+<img src="docs/comparisons/flowchart_mmdr.svg" alt="Flowchart" width="100%">
 </td>
 <td align="center" width="50%">
 <strong>Class Diagram</strong><br>
-<img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/class_mmdr.svg" alt="Class Diagram" width="100%">
+<img src="docs/comparisons/class_mmdr.svg" alt="Class Diagram" width="100%">
 </td>
 </tr>
 <tr>
 <td align="center" width="50%">
 <strong>State Diagram</strong><br>
-<img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/state_mmdr.svg" alt="State Diagram" width="100%">
+<img src="docs/comparisons/state_mmdr.svg" alt="State Diagram" width="100%">
 </td>
 <td align="center" width="50%">
 <strong>Sequence Diagram</strong><br>
-<img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/sequence_mmdr.svg" alt="Sequence Diagram" width="100%">
+<img src="docs/comparisons/sequence_mmdr.svg" alt="Sequence Diagram" width="100%">
 </td>
 </tr>
 </table>
@@ -198,19 +196,19 @@ mmdr supports **23 Mermaid diagram types**:
 
 | Type | mmdr | mermaid-cli |
 |:-----|:----:|:-----------:|
-| Flowchart | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/flowchart_mmdr.svg" width="350"> | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/flowchart_official.svg" width="350"> |
-| Class | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/class_mmdr.svg" width="350"> | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/class_official.svg" width="350"> |
-| State | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/state_mmdr.svg" width="350"> | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/state_official.svg" width="350"> |
-| Sequence | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/sequence_mmdr.svg" width="350"> | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/sequence_official.svg" width="350"> |
-| ER Diagram | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/er_mmdr.svg" width="350"> | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/er_official.svg" width="350"> |
-| Pie Chart | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/pie_mmdr.svg" width="350"> | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/pie_official.svg" width="350"> |
-| Gantt | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/gantt_mmdr.svg" width="350"> | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/gantt_official.svg" width="350"> |
-| Mindmap | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/mindmap_mmdr.svg" width="350"> | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/mindmap_official.svg" width="350"> |
-| Timeline | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/timeline_mmdr.svg" width="350"> | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/timeline_official.svg" width="350"> |
-| Journey | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/journey_mmdr.svg" width="350"> | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/journey_official.svg" width="350"> |
-| Git Graph | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/gitgraph_mmdr.svg" width="350"> | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/gitgraph_official.svg" width="350"> |
-| XY Chart | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/xychart_mmdr.svg" width="350"> | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/xychart_official.svg" width="350"> |
-| Quadrant | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/quadrant_mmdr.svg" width="350"> | <img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/comparisons/quadrant_official.svg" width="350"> |
+| Flowchart | <img src="docs/comparisons/flowchart_mmdr.svg" width="350"> | <img src="docs/comparisons/flowchart_official.svg" width="350"> |
+| Class | <img src="docs/comparisons/class_mmdr.svg" width="350"> | <img src="docs/comparisons/class_official.svg" width="350"> |
+| State | <img src="docs/comparisons/state_mmdr.svg" width="350"> | <img src="docs/comparisons/state_official.svg" width="350"> |
+| Sequence | <img src="docs/comparisons/sequence_mmdr.svg" width="350"> | <img src="docs/comparisons/sequence_official.svg" width="350"> |
+| ER Diagram | <img src="docs/comparisons/er_mmdr.svg" width="350"> | <img src="docs/comparisons/er_official.svg" width="350"> |
+| Pie Chart | <img src="docs/comparisons/pie_mmdr.svg" width="350"> | <img src="docs/comparisons/pie_official.svg" width="350"> |
+| Gantt | <img src="docs/comparisons/gantt_mmdr.svg" width="350"> | <img src="docs/comparisons/gantt_official.svg" width="350"> |
+| Mindmap | <img src="docs/comparisons/mindmap_mmdr.svg" width="350"> | <img src="docs/comparisons/mindmap_official.svg" width="350"> |
+| Timeline | <img src="docs/comparisons/timeline_mmdr.svg" width="350"> | <img src="docs/comparisons/timeline_official.svg" width="350"> |
+| Journey | <img src="docs/comparisons/journey_mmdr.svg" width="350"> | <img src="docs/comparisons/journey_official.svg" width="350"> |
+| Git Graph | <img src="docs/comparisons/gitgraph_mmdr.svg" width="350"> | <img src="docs/comparisons/gitgraph_official.svg" width="350"> |
+| XY Chart | <img src="docs/comparisons/xychart_mmdr.svg" width="350"> | <img src="docs/comparisons/xychart_official.svg" width="350"> |
+| Quadrant | <img src="docs/comparisons/quadrant_mmdr.svg" width="350"> | <img src="docs/comparisons/quadrant_official.svg" width="350"> |
 
 </details>
 
@@ -351,7 +349,7 @@ mmdr -i diagram.mmd -o out.svg --preferredAspectRatio 16:9
 
 ## How It Works
 
-<img src="https://raw.githubusercontent.com/1jehuang/mermaid-rs-renderer/master/docs/diagrams/architecture.svg" alt="Architecture comparison" width="100%">
+<img src="docs/diagrams/architecture.svg" alt="Architecture comparison" width="100%">
 
 **mmdr** implements the entire Mermaid pipeline natively:
 
@@ -497,7 +495,7 @@ python3 scripts/bench_render.py --help  # focused end-to-end PNG benchmark optio
 For a faster optimized development build, use `cargo build --profile release-fast`.
 The regular release profile keeps fat LTO for published binaries.
 
-Release process: see [docs/release.md](https://github.com/1jehuang/mermaid-rs-renderer/blob/master/docs/release.md).
+Release process: see [docs/release.md](docs/release.md).
 
 ## License
 

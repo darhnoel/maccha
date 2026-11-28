@@ -20,8 +20,8 @@ jobs:
         uses: docker://rhysd/actionlint:1.7.12
       - name: Check shell scripts
         run: |
-          shellcheck scripts/remote-cargo.sh .github/scripts/*.sh
-          bash -n scripts/remote-cargo.sh .github/scripts/*.sh
+          shellcheck scripts/remote-cargo.sh
+          bash -n scripts/remote-cargo.sh
       - name: Compile Python tooling
         run: python3 -m compileall -q scripts
       - name: Check repository documentation and tooling

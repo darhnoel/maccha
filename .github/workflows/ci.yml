@@ -66,19 +66,19 @@ jobs:
       - name: Check reference font environment
         if: ${{ !inputs.record_snapshots }}
         run: |
-          fc-list : family style file | LC_ALL=C sort | sha256sum | cut -d' ' -f1 > /tmp/fonts.sha
-          if ! diff -q /tmp/fonts.sha tests/snapshots/ENVIRONMENT.txt; then
-            echo "::error::Reference font environment changed on ubuntu-24.04. Snapshots were not compared. Re-record them deliberately (workflow_dispatch record_snapshots=true) and review the diff."
+          python3 scripts/font_fingerprint.py > /tmp/fonts.txt
+          if ! diff -u tests/snapshots/ENVIRONMENT.txt /tmp/fonts.txt; then
+            echo "::error::Reference font environment changed on ubuntu-24.04 (diff above). Snapshots were not compared. Re-record them deliberately (workflow_dispatch record_snapshots=true) and review the diff."
             exit 1
           fi
       - name: Check snapshots
         if: ${{ !inputs.record_snapshots }}
-        run: MERMAIDRS_SNAPSHOTS=check cargo test --locked --test snapshot_suite
+        run: MERMAIDRS_SNAPSHOTS=check cargo test --locked --test snapshot_suite -- --ignored
       - name: Record snapshots
         if: ${{ inputs.record_snapshots }}
         run: |
-          MERMAIDRS_SNAPSHOTS=update cargo test --locked --test snapshot_suite
-          fc-list : family style file | LC_ALL=C sort | sha256sum | cut -d' ' -f1 > tests/snapshots/ENVIRONMENT.txt
+          MERMAIDRS_SNAPSHOTS=update cargo test --locked --test snapshot_suite -- --ignored
+          python3 scripts/font_fingerprint.py > tests/snapshots/ENVIRONMENT.txt
       - uses: actions/upload-artifact@v4
         if: ${{ inputs.record_snapshots }}
         with:

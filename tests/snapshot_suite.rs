@@ -5,9 +5,13 @@
 //! the installed fonts, so the gate is only enforced on the reference runner
 //! (GitHub Actions `ubuntu-24.04`), selected with `MERMAIDRS_SNAPSHOTS`:
 //!
-//! * unset    – skip (local development on other machines)
 //! * `check`  – compare and fail on any missing, orphan or differing snapshot
 //! * `update` – rewrite `tests/snapshots/*.snap` from the current renderer
+//!
+//! The gate test is `#[ignore]`d, so a plain `cargo test` on another machine
+//! reports it as ignored instead of passing it; CI runs it with `-- --ignored`.
+//! Fixtures the strict validator rejects are recorded as the error followed by
+//! the lenient (CLI-path) SVG, so their output stays guarded too.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -20,6 +24,7 @@ const CORPUS_DIRS: [&str; 3] = [
 ];
 const SNAPSHOT_DIR: &str = "tests/snapshots";
 const ENV_VAR: &str = "MERMAIDRS_SNAPSHOTS";
+const LENIENT_MARKER: &str = "--- lenient render (strict validation failed) ---\n";
 
 #[derive(Debug)]
 enum Mode {
@@ -45,8 +50,36 @@ fn snapshot_name(rel: &str) -> String {
 fn render_snapshot(source: &str) -> String {
     match mermaidrs::render(source) {
         Ok(svg) => svg,
-        Err(err) => format!("ERROR: {err:#}\n"),
+        Err(err) => {
+            let lenient = match lenient_render(source) {
+                Ok(svg) => svg,
+                Err(lenient_err) => format!("LENIENT ERROR: {lenient_err:#}\n"),
+            };
+            format!("ERROR: {err:#}\n{LENIENT_MARKER}{lenient}")
+        }
     }
+}
+
+/// `mermaidrs::render` without the strict validator: the same parse, init
+/// directive merge, layout and SVG steps, through the lenient parser the CLI
+/// uses. Keeps fixtures the validator rejects under the snapshot gate.
+fn lenient_render(source: &str) -> anyhow::Result<String> {
+    let parsed = mermaidrs::parse_mermaid(source)?;
+    let options = mermaidrs::RenderOptions::default();
+    let (theme, layout) = match parsed.init_config {
+        Some(init) => {
+            let config = mermaidrs::Config {
+                theme: options.theme,
+                layout: options.layout,
+                render: mermaidrs::RenderConfig::default(),
+            };
+            let merged = mermaidrs::merge_init_config(config, init);
+            (merged.theme, merged.layout)
+        }
+        None => (options.theme, options.layout),
+    };
+    let layout_result = mermaidrs::compute_layout(&parsed.graph, &theme, &layout);
+    Ok(mermaidrs::render_svg(&layout_result, &theme, &layout))
 }
 
 fn compare(expected: &BTreeMap<String, String>, actual: &BTreeMap<String, String>) -> Vec<String> {
@@ -127,14 +160,13 @@ fn load_snapshots(dir: &Path) -> BTreeMap<String, String> {
 }
 
 #[test]
+#[ignore = "reference runner only (ubuntu-24.04): MERMAIDRS_SNAPSHOTS=check cargo test --test snapshot_suite -- --ignored"]
 fn fixture_svgs_match_reference_snapshots() {
     let mode = mode_from_env(std::env::var(ENV_VAR).ok().as_deref());
-    if matches!(mode, Mode::Skip) {
-        println!(
-            "snapshot gate skipped: set {ENV_VAR}=check on the reference runner (ubuntu-24.04)"
-        );
-        return;
-    }
+    assert!(
+        !matches!(mode, Mode::Skip),
+        "the snapshot gate was run without a mode: set {ENV_VAR}=check (or update) on the reference runner"
+    );
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let actual = render_corpus(root);
     assert!(
@@ -176,6 +208,18 @@ fn snapshot_name_flattens_relative_path() {
         snapshot_name("docs/comparison_sources/flowchart_basic.mmd"),
         "docs__comparison_sources__flowchart_basic.snap"
     );
+}
+
+#[test]
+fn render_snapshot_keeps_lenient_svg_when_strict_validation_fails() {
+    // The strict validator in `mermaidrs::render` rejects class annotations
+    // that the lenient parser (used by the CLI) renders; the snapshot must
+    // still guard that SVG.
+    let source = "classDiagram\n  class Shape {\n    <<interface>>\n    +area() double\n  }\n";
+    let snapshot = render_snapshot(source);
+    assert!(snapshot.starts_with("ERROR: "), "{snapshot}");
+    assert!(snapshot.contains(LENIENT_MARKER), "{snapshot}");
+    assert!(snapshot.contains("<svg"), "{snapshot}");
 }
 
 #[test]

@@ -89,6 +89,10 @@ debug = "line-tables-only"
 
 [profile.test]
 debug = "line-tables-only"
+# The corpus-wide suites lay out every fixture; unoptimized they took 80-165 s
+# each (correctness_suite: 82 s -> 12 s at opt-level 2). Optimization does not
+# change float results, so test outcomes and snapshots are unaffected.
+opt-level = 2
 
 [[bench]]
 name = "renderer"

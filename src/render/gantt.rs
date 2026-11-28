@@ -1,0 +1,240 @@
+use super::text::{text_block_svg, text_block_svg_with_font_size, text_line_svg_with_font_size};
+use super::util::{escape_xml, normalize_font_family};
+use crate::config::LayoutConfig;
+use crate::text_metrics;
+use crate::theme::{Theme, parse_color_to_hsl};
+
+pub(super) fn render_gantt(
+    layout: &crate::layout::GanttLayout,
+    theme: &Theme,
+    config: &LayoutConfig,
+) -> String {
+    let mut svg = String::new();
+    let chart_left = layout.chart_x;
+    let chart_right = layout.chart_x + layout.chart_width;
+    let full_width = chart_right + layout.label_x;
+    let bar_height = (layout.row_height * 0.82)
+        .min(layout.row_height - 4.0)
+        .max(theme.font_size * 1.1);
+
+    // Title
+    if let Some(ref title) = layout.title {
+        svg.push_str(&text_block_svg(
+            layout.chart_x + layout.chart_width / 2.0,
+            layout.title_y,
+            title,
+            theme,
+            config,
+            false,
+            Some(theme.primary_text_color.as_str()),
+        ));
+    }
+
+    // Grid/ticks
+    let axis_y = layout.chart_y + layout.chart_height + layout.row_height * 0.85;
+    let tick_font = theme.font_size * 0.8;
+    for tick in &layout.ticks {
+        svg.push_str(&format!(
+            "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"#E2E8F0\" stroke-width=\"1\"/>",
+            tick.x, layout.chart_y, tick.x, layout.chart_y + layout.chart_height
+        ));
+        if !tick.label.trim().is_empty() {
+            svg.push_str(&text_line_svg_with_font_size(
+                tick.x,
+                axis_y,
+                tick.label.as_str(),
+                theme,
+                tick_font,
+                theme.text_color.as_str(),
+                "middle",
+            ));
+        }
+    }
+    svg.push_str(&format!(
+        "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"1\"/>",
+        chart_left,
+        layout.chart_y + layout.chart_height,
+        chart_right,
+        layout.chart_y + layout.chart_height,
+        theme.line_color
+    ));
+    svg.push_str(&format!(
+        "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"#E2E8F0\" stroke-width=\"1\"/>",
+        chart_left,
+        layout.chart_y,
+        chart_left,
+        layout.chart_y + layout.chart_height
+    ));
+
+    // Draw sections
+    let section_font = theme.font_size * 0.9;
+    let task_font = theme.font_size * 0.85;
+    for section in &layout.sections {
+        let label_band_width = layout.chart_x;
+        svg.push_str(&format!(
+            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"{}\" fill-opacity=\"0.22\" stroke=\"none\"/>",
+            0.0,
+            section.y,
+            label_band_width,
+            section.height,
+            section.band_color
+        ));
+        svg.push_str(&format!(
+            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"{}\" fill-opacity=\"0.12\" stroke=\"none\"/>",
+            layout.chart_x,
+            section.y,
+            layout.chart_width,
+            section.height,
+            section.band_color
+        ));
+        svg.push_str(&format!(
+            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"{}\" fill-opacity=\"0.9\" stroke=\"none\"/>",
+            0.0,
+            section.y,
+            (theme.font_size * 0.3).max(3.0),
+            section.height,
+            section.color
+        ));
+        let label_y = (section.y + layout.row_height * 0.55)
+            .min(section.y + section.height - layout.row_height * 0.45);
+        svg.push_str(&text_block_svg_with_font_size(
+            layout.section_label_x,
+            label_y,
+            &section.label,
+            theme,
+            config,
+            section_font,
+            "start",
+            Some(theme.primary_text_color.as_str()),
+            false,
+        ));
+    }
+
+    let mut row_lines: Vec<f32> = Vec::new();
+    row_lines.push(layout.chart_y);
+    for section in &layout.sections {
+        row_lines.push(section.y);
+        row_lines.push(section.y + section.height);
+    }
+    for task in &layout.tasks {
+        row_lines.push(task.y);
+    }
+    row_lines.push(layout.chart_y + layout.chart_height);
+    row_lines.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    row_lines.dedup_by(|a, b| (*a - *b).abs() < 0.5);
+    for y in row_lines {
+        svg.push_str(&format!(
+            "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"#E2E8F0\" stroke-width=\"1\"/>",
+            0.0, y, full_width, y
+        ));
+    }
+
+    let gantt_label_color = |fill: &str| -> String {
+        if let Some((_, _, l)) = parse_color_to_hsl(fill) {
+            if l < 55.0 {
+                "#FFFFFF".to_string()
+            } else {
+                "#0F172A".to_string()
+            }
+        } else {
+            theme.primary_text_color.clone()
+        }
+    };
+
+    // Draw tasks as bars
+    for task in &layout.tasks {
+        let row_center = task.y + layout.row_height / 2.0;
+        let bar_y = row_center - bar_height / 2.0;
+        let mut label_rendered_inside = false;
+        if matches!(task.status, Some(crate::ir::GanttStatus::Milestone)) {
+            let size = bar_height * 0.6;
+            let cx = task.x;
+            let cy = row_center;
+            let points = format!(
+                "{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2}",
+                cx,
+                cy - size,
+                cx + size,
+                cy,
+                cx,
+                cy + size,
+                cx - size,
+                cy
+            );
+            svg.push_str(&format!(
+                "<polygon points=\"{}\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1\"/>",
+                points, task.color, theme.primary_border_color
+            ));
+        } else {
+            svg.push_str(&format!(
+                "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"3\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1\"/>",
+                task.x,
+                bar_y,
+                task.width,
+                bar_height,
+                task.color,
+                theme.primary_border_color
+            ));
+            let label_text = task
+                .label
+                .lines
+                .iter()
+                .find(|line| !line.trim().is_empty())
+                .map(|s| s.as_str())
+                .unwrap_or("");
+            if !label_text.is_empty() {
+                let font_size = task_font * 0.95;
+                let text_width = text_metrics::measure_text_width(
+                    label_text,
+                    font_size,
+                    theme.font_family.as_str(),
+                )
+                .unwrap_or(label_text.chars().count() as f32 * font_size * 0.55);
+                let pad = (font_size * 0.6).max(6.0);
+                if task.width >= text_width + pad * 2.0 && bar_height >= font_size * 1.1 {
+                    let text_x = task.x + task.width / 2.0;
+                    let text_y = row_center;
+                    svg.push_str(&format!(
+                        "<text x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"{}\" font-size=\"{:.2}\" fill=\"{}\">{}</text>",
+                        text_x,
+                        text_y,
+                        normalize_font_family(&theme.font_family),
+                        font_size,
+                        escape_xml(&gantt_label_color(&task.color)),
+                        escape_xml(label_text)
+                    ));
+                    label_rendered_inside = true;
+                }
+            }
+        }
+        // Task label
+        if !label_rendered_inside {
+            // In compact mode, place next to the element to avoid
+            // overlapping labels when multiple tasks share a row.
+            let (label_x, anchor) = if layout.compact {
+                let gap = theme.font_size * 0.4;
+                if matches!(task.status, Some(crate::ir::GanttStatus::Milestone)) {
+                    let size = bar_height * 0.6;
+                    (task.x + size + gap, "start")
+                } else {
+                    (task.x + task.width + gap, "start")
+                }
+            } else {
+                (layout.task_label_x, "start")
+            };
+            svg.push_str(&text_block_svg_with_font_size(
+                label_x,
+                row_center,
+                &task.label,
+                theme,
+                config,
+                task_font,
+                anchor,
+                Some(theme.primary_text_color.as_str()),
+                false,
+            ));
+        }
+    }
+
+    svg
+}

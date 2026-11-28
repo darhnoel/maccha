@@ -1,6 +1,7 @@
 {
   "exceptions": {
-    "src/config.rs": 4097,
+    "src/config/load.rs": 1448,
+    "src/config/merge.rs": 1054,
     "src/layout/c4.rs": 1073,
     "src/layout/flowchart/edge_pipeline.rs": 3511,
     "src/layout/flowchart/manual_layout.rs": 1133,

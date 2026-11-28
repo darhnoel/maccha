@@ -16,14 +16,19 @@ SOURCE_ROOTS = (ROOT / "src", ROOT / "crates")
 
 
 def sources_newer_than(binary: Path, roots: list[Path] | tuple[Path, ...] = SOURCE_ROOTS) -> bool:
-    """True when any `*.rs` file under `roots` is newer than `binary`."""
+    """True when any `*.rs` or `Cargo.toml` file under `roots` is newer than `binary`.
+
+    Cargo.toml is included so that a manifest change under `crates/*/` (for
+    example `crates/mmdr/Cargo.toml`) also triggers a rebuild.
+    """
     stamp = binary.stat().st_mtime
     for root in roots:
         if not root.exists():
             continue
-        for path in root.rglob("*.rs"):
-            if path.stat().st_mtime > stamp:
-                return True
+        for pattern in ("*.rs", "Cargo.toml"):
+            for path in root.rglob(pattern):
+                if path.stat().st_mtime > stamp:
+                    return True
     return False
 
 

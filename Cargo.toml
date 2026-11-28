@@ -11,8 +11,8 @@ license = "MIT"
 readme = "README.md"
 repository = "https://github.com/darhnoel/mermaid-rs"
 homepage = "https://github.com/darhnoel/mermaid-rs"
-keywords = ["mermaid", "diagram", "svg", "renderer", "cli"]
-categories = ["command-line-utilities", "visualization"]
+keywords = ["mermaid", "diagram", "svg", "renderer", "png"]
+categories = ["visualization", "rendering"]
 exclude = [
     "tests/fonts/",
     "tests/i18n/",

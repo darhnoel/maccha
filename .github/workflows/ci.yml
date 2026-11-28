@@ -42,7 +42,12 @@ jobs:
       - run: cargo check --locked -p mermaidrs --no-default-features --features png
       - run: cargo check --locked -p mmdr --no-default-features
       - name: Library must not depend on clap
-        run: cargo tree -p mermaidrs --no-default-features -e normal | grep -q clap && exit 1 || true
+        run: |
+          deps="$(cargo tree --locked -p mermaidrs --no-default-features -e normal)"
+          if grep -q clap <<<"$deps"; then
+            echo "::error::mermaidrs must not depend on clap"
+            exit 1
+          fi
       - run: cargo test --locked --workspace --all-features --lib --bins --tests --examples --no-fail-fast
       - run: cargo test --locked -p mermaidrs --no-default-features --lib
       - run: cargo test --locked --workspace --doc --all-features

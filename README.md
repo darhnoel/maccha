@@ -384,7 +384,7 @@ mermaidrs = "0.1.0"
 <details>
 <summary><strong>Minimal dependencies (for embedding)</strong></summary>
 
-For tools like Zola that only need SVG rendering, disable default features to avoid the PNG dependencies. The CLI is a separate crate (`mmdr`), so the library never pulls in `clap`:
+For tools like Zola that only need SVG rendering, disable default features to avoid the PNG dependencies.:
 
 ```toml
 [dependencies]
@@ -395,7 +395,7 @@ mermaidrs = { version = "0.1.0", default-features = false }
 |:--------|:-------:|:------------|
 | `png` | Yes | PNG output via resvg/usvg |
 
-With current locked dependencies, this reduces the dependency graph from about 123 crates to about 71 crates.
+With current locked dependencies, this reduces the `mermaidrs` dependency graph from about 76 crates to about 31 crates (`cargo tree -p mermaidrs -e normal --prefix none`, deduplicated, excluding `mermaidrs` itself). The CLI is a separate crate, so the library never pulls in `clap`.
 
 </details>
 

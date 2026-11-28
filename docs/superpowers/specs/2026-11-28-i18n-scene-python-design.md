@@ -208,7 +208,7 @@ depends on it:
 - `text_metrics.rs`, `unicode_width.rs`, and the measuring and wrapping parts of
   `layout/text.rs` → a new `text/` module (6.2).
 
-Layout algorithm files are **not** restructured.
+Layout algorithm files are **not** restructured in M1; that is milestone M2.5 (6.6).
 
 **Rule for every move:** output-neutral, proven by the snapshot gate (6.5): all
 fixture SVGs byte-identical before and after.
@@ -584,6 +584,16 @@ Each milestone ends green, merged and shippable.
   `bundled-fonts`, segmentation, shaping, the new wrapping, the browser
   font-family emission, warnings, and the `chars()` audit. i18n suite green.
   Owner signs off the Khmer contact sheet.
+- **M2.5 – Layout restructure (no output change), then routing speed.** Added
+  2026-11-29 at the owner's request. Split the oversized layout files
+  (`layout/label_placement.rs`, `layout/flowchart/edge_pipeline.rs`,
+  `layout/mod.rs`, `layout/routing.rs`, `layout/flowchart/path_cleanup.rs` and
+  the other `src/layout` entries in `scripts/file_size_budget.json`) under the
+  M1 rule: every move output-neutral, proven by the snapshot gate, with the
+  budget entries removed or shrunk. Only after the split, as separate tasks,
+  speed up dense-graph routing (about 68 s for 80 nodes / 320 edges at M1);
+  any snapshot change from that work is listed and reviewed, never accepted in
+  bulk.
 - **M3 – Addressable elements, ready for Codimate.** Edge-ID parsing, `<g>`
   tagging in all 23 renderers, `docs/elements.md`, `SceneElement` (spans,
   centerlines, text runs), `serde` feature, invariants green on every fixture.

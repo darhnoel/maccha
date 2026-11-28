@@ -18,11 +18,11 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use mermaid_rs_renderer::config::LayoutConfig;
-use mermaid_rs_renderer::layout::{Layout, compute_layout};
-use mermaid_rs_renderer::parser::parse_mermaid;
-use mermaid_rs_renderer::render::render_svg;
-use mermaid_rs_renderer::theme::Theme;
+use mermaidrs::config::LayoutConfig;
+use mermaidrs::layout::{Layout, compute_layout};
+use mermaidrs::parser::parse_mermaid;
+use mermaidrs::render::render_svg;
+use mermaidrs::theme::Theme;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use mermaid_rs_renderer::layout::{DiagramData, validate_layout_invariants};
-use mermaid_rs_renderer::{
+use mermaidrs::layout::{DiagramData, validate_layout_invariants};
+use mermaidrs::{
     Direction, Layout, LayoutConfig, Theme, compute_layout, parse_mermaid, render_svg,
 };
 
@@ -1292,7 +1292,7 @@ fn sequence_frames_keeps_mermaid_like_lane_pitch() {
 
 #[test]
 fn sequence_alt_frame_geometry_matches_mermaid() {
-    use mermaid_rs_renderer::layout::DiagramData;
+    use mermaidrs::layout::DiagramData;
 
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
@@ -1551,7 +1551,7 @@ fn state_block_note_renders_multiline_text() {
 
     let right = state_notes
         .iter()
-        .find(|note| note.position == mermaid_rs_renderer::StateNotePosition::RightOf)
+        .find(|note| note.position == mermaidrs::StateNotePosition::RightOf)
         .expect("right-of block note missing");
     assert_eq!(right.target, "Comp");
     assert!(
@@ -1562,7 +1562,7 @@ fn state_block_note_renders_multiline_text() {
 
     let left = state_notes
         .iter()
-        .find(|note| note.position == mermaid_rs_renderer::StateNotePosition::LeftOf)
+        .find(|note| note.position == mermaidrs::StateNotePosition::LeftOf)
         .expect("left-of block note missing");
     assert_eq!(left.target, "Comp");
 
@@ -1584,9 +1584,8 @@ fn state_block_note_renders_multiline_text() {
         left.x + left.width,
         comp.x
     );
-    let note_rect = |note: &mermaid_rs_renderer::layout::StateNoteLayout| {
-        (note.x, note.y, note.width, note.height)
-    };
+    let note_rect =
+        |note: &mermaidrs::layout::StateNoteLayout| (note.x, note.y, note.width, note.height);
     for note in state_notes {
         for (id, node) in &layout.nodes {
             if id != &note.target && !node.hidden {

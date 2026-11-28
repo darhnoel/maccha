@@ -378,7 +378,7 @@ Use mmdr as a Rust library in your project:
 
 ```toml
 [dependencies]
-mermaid-rs-renderer = "0.3.1"
+mermaidrs = "0.1.0"
 ```
 
 <details>
@@ -388,7 +388,7 @@ For tools like Zola that only need SVG rendering, disable default features to av
 
 ```toml
 [dependencies]
-mermaid-rs-renderer = { version = "0.3.1", default-features = false }
+mermaidrs = { version = "0.1.0", default-features = false }
 ```
 
 | Feature | Default | Description |
@@ -404,11 +404,11 @@ For unreleased commits only:
 
 ```toml
 [dependencies]
-mermaid-rs-renderer = { git = "https://github.com/1jehuang/mermaid-rs-renderer", rev = "<commit-sha>" }
+mermaidrs = { git = "https://github.com/darhnoel/mermaid-rs", rev = "<commit-sha>" }
 ```
 
 ```rust
-use mermaid_rs_renderer::{render, render_with_options, RenderOptions};
+use mermaidrs::{render, render_with_options, RenderOptions};
 
 // Simple one-liner
 let svg = render("flowchart LR; A-->B-->C").unwrap();
@@ -424,7 +424,7 @@ let svg = render_with_options("flowchart TD; X-->Y", opts).unwrap();
 <summary><strong>Full pipeline control</strong></summary>
 
 ```rust
-use mermaid_rs_renderer::{
+use mermaidrs::{
     parse_mermaid, compute_layout, render_svg,
     Theme, LayoutConfig,
 };
@@ -450,7 +450,7 @@ let svg = render_svg(&layout, &theme, &config);
 <summary><strong>With timing information</strong></summary>
 
 ```rust
-use mermaid_rs_renderer::{render_with_timing, RenderOptions};
+use mermaidrs::{render_with_timing, RenderOptions};
 
 let result = render_with_timing(
     "flowchart LR; A-->B",
@@ -510,11 +510,11 @@ Enable the optional `scene` feature to draw diagrams with a desktop/GPU/vector
 renderer without a bitmap or SVG widget:
 
 ```toml
-mermaid-rs-renderer = { version = "0.3.1", default-features = false, features = ["scene"] }
+mermaidrs = { version = "0.1.0", default-features = false, features = ["scene"] }
 ```
 
 ```rust
-use mermaid_rs_renderer::{render_scene, RenderOptions, SceneCommand};
+use mermaidrs::{render_scene, RenderOptions, SceneCommand};
 
 let scene = render_scene("flowchart TD; A[Start] --> B[Done]", RenderOptions::default())?;
 // Allocate the complete scene.width × scene.height canvas, then fit/scale it
@@ -559,4 +559,4 @@ has no dependency on `resvg` unless the separate `png` feature is enabled.
 
 `render_scene(input, RenderOptions)` returns `anyhow::Result<Scene>` and preserves
 strict `ParseError` diagnostics through `anyhow` downcasting. The scene types are
-available both at the crate root and in `mermaid_rs_renderer::scene`.
+available both at the crate root and in `mermaidrs::scene`.

@@ -135,11 +135,11 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           status="$(curl --retry 3 --retry-all-errors -sS -o crate-response.json -w '%{http_code}' \
-            "https://crates.io/api/v1/crates/mermaid-rs-renderer/$VERSION")"
+            "https://crates.io/api/v1/crates/mermaidrs/$VERSION")"
           case "$status" in
             200)
               echo "already_published=true" >> "$GITHUB_OUTPUT"
-              echo "mermaid-rs-renderer $VERSION is already published on crates.io; skipping publish."
+              echo "mermaidrs $VERSION is already published on crates.io; skipping publish."
               ;;
             404)
               echo "already_published=false" >> "$GITHUB_OUTPUT"

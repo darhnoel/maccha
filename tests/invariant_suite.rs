@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use mermaid_rs_renderer::ir::{BlockDiagram, QuadrantPoint};
-use mermaid_rs_renderer::layout::{
+use mermaidrs::ir::{BlockDiagram, QuadrantPoint};
+use mermaidrs::layout::{
     DiagramData, EdgeLayout, Layout, QuadrantLayout, QuadrantPointLayout, TextBlock,
     flowchart_quality_metrics, validate_layout_invariants,
 };
-use mermaid_rs_renderer::{
+use mermaidrs::{
     DiagramKind, EdgeStyle, Graph, LayoutConfig, Theme, compute_layout, parse_mermaid, render_svg,
 };
 

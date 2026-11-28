@@ -7,7 +7,7 @@
 //!
 //! Coverage: at least 5 cases per `ParseError` variant, 24 total.
 
-use mermaid_rs_renderer::{ParseError, RenderOptions, parse_mermaid_strict, render_strict};
+use mermaidrs::{ParseError, RenderOptions, parse_mermaid_strict, render_strict};
 
 // =====================================================================
 // InvalidDirective (5 cases)

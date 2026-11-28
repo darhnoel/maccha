@@ -2,7 +2,7 @@
 //! Renders synthetic fixtures and checks legend bboxes against the viewBox
 //! and against curve polygon geometry. Prints exact measurements.
 
-use mermaid_rs_renderer::render;
+use mermaidrs::render;
 
 #[derive(Debug, Clone, Copy)]
 struct Rect {

@@ -14,11 +14,11 @@ use std::f32::consts::TAU;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use mermaid_rs_renderer::config::LayoutConfig;
-use mermaid_rs_renderer::ir::Graph;
-use mermaid_rs_renderer::layout::{DiagramData, Layout, compute_layout};
-use mermaid_rs_renderer::parser::parse_mermaid;
-use mermaid_rs_renderer::theme::Theme;
+use mermaidrs::config::LayoutConfig;
+use mermaidrs::ir::Graph;
+use mermaidrs::layout::{DiagramData, Layout, compute_layout};
+use mermaidrs::parser::parse_mermaid;
+use mermaidrs::theme::Theme;
 
 #[derive(Debug)]
 struct Finding {

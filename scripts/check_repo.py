@@ -37,11 +37,11 @@ def check_versions(errors: list[str]) -> None:
     version = cargo["package"]["version"]
     expected = {
         "README.md": [
-            rf'mermaid-rs-renderer = "{re.escape(version)}"',
-            rf'mermaid-rs-renderer = \{{ version = "{re.escape(version)}", default-features = false \}}',
+            rf'mermaidrs = "{re.escape(version)}"',
+            rf'mermaidrs = \{{ version = "{re.escape(version)}", default-features = false \}}',
         ],
         "src/lib.rs": [
-            rf'mermaid-rs-renderer = \{{ version = "{re.escape(version)}", default-features = false \}}'
+            rf'mermaidrs = \{{ version = "{re.escape(version)}", default-features = false \}}'
         ],
     }
     for path, patterns in expected.items():

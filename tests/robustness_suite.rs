@@ -1,12 +1,12 @@
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 
-use mermaid_rs_renderer::ir::{
+use mermaidrs::ir::{
     BlockDiagram, BlockNode, EdgeStyleOverride, MindmapNode, MindmapNodeType, NodeStyle, PieSlice,
     QuadrantPoint, XYSeries, XYSeriesKind,
 };
-use mermaid_rs_renderer::layout::validate_layout_invariants;
-use mermaid_rs_renderer::{
+use mermaidrs::layout::validate_layout_invariants;
+use mermaidrs::{
     DiagramKind, Direction, Edge, EdgeStyle, Graph, LayoutConfig, NodeShape, StateNote,
     StateNotePosition, Subgraph, Theme, compute_layout, render_svg,
 };
@@ -298,7 +298,7 @@ fn issue_37_offscreen_coordinates_from_huge_label_do_not_panic() {
     let big = "M".repeat(20_000);
     let src = format!("flowchart LR\n  A[{big}] --> B[End]\n  B --> A\n");
     let result = panic::catch_unwind(AssertUnwindSafe(|| {
-        mermaid_rs_renderer::render(&src).expect("diagram should parse")
+        mermaidrs::render(&src).expect("diagram should parse")
     }));
     let svg = result.expect("issue #37 repro: render panicked");
     assert!(svg.contains("<svg"));
@@ -323,7 +323,7 @@ fn issue_37_degenerate_flowcharts_do_not_panic() {
     ];
     for src in cases {
         let result = panic::catch_unwind(AssertUnwindSafe(|| {
-            mermaid_rs_renderer::render(src).expect("diagram should parse")
+            mermaidrs::render(src).expect("diagram should parse")
         }));
         let svg = result.unwrap_or_else(|_| panic!("render panicked for: {src}"));
         assert!(svg.contains("<svg"), "missing svg for: {src}");
@@ -343,7 +343,7 @@ fn issue_116_decision_nodes_render_without_panic() {
     ];
     for src in cases {
         let result = panic::catch_unwind(AssertUnwindSafe(|| {
-            mermaid_rs_renderer::render(src).expect("diagram should parse")
+            mermaidrs::render(src).expect("diagram should parse")
         }));
         let svg = result.unwrap_or_else(|_| panic!("render panicked for: {src}"));
         assert!(svg.contains("<svg"), "missing svg for: {src}");
@@ -387,7 +387,7 @@ fn render_never_panics_on_any_fixture() {
             continue;
         };
         let result = panic::catch_unwind(AssertUnwindSafe(|| {
-            let _ = mermaid_rs_renderer::render(&input);
+            let _ = mermaidrs::render(&input);
         }));
         if result.is_err() {
             panics.push(path.display().to_string());

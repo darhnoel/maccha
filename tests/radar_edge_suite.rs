@@ -14,11 +14,9 @@
 // - Upstream skips curves whose entry count != axis count; we truncate
 //   extras and pad missing values with 0 (center).
 
-use mermaid_rs_renderer::{
-    DiagramKind, LayoutConfig, Theme, compute_layout, parse_mermaid, render_svg,
-};
+use mermaidrs::{DiagramKind, LayoutConfig, Theme, compute_layout, parse_mermaid, render_svg};
 
-fn render(input: &str) -> (mermaid_rs_renderer::Graph, String) {
+fn render(input: &str) -> (mermaidrs::Graph, String) {
     let parsed = parse_mermaid(input).expect("diagram should parse");
     let theme = Theme::modern();
     let config = LayoutConfig::default();
@@ -607,10 +605,7 @@ fn radar_config_directives_flow_to_renderer() {
     assert_eq!(graph.radar.max, Some(10.0));
     assert_eq!(graph.radar.min, Some(2.0));
     assert_eq!(graph.radar.ticks, Some(4));
-    assert_eq!(
-        graph.radar.graticule,
-        mermaid_rs_renderer::RadarGraticule::Polygon
-    );
+    assert_eq!(graph.radar.graticule, mermaidrs::RadarGraticule::Polygon);
 
     // Polygon graticule: grid rings render as paths with fill-opacity 0.3.
     let grid_rings = svg

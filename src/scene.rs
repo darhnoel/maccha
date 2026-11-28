@@ -171,7 +171,7 @@ static FONTS: LazyLock<Arc<usvg::fontdb::Database>> = LazyLock::new(|| {
 /// supported. None are required by the standard diagram fixtures.
 ///
 /// ```
-/// use mermaid_rs_renderer::{render_scene, RenderOptions};
+/// use mermaidrs::{render_scene, RenderOptions};
 /// let scene = render_scene("flowchart TD; A[Start] --> B[Done]", RenderOptions::default())?;
 /// assert!(scene.width > 0.0 && scene.height > 0.0);
 /// assert!(!scene.commands.is_empty());

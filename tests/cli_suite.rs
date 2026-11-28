@@ -12,10 +12,7 @@ fn temp_case_dir(name: &str) -> PathBuf {
         .duration_since(UNIX_EPOCH)
         .expect("system time should be after UNIX_EPOCH")
         .as_nanos();
-    std::env::temp_dir().join(format!(
-        "mermaid-rs-renderer-{name}-{}-{nonce}",
-        std::process::id()
-    ))
+    std::env::temp_dir().join(format!("mermaidrs-{name}-{}-{nonce}", std::process::id()))
 }
 
 fn assert_svg_size(svg: &str, width: &str, height: &str) {
@@ -130,10 +127,7 @@ fn cli_default_svg_uses_natural_dimensions() {
 #[cfg(feature = "png")]
 #[test]
 fn cli_default_png_has_no_letterbox() {
-    let dir = std::env::temp_dir().join(format!(
-        "mermaid-rs-renderer-cli-png-test-{}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("mermaidrs-cli-png-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("failed to create temp dir");
     let input = dir.join("input.mmd");
     let svg_path = dir.join("output.svg");
@@ -214,10 +208,7 @@ fn cli_default_png_has_no_letterbox() {
 /// Issue #101: `-i -` reads a diagram from stdin and writes to a file.
 #[test]
 fn cli_stdin_input_renders_to_file() {
-    let dir = std::env::temp_dir().join(format!(
-        "mermaid-rs-renderer-cli-stdin-test-{}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("mermaidrs-cli-stdin-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("failed to create temp dir");
     let output_path = dir.join("stdin-output.svg");
 
@@ -252,10 +243,7 @@ fn cli_stdin_input_renders_to_file() {
 
 #[test]
 fn cli_width_height_affect_file_svg() {
-    let dir = std::env::temp_dir().join(format!(
-        "mermaid-rs-renderer-cli-test-{}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("mermaidrs-cli-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("failed to create temp dir");
     let input = dir.join("input.mmd");
     let output_path = dir.join("output.svg");

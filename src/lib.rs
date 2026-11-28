@@ -14,7 +14,7 @@
 //! ## Quick Start
 //!
 //! ```rust
-//! use mermaid_rs_renderer::{render, render_with_options, RenderOptions};
+//! use mermaidrs::{render, render_with_options, RenderOptions};
 //!
 //! let diagram = r#"
 //! flowchart LR
@@ -35,8 +35,8 @@
 //! For more control over the rendering pipeline, use the individual stages:
 //!
 //! ```rust
-//! use mermaid_rs_renderer::{parse_mermaid, compute_layout, render_svg};
-//! use mermaid_rs_renderer::{Theme, LayoutConfig};
+//! use mermaidrs::{parse_mermaid, compute_layout, render_svg};
+//! use mermaidrs::{Theme, LayoutConfig};
 //!
 //! let diagram = "flowchart LR; A-->B-->C";
 //!
@@ -87,7 +87,7 @@
 //!
 //! ```toml
 //! [dependencies]
-//! mermaid-rs-renderer = { version = "0.3.1", default-features = false }
+//! mermaidrs = { version = "0.1.0", default-features = false }
 //! ```
 
 #[cfg(feature = "cli")]
@@ -203,7 +203,7 @@ impl RenderOptions {
 /// # Example
 ///
 /// ```rust
-/// use mermaid_rs_renderer::render;
+/// use mermaidrs::render;
 ///
 /// let svg = render("flowchart LR; A-->B-->C").unwrap();
 /// assert!(svg.contains("<svg"));
@@ -221,7 +221,7 @@ pub fn render(input: &str) -> anyhow::Result<String> {
 /// # Example
 ///
 /// ```rust
-/// use mermaid_rs_renderer::{render_with_options, RenderOptions};
+/// use mermaidrs::{render_with_options, RenderOptions};
 ///
 /// let opts = RenderOptions::mermaid_default()
 ///     .with_node_spacing(60.0)
@@ -374,7 +374,7 @@ impl RenderDetailedResult {
 /// # Example
 ///
 /// ```rust
-/// use mermaid_rs_renderer::{render_with_timing, RenderOptions};
+/// use mermaidrs::{render_with_timing, RenderOptions};
 ///
 /// let result = render_with_timing("flowchart LR; A-->B", RenderOptions::default()).unwrap();
 /// println!("Rendered in {:.2}ms", result.total_ms());

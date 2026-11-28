@@ -92,7 +92,7 @@ def pick_binary() -> Path:
     primary = ROOT / "target" / "release" / "mmdr"
     if primary.exists():
         return primary
-    fallback = ROOT / "target" / "release" / "mermaid-rs-renderer"
+    fallback = ROOT / "target" / "release" / "mermaidrs"
     return fallback if fallback.exists() else primary
 
 

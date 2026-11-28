@@ -49,7 +49,7 @@ Workflow: `.github/workflows/release.yml`
 
 - Builds release binaries for Linux/macOS/Windows.
 - Uploads assets to GitHub Release.
-- Publishes `mermaid-rs-renderer` to crates.io.
+- Publishes `mermaidrs` to crates.io.
 - Verifies tag version matches `Cargo.toml`.
 - Verifies the tagged commit is reachable from `master` and reruns release gates.
 - Skips publish if that exact crate version already exists.
@@ -59,8 +59,8 @@ Workflow: `.github/workflows/release.yml`
 ## Verify publish
 
 ```bash
-cargo search mermaid-rs-renderer --limit 1
-cargo info mermaid-rs-renderer
+cargo search mermaidrs --limit 1
+cargo info mermaidrs
 ```
 
 ## Manual fallback (if needed)

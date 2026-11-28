@@ -1,5 +1,5 @@
 {
-  "name": "mermaid-rs-renderer-dev-tools",
+  "name": "mermaidrs-dev-tools",
   "private": true,
   "description": "Development-only JavaScript tools for renderer comparison and chart generation",
   "dependencies": {

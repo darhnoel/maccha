@@ -40,9 +40,9 @@ jobs:
           set -euo pipefail
           version="$(awk -F'\"' '/^version = "/ { print $2; exit }' Cargo.toml)"
           tmpdir="$(mktemp -d)"
-          tar -xzf "target/package/mermaid-rs-renderer-${version}.crate" -C "${tmpdir}"
+          tar -xzf "target/package/mermaidrs-${version}.crate" -C "${tmpdir}"
           cargo test \
-            --manifest-path "${tmpdir}/mermaid-rs-renderer-${version}/Cargo.toml" \
+            --manifest-path "${tmpdir}/mermaidrs-${version}/Cargo.toml" \
             --all-targets \
             --all-features \
             --locked \

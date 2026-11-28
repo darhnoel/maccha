@@ -14,6 +14,8 @@ use std::f32::consts::TAU;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+mod common;
+
 use mermaidrs::config::LayoutConfig;
 use mermaidrs::ir::Graph;
 use mermaidrs::layout::{DiagramData, Layout, compute_layout};
@@ -308,17 +310,21 @@ fn check_gantt(fixture: &str, layout: &Layout, findings: &mut Vec<Finding>) {
 
 #[test]
 fn every_fixture_satisfies_type_semantics() {
-    let mut findings = Vec::new();
-    for path in corpus() {
-        let name = fixture_name(&path);
-        let Some((graph, layout)) = render(&path) else {
-            continue;
+    let findings: Vec<Finding> = common::par_map(&corpus(), |path| {
+        let mut findings = Vec::new();
+        let name = fixture_name(path);
+        let Some((graph, layout)) = render(path) else {
+            return findings;
         };
         check_pie(&name, &graph, &layout, &mut findings);
         check_sankey(&name, &layout, &mut findings);
         check_sequence(&name, &graph, &layout, &mut findings);
         check_gantt(&name, &layout, &mut findings);
-    }
+        findings
+    })
+    .into_iter()
+    .flatten()
+    .collect();
     if !findings.is_empty() {
         let mut report = format!("\n{} semantic-invariant finding(s):\n", findings.len());
         for f in &findings {

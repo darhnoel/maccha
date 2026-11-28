@@ -20,6 +20,8 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+mod common;
+
 use mermaidrs::config::LayoutConfig;
 use mermaidrs::ir::{DiagramKind, Graph};
 use mermaidrs::layout::compute_layout;
@@ -457,10 +459,10 @@ fn count_edge_paths(svg: &str) -> usize {
 // ── Test entry points ───────────────────────────────────────────────
 
 fn run_all_checks() -> Vec<Finding> {
-    let mut findings = Vec::new();
-    for path in collect_fixtures() {
-        let fixture = fixture_name(&path);
-        match render_fixture(&path) {
+    common::par_map(&collect_fixtures(), |path| {
+        let mut findings = Vec::new();
+        let fixture = fixture_name(path);
+        match render_fixture(path) {
             Ok((graph, svg)) => {
                 check_well_formed(&fixture, &svg, &mut findings);
                 check_finite_numbers(&fixture, &svg, &mut findings);
@@ -476,8 +478,11 @@ fn run_all_checks() -> Vec<Finding> {
                 });
             }
         }
-    }
-    findings
+        findings
+    })
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 #[test]

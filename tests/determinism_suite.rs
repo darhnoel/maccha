@@ -18,6 +18,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+mod common;
+
 use mermaidrs::config::LayoutConfig;
 use mermaidrs::layout::{Layout, compute_layout};
 use mermaidrs::parser::parse_mermaid;
@@ -96,33 +98,35 @@ fn layout_signature(layout: &Layout) -> String {
 
 #[test]
 fn rendering_is_deterministic_for_every_fixture() {
-    let mut failures = Vec::new();
-    for path in corpus() {
-        let Ok(input) = fs::read_to_string(&path) else {
-            continue;
+    let failures: Vec<String> = common::par_map(&corpus(), |path| {
+        let mut failures = Vec::new();
+        let Ok(input) = fs::read_to_string(path) else {
+            return failures;
         };
         let Some((layout_a, svg_a)) = render_once(&input) else {
-            continue; // parse-failure fixtures are covered elsewhere
+            return failures; // parse-failure fixtures are covered elsewhere
         };
         let Some((layout_b, svg_b)) = render_once(&input) else {
-            failures.push(format!("{}: second render failed", fixture_name(&path)));
-            continue;
+            failures.push(format!("{}: second render failed", fixture_name(path)));
+            return failures;
         };
         if svg_a != svg_b {
             failures.push(format!(
                 "{}: SVG not byte-identical across runs",
-                fixture_name(&path)
+                fixture_name(path)
             ));
         }
-        let sig_a = layout_signature(&layout_a);
-        let sig_b = layout_signature(&layout_b);
-        if sig_a != sig_b {
+        if layout_signature(&layout_a) != layout_signature(&layout_b) {
             failures.push(format!(
                 "{}: layout geometry differs across runs",
-                fixture_name(&path)
+                fixture_name(path)
             ));
         }
-    }
+        failures
+    })
+    .into_iter()
+    .flatten()
+    .collect();
     assert!(
         failures.is_empty(),
         "\n{} determinism failure(s):\n{}",

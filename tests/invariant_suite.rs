@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+mod common;
+
 use mermaidrs::ir::{BlockDiagram, QuadrantPoint};
 use mermaidrs::layout::{
     DiagramData, EdgeLayout, Layout, QuadrantLayout, QuadrantPointLayout, TextBlock,
@@ -190,31 +192,23 @@ fn all_repository_fixtures_satisfy_layout_invariants() {
 
     let theme = Theme::modern();
     let config = LayoutConfig::default();
-    let mut failures = Vec::new();
-
-    for path in fixtures {
+    let failures: Vec<String> = common::par_map(&fixtures, |path| {
         let rel = path
             .strip_prefix(manifest)
-            .unwrap_or(&path)
+            .unwrap_or(path)
             .display()
             .to_string();
-        let input = match std::fs::read_to_string(&path) {
+        let input = match std::fs::read_to_string(path) {
             Ok(input) => input,
-            Err(err) => {
-                failures.push(format!("{rel}: read failed: {err}"));
-                continue;
-            }
+            Err(err) => return Some(format!("{rel}: read failed: {err}")),
         };
         let parsed = match parse_mermaid(&input) {
             Ok(parsed) => parsed,
-            Err(err) => {
-                failures.push(format!("{rel}: parse failed: {err}"));
-                continue;
-            }
+            Err(err) => return Some(format!("{rel}: parse failed: {err}")),
         };
         let layout = compute_layout(&parsed.graph, &theme, &config);
         if let Err(errors) = validate_layout_invariants(&layout) {
-            failures.push(format!(
+            return Some(format!(
                 "{rel}: layout invariant violations:\n{}",
                 errors
                     .iter()
@@ -222,16 +216,19 @@ fn all_repository_fixtures_satisfy_layout_invariants() {
                     .collect::<Vec<_>>()
                     .join("\n")
             ));
-            continue;
         }
         let svg = render_svg(&layout, &theme, &config);
         if !svg.contains("<svg")
             || !svg.contains("</svg>")
             || has_non_finite_numeric_attribute(&svg)
         {
-            failures.push(format!("{rel}: invalid SVG output"));
+            return Some(format!("{rel}: invalid SVG output"));
         }
-    }
+        None
+    })
+    .into_iter()
+    .flatten()
+    .collect();
 
     assert!(
         failures.is_empty(),
@@ -251,49 +248,48 @@ fn flowchart_fixtures_have_zero_hard_routing_violations() {
 
     let theme = Theme::modern();
     let config = LayoutConfig::default();
-    let mut checked = 0usize;
-    let mut failures = Vec::new();
-
-    for path in fixtures {
+    // (checked this fixture as a flowchart, failure if any)
+    let results: Vec<(bool, Option<String>)> = common::par_map(&fixtures, |path| {
         let rel = path
             .strip_prefix(manifest)
-            .unwrap_or(&path)
+            .unwrap_or(path)
             .display()
             .to_string();
-        let input = match std::fs::read_to_string(&path) {
+        let input = match std::fs::read_to_string(path) {
             Ok(input) => input,
-            Err(err) => {
-                failures.push(format!("{rel}: read failed: {err}"));
-                continue;
-            }
+            Err(err) => return (false, Some(format!("{rel}: read failed: {err}"))),
         };
         let parsed = match parse_mermaid(&input) {
             Ok(parsed) => parsed,
-            Err(_) => continue,
+            Err(_) => return (false, None),
         };
         if parsed.graph.kind != DiagramKind::Flowchart {
-            continue;
+            return (false, None);
         }
 
-        checked += 1;
         let layout = compute_layout(&parsed.graph, &theme, &config);
         let Some(metrics) = flowchart_quality_metrics(&layout) else {
-            failures.push(format!("{rel}: missing flowchart metrics"));
-            continue;
+            return (true, Some(format!("{rel}: missing flowchart metrics")));
         };
         if metrics.hard_violation_count() != 0 || metrics.geometry_debt_count() != 0 {
-            failures.push(format!(
-                "{rel}: hard={} geometry_debt={} bad_source={} bad_target={} endpoint_intrusions={} endpoint_reentries={} non_endpoint_hits={}",
-                metrics.hard_violation_count(),
-                metrics.geometry_debt_count(),
-                metrics.bad_source_exits,
-                metrics.bad_target_entries,
-                metrics.endpoint_node_intrusions,
-                metrics.endpoint_node_reentries,
-                metrics.non_endpoint_node_hits
-            ));
+            return (
+                true,
+                Some(format!(
+                    "{rel}: hard={} geometry_debt={} bad_source={} bad_target={} endpoint_intrusions={} endpoint_reentries={} non_endpoint_hits={}",
+                    metrics.hard_violation_count(),
+                    metrics.geometry_debt_count(),
+                    metrics.bad_source_exits,
+                    metrics.bad_target_entries,
+                    metrics.endpoint_node_intrusions,
+                    metrics.endpoint_node_reentries,
+                    metrics.non_endpoint_node_hits
+                )),
+            );
         }
-    }
+        (true, None)
+    });
+    let checked = results.iter().filter(|(checked, _)| *checked).count();
+    let failures: Vec<String> = results.into_iter().filter_map(|(_, f)| f).collect();
 
     assert!(checked > 0, "expected at least one flowchart fixture");
     assert!(

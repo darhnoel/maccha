@@ -67,6 +67,45 @@ pub(crate) fn shape_width(fonts: &FontSet, face: ID, text: &str, font_size: f32)
     width
 }
 
+/// How far the ink of `text` drawn with `face` at `font_size` px reaches
+/// above and below the baseline, in px (each at least 0).
+///
+/// The text is shaped as for [`shape_width`]; each glyph's outline box (from
+/// `glyf` or CFF), moved by the shaper's `y_offset`, is ink. Blank glyphs
+/// have none. `None` when the face cannot be read.
+pub(crate) fn shape_ink(
+    fonts: &FontSet,
+    face: ID,
+    text: &str,
+    font_size: f32,
+) -> Option<(f32, f32)> {
+    let (bytes, index) = face_bytes(fonts, face)?;
+    let font = harfrust::Font::new(Arc::clone(&bytes), index)?;
+    let units_per_em = f32::from(font.units_per_em());
+    if units_per_em <= 0.0 {
+        return None;
+    }
+    let shaper = harfrust::ShaperFont::new(&font);
+    let mut buffer = harfrust::Buffer::new();
+    buffer.push_str(text);
+    buffer.set_direction(harfrust::Direction::LeftToRight);
+    buffer.guess_segment_properties();
+    harfrust::shape(&shaper, &mut buffer, harfrust::ShapeOptions::new()).ok()?;
+    let outlines = ttf_parser::Face::parse((*bytes).as_ref(), index).ok()?;
+    let (mut top, mut bottom) = (0i32, 0i32);
+    for (info, pos) in buffer.glyph_infos().iter().zip(buffer.glyph_positions()) {
+        let Ok(glyph) = u16::try_from(info.glyph_id) else {
+            continue;
+        };
+        if let Some(rect) = outlines.glyph_bounding_box(ttf_parser::GlyphId(glyph)) {
+            top = top.max(i32::from(rect.y_max) + pos.y_offset);
+            bottom = bottom.min(i32::from(rect.y_min) + pos.y_offset);
+        }
+    }
+    let scale = font_size / units_per_em;
+    Some((top as f32 * scale, -bottom as f32 * scale))
+}
+
 /// Shape `text` left to right with the face at `index` of `bytes`, as usvg
 /// shapes a left-to-right run: the summed `x_advance` in font units, and the
 /// face's units per em.

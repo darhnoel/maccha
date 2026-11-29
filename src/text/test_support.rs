@@ -26,3 +26,23 @@ pub(crate) fn test_font_set() -> Arc<FontSet> {
         )
     }))
 }
+
+/// `source` parsed and laid out with the modern theme and default config,
+/// measuring with [`test_font_set`]: what `render_with_options` lays out.
+pub(crate) fn layout_with_test_fonts(source: &str) -> crate::layout::Layout {
+    let (layout, _) = crate::text::scope::with_font_set(test_font_set(), || {
+        let parsed = crate::parse_mermaid(source).expect("the source parses");
+        crate::layout::compute_layout(
+            &parsed.graph,
+            &crate::Theme::modern(),
+            &crate::LayoutConfig::default(),
+        )
+    });
+    layout
+}
+
+/// The i18n fixture at `tests/i18n/fixtures/{rel}`.
+pub(crate) fn i18n_fixture(rel: &str) -> String {
+    std::fs::read_to_string(repo_path(&format!("tests/i18n/fixtures/{rel}")))
+        .unwrap_or_else(|err| panic!("{rel}: {err}"))
+}

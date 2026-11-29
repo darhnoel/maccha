@@ -1,6 +1,6 @@
 use super::util::{TextAt, escape_xml, normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
-use crate::layout::{C4BoundaryLayout, C4Layout, C4RelLayout, C4ShapeLayout};
+use crate::layout::{C4BoundaryLayout, C4Layout, C4RelLayout, C4ShapeLayout, C4TextLayout};
 use crate::text::measure::{NORMAL_WEIGHT, css_font_weight};
 
 pub(super) fn render_c4(c4: &C4Layout, config: &LayoutConfig) -> String {
@@ -149,7 +149,7 @@ fn render_c4_shape(shape: &C4ShapeLayout, conf: &crate::config::C4Config) -> Str
     svg.push_str(&c4_text_svg(
         shape.x + shape.width / 2.0,
         shape.y + shape.label.y,
-        &shape.label.lines,
+        &shape.label,
         label_font_family,
         label_font_size,
         label_font_weight,
@@ -164,7 +164,7 @@ fn render_c4_shape(shape: &C4ShapeLayout, conf: &crate::config::C4Config) -> Str
         svg.push_str(&c4_text_svg(
             shape.x + shape.width / 2.0,
             shape.y + type_or_techn.y,
-            &type_or_techn.lines,
+            type_or_techn,
             font_family,
             font_size,
             font_weight,
@@ -180,7 +180,7 @@ fn render_c4_shape(shape: &C4ShapeLayout, conf: &crate::config::C4Config) -> Str
         svg.push_str(&c4_text_svg(
             shape.x + shape.width / 2.0,
             shape.y + descr.y,
-            &descr.lines,
+            descr,
             font_family,
             font_size,
             font_weight,
@@ -239,7 +239,7 @@ fn render_c4_boundary(boundary: &C4BoundaryLayout, conf: &crate::config::C4Confi
     svg.push_str(&c4_text_svg(
         boundary.x + boundary.width / 2.0,
         boundary.y + boundary.label.y,
-        &boundary.label.lines,
+        &boundary.label,
         &conf.boundary_font_family,
         label_font_size,
         "bold",
@@ -251,7 +251,7 @@ fn render_c4_boundary(boundary: &C4BoundaryLayout, conf: &crate::config::C4Confi
         svg.push_str(&c4_text_svg(
             boundary.x + boundary.width / 2.0,
             boundary.y + boundary_type.y,
-            &boundary_type.lines,
+            boundary_type,
             &conf.boundary_font_family,
             conf.boundary_font_size,
             &conf.boundary_font_weight,
@@ -264,7 +264,7 @@ fn render_c4_boundary(boundary: &C4BoundaryLayout, conf: &crate::config::C4Confi
         svg.push_str(&c4_text_svg(
             boundary.x + boundary.width / 2.0,
             boundary.y + descr.y,
-            &descr.lines,
+            descr,
             &conf.boundary_font_family,
             conf.boundary_font_size - 2.0,
             &conf.boundary_font_weight,
@@ -354,7 +354,7 @@ fn render_c4_rel(rel: &C4RelLayout, conf: &crate::config::C4Config, straight: bo
     svg.push_str(&c4_text_svg(
         mid_x,
         mid_y,
-        &rel.label.lines,
+        &rel.label,
         &conf.message_font_family,
         conf.message_font_size,
         &conf.message_font_weight,
@@ -365,7 +365,7 @@ fn render_c4_rel(rel: &C4RelLayout, conf: &crate::config::C4Config, straight: bo
         svg.push_str(&c4_text_svg(
             mid_x,
             mid_y + conf.message_font_size + 5.0,
-            &techn.lines,
+            techn,
             &conf.message_font_family,
             conf.message_font_size,
             &conf.message_font_weight,
@@ -376,10 +376,14 @@ fn render_c4_rel(rel: &C4RelLayout, conf: &crate::config::C4Config, straight: bo
     svg
 }
 
+/// One `<text>` per line of `text`, centred on `x`. ASCII lines are one em
+/// apart, centred on `y`. A label with a non-ASCII line is drawn as layout
+/// reserved it: its first line at `y`, the next ones `text.height / lines`
+/// (the ink-sized pitch) apart.
 fn c4_text_svg(
     x: f32,
     y: f32,
-    lines: &[String],
+    text: &C4TextLayout,
     font_family: &str,
     font_size: f32,
     font_weight: &str,
@@ -387,9 +391,15 @@ fn c4_text_svg(
     italic: bool,
 ) -> String {
     let mut out = String::new();
+    let lines = &text.lines;
     let line_count = lines.len() as f32;
+    let ascii = lines.iter().all(|line| line.is_ascii());
     for (idx, line) in lines.iter().enumerate() {
-        let dy = idx as f32 * font_size - font_size * (line_count - 1.0) / 2.0;
+        let dy = if ascii {
+            idx as f32 * font_size - font_size * (line_count - 1.0) / 2.0
+        } else {
+            idx as f32 * text.height / line_count
+        };
         out.push_str(&format!(
             "<text x=\"{x:.2}\" y=\"{y:.2}\" dominant-baseline=\"middle\" fill=\"{}\" style=\"text-anchor: middle; font-size: {}px; font-weight: {}; font-family: {}\"{}><tspan dy=\"{dy:.2}\" alignment-baseline=\"mathematical\">{}</tspan></text>",
             escape_xml(fill),
@@ -473,5 +483,61 @@ fn c4_shape_colors(conf: &crate::config::C4Config, kind: crate::ir::C4ShapeKind)
             &conf.external_component_queue_bg_color,
             &conf.external_component_queue_border_color,
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::RenderOptions;
+    use crate::text::extent::label_extent;
+    use crate::text::scope::with_font_set;
+    use crate::text::test_support::test_font_set;
+
+    /// The `dy` of each line of the `<text>` elements whose content holds
+    /// `needle`, in order.
+    fn line_offsets(svg: &str, needles: &[&str]) -> Vec<f32> {
+        needles
+            .iter()
+            .map(|needle| {
+                let at = svg
+                    .find(needle)
+                    .unwrap_or_else(|| panic!("{needle} not drawn"));
+                let start = svg[..at].rfind("<tspan dy=\"").unwrap() + "<tspan dy=\"".len();
+                let end = start + svg[start..].find('"').unwrap();
+                svg[start..end].parse().unwrap()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn khmer_lines_are_drawn_a_full_ink_height_apart() {
+        let lines = ["ប្រព័ន្ធធនាគារ", "តាមអ៊ីនធឺណិត", "សម្រាប់អតិថិជន"];
+        let source = format!("C4Context\n  System(bank, \"{}\")\n", lines.join("<br>"));
+        let options = RenderOptions::default().with_fonts(test_font_set());
+        let svg = crate::render_with_options(&source, options).unwrap();
+        let conf = crate::LayoutConfig::default().c4;
+        let size = conf.shape_font_size(crate::ir::C4ShapeKind::System) + 2.0;
+        let family = conf.shape_font_family(crate::ir::C4ShapeKind::System);
+        let (ink, _) = with_font_set(test_font_set(), || label_extent(&lines, size, family, 700));
+        let ink = ink.unwrap();
+        let offsets = line_offsets(&svg, &lines);
+        for pair in offsets.windows(2) {
+            assert!(
+                pair[1] - pair[0] >= ink.height() + 1.0,
+                "{offsets:?} for {ink:?}"
+            );
+        }
+        // The first line stays where a one-line label is drawn.
+        assert_eq!(offsets[0], 0.0, "{offsets:?}");
+    }
+
+    #[test]
+    fn ascii_lines_keep_their_centred_one_em_pitch() {
+        let source = "C4Context\n  System(bank, \"Internet<br>Banking<br>System\")\n";
+        let svg = crate::render(source).unwrap();
+        assert_eq!(
+            line_offsets(&svg, &[">Internet<", ">Banking<", ">System<"]),
+            [-16.0, 0.0, 16.0]
+        );
     }
 }

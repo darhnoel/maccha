@@ -18,9 +18,12 @@
 //! * `measure` and `shape`: [`measure_line`], the width of one line. ASCII
 //!   lines measure as they always have; other lines are shaped run by run
 //!   with HarfRust, the shaper usvg draws with.
+//! * `extent`: how far a non-ASCII line's ink reaches above and below its
+//!   baseline, for layouts that reserve Latin-sized vertical room.
 //! * `wrap`: [`wrap`], line breaking for non-ASCII lines (ASCII lines keep
 //!   `width::wrap_line`'s word-then-char wrapper).
 
+pub(crate) mod extent;
 pub(crate) mod fonts;
 pub(crate) mod measure;
 pub(crate) mod metrics;

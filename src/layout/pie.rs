@@ -9,6 +9,8 @@ use super::text::measure_label_with_font_size;
 use super::{
     DiagramData, Layout, PieData, PieLegendItem, PieSliceLayout, PieTitleLayout, TextBlock,
 };
+use crate::text::extent::label_extent;
+use crate::text::measure::NORMAL_WEIGHT;
 
 fn pie_palette(theme: &Theme) -> Vec<String> {
     theme.pie_colors.to_vec()
@@ -41,6 +43,58 @@ pub(crate) fn pie_outside_label_extent(radius: f32, font_size: f32, label_width:
         + pie_outside_label_bump(font_size, radius)
         + label_width
         + pie_outside_label_pad_x(font_size)
+}
+
+/// Room between a title's lowest ink and the pie, and between two legend
+/// rows' ink, in px.
+const INK_GAP: f32 = 2.0;
+
+/// The pitch of the legend rows' text: `1.25 em` (Latin metrics), or, when a
+/// legend line is non-ASCII, enough for the tallest ink above the baseline
+/// plus the deepest below it (a Khmer stack reaches about 1.5 em in all),
+/// under the extra lines of the longest label.
+fn legend_row_height(labels: &[&TextBlock], theme: &Theme, config: &LayoutConfig) -> f32 {
+    let size = theme.pie_legend_text_size;
+    let latin = size * 1.25;
+    let lines: Vec<&String> = labels.iter().flat_map(|label| &label.lines).collect();
+    let Some(ink) = label_extent(&lines, size, &theme.font_family, NORMAL_WEIGHT) else {
+        return latin;
+    };
+    let most = labels
+        .iter()
+        .map(|l| l.lines.len())
+        .max()
+        .unwrap_or(1)
+        .max(1);
+    let extra = (most - 1) as f32 * size * config.label_line_height;
+    latin.max(ink.height() + INK_GAP + extra)
+}
+
+/// The title baseline and how far to move the pie down for a non-ASCII
+/// title, whose ink may reach far below the baseline (Khmer subscripts) or
+/// above `title_y` (tall vowels). An ASCII title, or none, keeps `title_y`
+/// and the pie where they are.
+fn title_room(
+    title: Option<&TextBlock>,
+    title_y: f32,
+    pie_top: f32,
+    theme: &Theme,
+    config: &LayoutConfig,
+) -> (f32, f32) {
+    let Some(title) = title else {
+        return (title_y, 0.0);
+    };
+    let size = theme.pie_title_text_size;
+    let Some(ink) = label_extent(&title.lines, size, &theme.font_family, NORMAL_WEIGHT) else {
+        return (title_y, 0.0);
+    };
+    let title_y = title_y.max((ink.above + INK_GAP).ceil());
+    // The renderer draws line i of the title `i × line height` lower.
+    let last = (title.lines.len().max(1) - 1) as f32 * size * config.label_line_height;
+    let drop = (title_y + last + ink.below + INK_GAP - pie_top)
+        .max(0.0)
+        .ceil();
+    (title_y, drop)
 }
 
 fn sanitize_pie_value(value: f32) -> f32 {
@@ -177,7 +231,8 @@ pub(super) fn compute_pie_layout(graph: &Graph, theme: &Theme, config: &LayoutCo
         legend_items.push((label, color));
     }
 
-    let legend_text_height = theme.pie_legend_text_size * 1.25;
+    let legend_labels: Vec<&TextBlock> = legend_items.iter().map(|(label, _)| label).collect();
+    let legend_text_height = legend_row_height(&legend_labels, theme, config);
     let legend_item_height =
         (pie_cfg.legend_rect_size + pie_cfg.legend_spacing).max(legend_text_height);
     let legend_offset = legend_item_height * legend_items.len() as f32 / 2.0;
@@ -187,6 +242,15 @@ pub(super) fn compute_pie_layout(graph: &Graph, theme: &Theme, config: &LayoutCo
     let radius = (pie_width.min(height) / 2.0 - pie_cfg.margin).max(1.0);
     let mut center_x = pie_width / 2.0;
     let center_y = height / 2.0;
+    let title_y = center_y - (height - 50.0) / 2.0;
+    let (title_y, drop) = title_room(
+        title_block.as_ref(),
+        title_y,
+        center_y - radius,
+        theme,
+        config,
+    );
+    let (center_y, height) = (center_y + drop, height + drop);
     let suppress_outside_labels = graph.pie_slices.len() >= 4;
     // Extents (from the pie center) of outside labels on each side, using the
     // same formulas as the renderer so reserved space matches drawn pixels.
@@ -260,7 +324,7 @@ pub(super) fn compute_pie_layout(graph: &Graph, theme: &Theme, config: &LayoutCo
         .max(center_x + title_half_width + pie_cfg.margin * 0.25);
     let title_layout = title_block.map(|text| PieTitleLayout {
         x: center_x,
-        y: center_y - (height - 50.0) / 2.0,
+        y: title_y,
         text,
     });
 
@@ -278,5 +342,86 @@ pub(super) fn compute_pie_layout(graph: &Graph, theme: &Theme, config: &LayoutCo
             radius,
             title: title_layout,
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::Theme;
+    use crate::layout::{DiagramData, PieData};
+    use crate::text::extent::{Extent, label_extent};
+    use crate::text::scope::with_font_set;
+    use crate::text::test_support::{i18n_fixture, layout_with_test_fonts, test_font_set};
+
+    fn pie(source: &str) -> (PieData, f32) {
+        let layout = layout_with_test_fonts(source);
+        match layout.diagram {
+            DiagramData::Pie(pie) => (pie, layout.height),
+            _ => panic!("not a pie"),
+        }
+    }
+
+    fn extent(lines: &[String], size: f32) -> Option<Extent> {
+        let theme = Theme::modern();
+        let (extent, _) = with_font_set(test_font_set(), || {
+            label_extent(lines, size, &theme.font_family, 400)
+        });
+        extent
+    }
+
+    #[test]
+    fn non_ascii_legend_rows_leave_room_for_their_ink() {
+        let size = Theme::modern().pie_legend_text_size;
+        for fixture in ["km/pie.mmd", "km-en/pie.mmd", "th/pie.mmd"] {
+            let (pie, _) = pie(&i18n_fixture(fixture));
+            let lines: Vec<String> = pie
+                .legend
+                .iter()
+                .flat_map(|item| item.label.lines.clone())
+                .collect();
+            let ink = extent(&lines, size).expect("non-ASCII legend");
+            for pair in pie.legend.windows(2) {
+                let pitch = pair[1].y - pair[0].y;
+                assert!(
+                    pitch >= ink.height() + 1.0,
+                    "{fixture}: rows {pitch}px apart, ink {ink:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn non_ascii_title_ink_clears_the_pie() {
+        let size = Theme::modern().pie_title_text_size;
+        for fixture in ["km/pie.mmd", "km-en/pie.mmd", "ko/pie.mmd", "ja/pie.mmd"] {
+            let (pie, height) = pie(&i18n_fixture(fixture));
+            let title = pie.title.expect("a title");
+            let ink = extent(&title.text.lines, size).expect("non-ASCII title");
+            let pie_top = pie.center.1 - pie.radius;
+            assert!(
+                title.y + ink.below + 2.0 <= pie_top,
+                "{fixture}: title ink to {}, pie from {pie_top}",
+                title.y + ink.below
+            );
+            assert!(
+                title.y - ink.above >= 0.0,
+                "{fixture}: title above the canvas"
+            );
+            assert!(
+                pie.center.1 + pie.radius <= height,
+                "{fixture}: pie below the canvas"
+            );
+        }
+    }
+
+    #[test]
+    fn ascii_pie_geometry_is_unchanged() {
+        let source = "pie title Monthly budget of my family\n  \"Rent\" : 40\n  \"Food\" : 30\n  \"Commute\" : 20\n";
+        let (pie, height) = pie(source);
+        let title = pie.title.unwrap();
+        assert_eq!((title.y, pie.center.1, height), (25.0, 180.0, 360.0));
+        for pair in pie.legend.windows(2) {
+            assert_eq!(pair[1].y - pair[0].y, 17.0 * 1.25);
+        }
     }
 }

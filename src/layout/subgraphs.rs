@@ -14,7 +14,7 @@ use super::{
     FLOWCHART_PAD_CROSS, FLOWCHART_PAD_MAIN, GENERIC_SUBGRAPH_BASE_PAD, KANBAN_SUBGRAPH_PAD,
     STATE_RANK_SPACING_BOOST, STATE_SUBGRAPH_BASE_PAD, STATE_SUBGRAPH_TOP_LABEL_SCALE,
     STATE_SUBGRAPH_TOP_MIN_SCALE, SUBGRAPH_LABEL_GAP_FLOWCHART, SUBGRAPH_LABEL_GAP_GENERIC,
-    SUBGRAPH_LABEL_GAP_KANBAN, merge_node_style,
+    merge_node_style,
 };
 
 pub(super) fn is_region_subgraph(sub: &crate::ir::Subgraph) -> bool {
@@ -809,7 +809,7 @@ pub(super) fn subgraph_padding_from_label(
         let title_clearance = (theme.font_size * 0.75).max(10.0);
         pad_y.max(label_height + SUBGRAPH_LABEL_GAP_FLOWCHART + title_clearance)
     } else if graph.kind == crate::ir::DiagramKind::Kanban {
-        pad_y.max(label_height + SUBGRAPH_LABEL_GAP_KANBAN)
+        super::kanban::title_top_padding(theme, label_block, label_height, pad_y)
     } else if graph.kind == crate::ir::DiagramKind::State {
         // Header height (matches the rendered title band) plus a body inset
         // so the topmost child clears the title separator line instead of

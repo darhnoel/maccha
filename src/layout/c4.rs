@@ -1,5 +1,9 @@
 use super::*;
 use crate::text::measure::{NORMAL_WEIGHT, css_font_weight};
+use text::{c4_text_layout, c4_text_line_height, estimate_text_width};
+
+mod text;
+
 /// The weight the renderer draws shape and boundary labels with (`bold`).
 const BOLD: u16 = 700;
 
@@ -613,117 +617,6 @@ fn layout_c4_shapes(
         });
     }
     bounds.bump_last_margin(conf.c4_shape_margin);
-}
-
-fn c4_text_line_height(conf: &crate::config::C4Config, font_size: f32) -> f32 {
-    let mut height = font_size + conf.text_line_height;
-    if font_size <= conf.text_line_height_small_threshold {
-        height += conf.text_line_height_small_add;
-    }
-    height.max(1.0)
-}
-
-/// `text` laid out in lines for C4, measured at CSS font `weight` (the weight
-/// the renderer draws it with).
-#[allow(clippy::too_many_arguments)]
-fn c4_text_layout(
-    text: &str,
-    font_size: f32,
-    y: f32,
-    wrap: bool,
-    max_width: f32,
-    line_height: f32,
-    font_family: &str,
-    weight: u16,
-    fast_metrics: bool,
-) -> C4TextLayout {
-    let mut lines = Vec::new();
-    for raw in split_lines(text) {
-        if wrap {
-            lines.extend(wrap_text_to_width(
-                &raw,
-                max_width,
-                font_size,
-                font_family,
-                weight,
-                fast_metrics,
-            ));
-        } else {
-            lines.push(raw);
-        }
-    }
-    if lines.is_empty() {
-        lines.push(String::new());
-    }
-    let width = lines
-        .iter()
-        .map(|line| estimate_text_width(line, font_size, font_family, weight, fast_metrics))
-        .fold(0.0, f32::max);
-    let height = line_height * lines.len().max(1) as f32;
-    C4TextLayout {
-        text: text.to_string(),
-        lines,
-        width,
-        height,
-        y,
-    }
-}
-
-fn wrap_text_to_width(
-    text: &str,
-    max_width: f32,
-    font_size: f32,
-    font_family: &str,
-    weight: u16,
-    fast_metrics: bool,
-) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut current = String::new();
-    for word in text.split_whitespace() {
-        let candidate = if current.is_empty() {
-            word.to_string()
-        } else {
-            format!("{} {}", current, word)
-        };
-        if estimate_text_width(&candidate, font_size, font_family, weight, fast_metrics)
-            <= max_width
-            || current.is_empty()
-        {
-            current = candidate;
-        } else {
-            lines.push(current);
-            current = word.to_string();
-        }
-    }
-    if !current.is_empty() {
-        lines.push(current);
-    }
-    if lines.is_empty() {
-        lines.push(text.to_string());
-    }
-    lines
-}
-
-fn estimate_text_width(
-    text: &str,
-    font_size: f32,
-    font_family: &str,
-    weight: u16,
-    fast_metrics: bool,
-) -> f32 {
-    if fast_metrics && text.is_ascii() {
-        return text.chars().map(c4_char_width_factor).sum::<f32>() * font_size;
-    }
-    metrics::measure_probe_width(text, font_size, font_family, weight)
-        .unwrap_or_else(|| text.chars().map(c4_char_width_factor).sum::<f32>() * font_size)
-}
-
-fn c4_char_width_factor(ch: char) -> f32 {
-    match ch {
-        '<' | '>' => 0.247,
-        '_' => 0.455,
-        _ => char_width_factor(ch),
-    }
 }
 
 fn c4_intersect_points(

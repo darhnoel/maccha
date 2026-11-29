@@ -1,8 +1,25 @@
 use super::util::{TextAt, escape_xml, text_content_svg};
 use crate::config::LayoutConfig;
 use crate::layout::SankeyLayout;
+use crate::text::extent::{line_ink, line_vertical_extent};
 use crate::text::measure::NORMAL_WEIGHT;
+use crate::text::scope::current_font_set;
 use crate::theme::Theme;
+
+/// How far below a node label's baseline its value line is drawn, in em:
+/// `1.15` for an ASCII label. A non-ASCII label's ink can reach much lower
+/// (a Khmer subscript, about 0.55 em), so its value goes at least that ink
+/// plus the value's own ink above the baseline and a 1px gap lower.
+fn value_offset_em(label: &str, value: &str, font_size: f32, font_family: &str) -> f32 {
+    const LATIN_EM: f32 = 1.15;
+    let fonts = current_font_set();
+    let Some(ink) = line_vertical_extent(&fonts, label, font_size, font_family, NORMAL_WEIGHT)
+    else {
+        return LATIN_EM;
+    };
+    let room = ink.below + line_ink(value, font_size, font_family, NORMAL_WEIGHT).above + 1.0;
+    LATIN_EM.max((room / font_size * 100.0).ceil() / 100.0)
+}
 
 fn format_sankey_value(value: f32) -> String {
     let rounded_2 = (value * 100.0).round() / 100.0;
@@ -49,18 +66,29 @@ pub(super) fn render_sankey(
         .map(|node| node.y + node.height / 2.0)
         .collect();
     let label_line_height = label_font_size * 1.2;
-    let label_half_heights: Vec<f32> = layout
+    let value_offsets: Vec<f32> = layout
         .nodes
         .iter()
         .map(|node| {
+            let value = format_sankey_value(node.total);
+            value_offset_em(&node.label, &value, label_font_size, &theme.font_family)
+        })
+        .collect();
+    let label_half_heights: Vec<f32> = layout
+        .nodes
+        .iter()
+        .zip(&value_offsets)
+        .map(|(node, &value_em)| {
             let text_lines = node
                 .label
                 .lines()
                 .filter(|line| !line.trim().is_empty())
                 .count()
                 .max(1) as f32;
-            // Node labels always render one additional value line below the title.
-            (text_lines + 1.0) * label_line_height * 0.5
+            // Node labels always render one additional value line below the
+            // title, lower for a non-ASCII title (`value_offset_em`).
+            let extra = (value_em - 1.15) * label_font_size;
+            ((text_lines + 1.0) * label_line_height + extra) * 0.5
         })
         .collect();
     let mut rank_min_x = vec![f32::INFINITY; max_rank + 1];
@@ -151,9 +179,10 @@ pub(super) fn render_sankey(
             },
         );
         let value = format_sankey_value(node.total);
+        let value_em = value_offsets[idx];
         let first_y = y - label_font_size * 0.4;
         svg.push_str(&format!(
-            "<text x=\"{x:.2}\" y=\"{first_y:.2}\" dy=\"0em\" text-anchor=\"{text_anchor}\" font-size=\"{label_font_size:.1}\"><tspan x=\"{x:.2}\" dy=\"0em\">{label}</tspan><tspan x=\"{x:.2}\" dy=\"1.15em\">{value}</tspan></text>"
+            "<text x=\"{x:.2}\" y=\"{first_y:.2}\" dy=\"0em\" text-anchor=\"{text_anchor}\" font-size=\"{label_font_size:.1}\"><tspan x=\"{x:.2}\" dy=\"0em\">{label}</tspan><tspan x=\"{x:.2}\" dy=\"{value_em}em\">{value}</tspan></text>"
         ));
     }
     svg.push_str("</g>");
@@ -194,4 +223,54 @@ pub(super) fn render_sankey(
     svg.push_str("</g>");
 
     svg
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::RenderOptions;
+    use crate::text::extent::line_ink;
+    use crate::text::scope::with_font_set;
+    use crate::text::test_support::{i18n_fixture, test_font_set};
+
+    /// `(label, value, value dy in px)` of every node label.
+    fn labels(svg: &str) -> Vec<(String, String, f32)> {
+        let re = regex::Regex::new(
+            r#"<tspan x="[^"]+" dy="0em">(.*?)</tspan><tspan x="[^"]+" dy="([0-9.]+)em">([^<]*)</tspan>"#,
+        )
+        .unwrap();
+        let tags = regex::Regex::new(r"<[^>]+>").unwrap();
+        re.captures_iter(svg)
+            .map(|c| {
+                let label = tags.replace_all(&c[1], "").to_string();
+                (label, c[3].to_string(), c[2].parse::<f32>().unwrap() * 14.0)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn khmer_label_and_value_lines_do_not_touch() {
+        let options = RenderOptions::default().with_fonts(test_font_set());
+        let svg = crate::render_with_options(&i18n_fixture("km/sankey.mmd"), options).unwrap();
+        let family = crate::Theme::modern().font_family;
+        let found = labels(&svg);
+        assert_eq!(found.len(), 7, "{found:?}");
+        for (label, value, dy) in found {
+            let (room, _) = with_font_set(test_font_set(), || {
+                line_ink(&label, 14.0, &family, 400).below
+                    + line_ink(&value, 14.0, &family, 400).above
+            });
+            assert!(dy >= room + 1.0, "{label} / {value}: {dy} < {room}");
+        }
+    }
+
+    #[test]
+    fn ascii_values_keep_their_offset() {
+        let svg = crate::render("sankey\n  Income, Rent, 40\n  Income, Food, 30\n").unwrap();
+        let found = labels(&svg);
+        assert_eq!(found.len(), 3);
+        assert!(
+            found.iter().all(|(_, _, dy)| *dy == 1.15 * 14.0),
+            "{found:?}"
+        );
+    }
 }

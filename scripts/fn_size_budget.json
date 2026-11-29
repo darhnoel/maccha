@@ -1,8 +1,5 @@
 {
   "exceptions": {
-    "src/config/load/gitgraph.rs::apply_gitgraph": 253,
-    "src/config/load/theme.rs::apply_theme_variables": 235,
-    "src/config/merge/gitgraph.rs::merge_gitgraph": 355,
     "src/layout/architecture.rs::compute_architecture_layout": 335,
     "src/layout/c4.rs::compute_c4_layout": 205,
     "src/layout/flowchart/edge_pipeline/port_refine.rs::refine_flowchart_ports_with_route_candidates": 222,

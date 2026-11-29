@@ -26,17 +26,17 @@ impl FontSet {
     ///   placeholder face such as macOS's `.LastResort` is skipped.
     /// * A char the span's font lacks falls back through the same steps
     ///   layout used to measure it, with `font_family` as the theme list,
-    ///   never to a placeholder face.
+    ///   never to a placeholder face. Fallback resolves only over the set's
+    ///   own faces: fonts a caller adds to the returned options (for example
+    ///   with `fontdb_mut`) are used only where a `font-family` names them.
     /// * `font_family` (usvg's default family) is the first entry of
     ///   `font_family`, or `Inter` when the list is empty.
     pub fn usvg_options(self: &Arc<Self>, font_family: &str) -> usvg::Options<'static> {
         let fonts = Arc::clone(self);
         let theme_family = font_family.to_string();
-        let select_fallback = move |c: char, used: &[ID], db: &mut Arc<Database>| {
-            debug_assert!(
-                same_database(db, &fonts.draw_db()),
-                "usvg must resolve with the set's draw database"
-            );
+        // usvg's database is the draw database or a copy of it with fonts
+        // added, so the draw database's face ids are valid in it.
+        let select_fallback = move |c: char, used: &[ID], _: &mut Arc<Database>| {
             let grapheme = c.to_string();
             let script = script_of(&grapheme, label_hint(&grapheme));
             find_face(&fonts, &grapheme, &theme_family, script, used)
@@ -108,12 +108,6 @@ fn select_font(font: &Font, db: &Database) -> Option<ID> {
             })
         })
         .find(|&id| !is_placeholder_face(db, id))
-}
-
-/// usvg hands the callbacks a clone of the options' database Arc, so face ids
-/// match the set's draw database.
-fn same_database(db: &Arc<Database>, draw: &Arc<Database>) -> bool {
-    Arc::ptr_eq(db, draw) || db.len() == draw.len()
 }
 
 #[cfg(test)]
@@ -268,6 +262,24 @@ mod tests {
         assert!(!glyphs.is_empty());
         for (family, weight, _) in glyphs {
             assert_eq!((family.as_str(), weight), ("Noto Sans", 700));
+        }
+    }
+
+    /// usvg lets callers add fonts to the options' database; that clones it,
+    /// and fallback must still resolve over the set's faces.
+    #[test]
+    fn fallback_works_after_the_caller_adds_fonts() {
+        let fonts = test_font_set();
+        let mut options = fonts.usvg_options("sans-serif");
+        let bytes = std::fs::read(repo_path("tests/fonts/NotoSans/NotoSans-Regular.ttf")).unwrap();
+        options.fontdb_mut().load_font_data(bytes);
+        assert!(!Arc::ptr_eq(&options.fontdb, &fonts.draw_db()));
+        let svg = text_svg(r#"font-family="sans-serif""#, "ប្រព័ន្ធ");
+        let glyphs = glyphs(&svg, &options);
+        assert!(!glyphs.is_empty());
+        for (family, _, glyph) in glyphs {
+            assert_eq!(family, "Noto Sans Khmer");
+            assert_ne!(glyph, 0);
         }
     }
 

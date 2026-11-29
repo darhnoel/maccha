@@ -1,9 +1,7 @@
 {
   "exceptions": {
-    "src/config/load/c4.rs::apply_c4": 407,
     "src/config/load/gitgraph.rs::apply_gitgraph": 253,
     "src/config/load/theme.rs::apply_theme_variables": 235,
-    "src/config/merge/c4.rs::merge_c4": 446,
     "src/config/merge/gitgraph.rs::merge_gitgraph": 355,
     "src/layout/architecture.rs::compute_architecture_layout": 335,
     "src/layout/c4.rs::compute_c4_layout": 205,

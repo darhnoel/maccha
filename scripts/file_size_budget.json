@@ -1,6 +1,5 @@
 {
   "exceptions": {
-    "src/config/load.rs": 1448,
     "src/config/merge.rs": 1054,
     "src/render/graph.rs": 1601
   },

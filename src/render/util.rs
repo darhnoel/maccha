@@ -30,7 +30,7 @@ pub(super) fn escape_xml(input: &str) -> String {
 }
 
 /// `line` as the content of a `<text>` or `<tspan>` whose `font-family` is
-/// `font_family`.
+/// `font_family` and whose CSS font weight is `weight`.
 ///
 /// An ASCII line is just escaped, as it always was. Otherwise U+200B is
 /// removed and the line is split into the runs layout measured with
@@ -38,20 +38,20 @@ pub(super) fn escape_xml(input: &str) -> String {
 /// selects is wrapped in `<tspan font-family="{face family},{list}">`, so
 /// browsers and usvg draw it with that face; other runs, and runs no face
 /// covers, are escaped text. Missing glyphs are noted for the drawn line.
-pub(super) fn text_content_svg(line: &str, font_family: &str) -> String {
+pub(super) fn text_content_svg(line: &str, font_family: &str, weight: u16) -> String {
     if line.is_ascii() {
         return escape_xml(line);
     }
     let fonts = current_font_set();
-    note_missing_glyphs(&fonts, line, font_family);
+    note_missing_glyphs(&fonts, line, font_family, weight);
     let line = strip_zero_width_spaces(line);
     if line.is_ascii() {
         return escape_xml(&line);
     }
-    let primary = primary_face(&fonts, font_family);
+    let primary = primary_face(&fonts, font_family, weight);
     let list = normalize_font_family(font_family);
     let mut out = String::with_capacity(line.len());
-    for run in resolve_runs(&fonts, &line, font_family) {
+    for run in resolve_runs(&fonts, &line, font_family, weight) {
         let text = escape_xml(&line[run.range]);
         match run.family {
             Some(family) if run.face.is_some() && run.face != primary => {
@@ -116,14 +116,14 @@ mod tests {
     }
 
     fn content_in_test_set(line: &str, font_family: &str) -> String {
-        let (svg, _) = with_font_set(test_font_set(), || text_content_svg(line, font_family));
+        let (svg, _) = with_font_set(test_font_set(), || text_content_svg(line, font_family, 400));
         svg
     }
 
     #[test]
     fn ascii_content_is_plain_escape() {
         let line = "a < b & \"c\" 'd' > e";
-        assert_eq!(text_content_svg(line, "sans-serif"), escape_xml(line));
+        assert_eq!(text_content_svg(line, "sans-serif", 400), escape_xml(line));
         assert_eq!(content_in_test_set(line, "sans-serif"), escape_xml(line));
     }
 
@@ -159,7 +159,8 @@ mod tests {
                 .add_font_dir(repo_path("tests/fonts/NotoSans"))
                 .build(),
         );
-        let (svg, warnings) = with_font_set(set, || text_content_svg("ចូល & login", "sans-serif"));
+        let (svg, warnings) =
+            with_font_set(set, || text_content_svg("ចូល & login", "sans-serif", 400));
         assert_eq!(svg, "ចូល &amp; login");
         assert_eq!(warnings.len(), 1, "emission notes the missing glyphs");
     }

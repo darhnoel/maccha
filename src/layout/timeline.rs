@@ -1,5 +1,9 @@
 use super::*;
 
+/// The CSS font weight the renderer draws section and time labels with
+/// (`font-weight="bold"`).
+const LABEL_WEIGHT: u16 = 700;
+
 struct MeasuredTimelineEvent {
     time: TextBlock,
     events: Vec<TextBlock>,
@@ -40,7 +44,7 @@ pub(super) fn compute_timeline_layout(
     let measured_sections: Vec<TextBlock> = data
         .sections
         .iter()
-        .map(|section| measure_label(section, theme, config))
+        .map(|section| measure_label_weighted(section, theme, config, LABEL_WEIGHT))
         .collect();
     let section_gap = 20.0_f32;
     let section_height = measured_sections
@@ -56,12 +60,13 @@ pub(super) fn compute_timeline_layout(
     let mut max_event_height = min_event_height;
     let mut measured_events = Vec::with_capacity(data.events.len());
     for event in &data.events {
-        let time_block = measure_label_with_font_size(
+        let time_block = measure_label_with_font_size_weighted(
             &event.time,
             font_size,
             config,
             false,
             theme.font_family.as_str(),
+            LABEL_WEIGHT,
         );
         let event_blocks: Vec<TextBlock> = event
             .events
@@ -89,10 +94,11 @@ pub(super) fn compute_timeline_layout(
                 .lines
                 .iter()
                 .map(|line| {
-                    text_width(
+                    text_width_weighted(
                         line,
                         font_size,
                         theme.font_family.as_str(),
+                        LABEL_WEIGHT,
                         config.fast_text_metrics,
                     )
                 })

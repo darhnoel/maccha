@@ -2,6 +2,14 @@ use std::collections::BTreeMap;
 
 use crate::ir::Direction;
 
+/// The CSS font weight of a class box's title line.
+pub(crate) const CLASS_TITLE_WEIGHT: u16 = 600;
+/// The CSS font weight of a requirement box's name line.
+pub(crate) const REQUIREMENT_NAME_WEIGHT: u16 = 700;
+/// The CSS font weight of a state diagram's composite-state title (the
+/// renderer's `font-weight="600"`).
+pub(crate) const STATE_CLUSTER_TITLE_WEIGHT: u16 = 600;
+
 #[derive(Debug, Clone)]
 pub struct TextBlock {
     pub lines: Vec<String>,

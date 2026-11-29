@@ -3,7 +3,9 @@ use super::text::text_block_svg;
 use super::util::{edge_dom_id, escape_xml, normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
 use crate::layout::Layout;
+use crate::layout::REQUIREMENT_NAME_WEIGHT;
 use crate::layout::label_placement::edge_label_padding;
+use crate::text::measure::NORMAL_WEIGHT;
 use crate::theme::Theme;
 
 pub(super) fn render_requirement(layout: &Layout, theme: &Theme, config: &LayoutConfig) -> String {
@@ -19,6 +21,11 @@ pub(super) fn render_requirement(layout: &Layout, theme: &Theme, config: &Layout
     let ascent = theme.font_size * 0.8;
     let render_line = move |x: f32, y: f32, text: &str, color: &str, bold: bool| -> String {
         let weight = if bold { " font-weight=\"bold\"" } else { "" };
+        let weight_value = if bold {
+            REQUIREMENT_NAME_WEIGHT
+        } else {
+            NORMAL_WEIGHT
+        };
         format!(
             "<text x=\"{x:.2}\" y=\"{y:.2}\" text-anchor=\"start\" font-family=\"{font_family}\" font-size=\"{size}\" fill=\"{color}\"{weight}>{text}</text>",
             x = x,
@@ -27,7 +34,7 @@ pub(super) fn render_requirement(layout: &Layout, theme: &Theme, config: &Layout
             size = theme.font_size,
             color = color,
             weight = weight,
-            text = text_content_svg(text, &font_family)
+            text = text_content_svg(text, &font_family, weight_value)
         )
     };
 

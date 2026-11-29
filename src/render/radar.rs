@@ -1,6 +1,7 @@
 use super::util::{escape_xml, normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
 use crate::layout::Layout;
+use crate::text::measure::NORMAL_WEIGHT;
 use crate::theme::Theme;
 
 pub(super) fn render_radar(layout: &Layout, theme: &Theme, _config: &LayoutConfig) -> String {
@@ -91,7 +92,7 @@ pub(super) fn render_radar(layout: &Layout, theme: &Theme, _config: &LayoutConfi
             normalize_font_family(&theme.font_family),
             AXIS_LABEL_FONT_SIZE,
             escape_xml(&theme.text_color),
-            text_content_svg(axis, &theme.font_family)
+            text_content_svg(axis, &theme.font_family, NORMAL_WEIGHT)
         ));
     }
 
@@ -138,7 +139,7 @@ pub(super) fn render_radar(layout: &Layout, theme: &Theme, _config: &LayoutConfi
             legend_y,
             normalize_font_family(&theme.font_family),
             escape_xml(&theme.text_color),
-            text_content_svg(&series.name, &theme.font_family)
+            text_content_svg(&series.name, &theme.font_family, NORMAL_WEIGHT)
         ));
     }
 
@@ -152,7 +153,7 @@ pub(super) fn render_radar(layout: &Layout, theme: &Theme, _config: &LayoutConfi
             normalize_font_family(&theme.font_family),
             theme.font_size,
             escape_xml(&theme.text_color),
-            text_content_svg(title, &theme.font_family)
+            text_content_svg(title, &theme.font_family, 700)
         ));
     }
 

@@ -81,7 +81,7 @@ fn debug_prints_the_face_count() {
 #[test]
 fn resolve_fonts_for_resolves_each_run_by_script() {
     let set = test_set();
-    let runs = resolve_fonts_for(&set, "ចូល login", "sans-serif");
+    let runs = resolve_fonts_for(&set, "ចូល login", "sans-serif", 400);
     let pairs: Vec<_> = runs
         .iter()
         .map(|run| (run.text.as_str(), run.family.as_deref()))
@@ -100,7 +100,7 @@ fn resolve_fonts_for_resolves_each_run_by_script() {
         ("ผู้ใช้", "Noto Sans Thai"),
     ] {
         assert_eq!(
-            resolve_fonts_for(&set, text, "sans-serif"),
+            resolve_fonts_for(&set, text, "sans-serif", 400),
             [TextRun {
                 text: text.to_string(),
                 family: Some(family.to_string()),
@@ -116,7 +116,7 @@ fn resolve_fonts_for_reports_unresolved_runs() {
         .bundled_fonts(false)
         .add_font_dir(repo_path("tests/fonts/NotoSans"))
         .build();
-    let runs = resolve_fonts_for(&set, "ចូល", "sans-serif");
+    let runs = resolve_fonts_for(&set, "ចូល", "sans-serif", 400);
     assert_eq!(
         runs,
         [TextRun {
@@ -304,10 +304,10 @@ fn bundled_fonts_resolve_khmer_without_system_fonts() {
 fn bundled_fonts_never_answer_for_a_generic_family() {
     let set = bundled_only();
     for text in ["login", "ចូល login"] {
-        let runs = resolve_fonts_for(&set, text, "sans-serif");
+        let runs = resolve_fonts_for(&set, text, "sans-serif", 400);
         let latin = runs.iter().find(|run| run.text.contains("login")).unwrap();
         assert_ne!(latin.family.as_deref(), Some("Noto Sans Khmer"), "{text}");
     }
-    let runs = resolve_fonts_for(&set, "ចូល", "sans-serif");
+    let runs = resolve_fonts_for(&set, "ចូល", "sans-serif", 400);
     assert_eq!(runs[0].family.as_deref(), Some("Noto Sans Khmer"));
 }

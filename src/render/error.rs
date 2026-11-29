@@ -1,6 +1,7 @@
 use super::util::{normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
 use crate::layout::ErrorLayout;
+use crate::text::measure::NORMAL_WEIGHT;
 use crate::theme::Theme;
 
 pub(super) fn render_error(layout: &ErrorLayout, theme: &Theme, _config: &LayoutConfig) -> String {
@@ -45,10 +46,11 @@ pub(super) fn render_error(layout: &ErrorLayout, theme: &Theme, _config: &Layout
     }
 
     // The text takes its font-family from `error_style_block`'s root style.
-    let message = text_content_svg(&layout.message, &theme.font_family);
+    let message = text_content_svg(&layout.message, &theme.font_family, NORMAL_WEIGHT);
     let version = text_content_svg(
         &format!("mermaid version {}", layout.version),
         &theme.font_family,
+        NORMAL_WEIGHT,
     );
     svg.push_str(&format!(
         "<text class=\"error-text\" x=\"{}\" y=\"{}\" font-size=\"{}px\" style=\"text-anchor: middle;\">{}</text>",

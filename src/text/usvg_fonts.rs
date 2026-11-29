@@ -13,6 +13,7 @@ use fontdb::{Database, Family, ID, Query, Stretch, Style, Weight};
 use usvg::{Font, FontFamily, FontResolver, FontStretch, FontStyle};
 
 use crate::text::fonts::FontSet;
+use crate::text::measure::NORMAL_WEIGHT;
 use crate::text::resolve::{find_face, is_placeholder_face};
 use crate::text::script::{label_hint, script_of};
 
@@ -39,7 +40,14 @@ impl FontSet {
         let select_fallback = move |c: char, used: &[ID], _: &mut Arc<Database>| {
             let grapheme = c.to_string();
             let script = script_of(&grapheme, label_hint(&grapheme));
-            find_face(&fonts, &grapheme, &theme_family, script, used)
+            find_face(
+                &fonts,
+                &grapheme,
+                &theme_family,
+                script,
+                NORMAL_WEIGHT,
+                used,
+            )
         };
         usvg::Options {
             font_family: primary_font(font_family),

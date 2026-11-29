@@ -15,6 +15,9 @@
 //! uncovered run of a line that will be drawn.
 
 use std::borrow::Cow;
+use std::ops::Range;
+
+use fontdb::ID;
 
 use crate::text::fonts::FontSet;
 use crate::text::resolve::{is_neutral, resolve_runs};
@@ -25,8 +28,27 @@ use crate::text::shape::shape_width;
 use crate::text::width::fallback_text_width;
 use crate::warnings::RenderWarning;
 
-/// The width in px of `line` set in `font_family` at `font_size` px with the
-/// faces of `fonts`. See the [module docs](self) for the rules.
+/// CSS `font-weight: normal`.
+pub(crate) const NORMAL_WEIGHT: u16 = 400;
+
+/// A CSS `font-weight` value as a number: `normal` 400, `bold` 700, a number
+/// as written (clamped to 1–1000), `bolder` 700 and `lighter` 300 (relative
+/// to normal); anything else, or an empty value, is 400.
+pub(crate) fn css_font_weight(value: &str) -> u16 {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "bold" | "bolder" => 700,
+        "lighter" => 300,
+        other => other
+            .parse::<f32>()
+            .ok()
+            .filter(|n| n.is_finite())
+            .map_or(NORMAL_WEIGHT, |n| n.clamp(1.0, 1000.0).round() as u16),
+    }
+}
+
+/// The width in px of `line` set in `font_family` at `font_size` px and CSS
+/// font `weight` (400 normal, 700 bold) with the faces of `fonts`. See the
+/// [module docs](self) for the rules; `weight` only changes non-ASCII lines.
 ///
 /// This records no warnings: layout measures many trial lines while
 /// wrapping. Callers that know a line will be drawn call
@@ -36,6 +58,7 @@ pub fn measure_line(
     line: &str,
     font_size: f32,
     font_family: &str,
+    weight: u16,
     fast_metrics: bool,
 ) -> f32 {
     if line.is_ascii() {
@@ -45,25 +68,62 @@ pub fn measure_line(
     if line.is_ascii() {
         return ascii_width(fonts, &line, font_size, font_family, fast_metrics);
     }
-    if font_size <= 0.0 {
-        return 0.0;
-    }
-    let mut width = 0.0;
-    for run in resolve_runs(fonts, &line, font_family) {
-        let text = &line[run.range];
-        width += match run.face {
-            Some(face) => shape_width(fonts, face, text, font_size),
-            None => non_neutral_graphemes(text).len() as f32 * font_size,
-        };
-    }
-    width
+    measured_runs(fonts, &line, font_size, font_family, weight)
+        .iter()
+        .fold(0.0, |width, run| width + run.width)
+}
+
+/// One run of a non-ASCII line, drawn with one face, and its width.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct MeasuredRun {
+    /// Byte range in the normalised line.
+    pub range: Range<usize>,
+    /// The face, or `None` when no face in the set covers the run.
+    pub face: Option<ID>,
+    /// The face's family name, when resolved.
+    pub family: Option<String>,
+    /// The run's width in px: shaped with its face, or one em per grapheme
+    /// (whitespace excluded) when unresolved.
+    pub width: f32,
+}
+
+/// The runs of `line`, which is already normalised ([`normalize_non_ascii`]),
+/// with their widths. [`measure_line`] of a non-ASCII line is the sum of
+/// these widths, in order.
+pub(crate) fn measured_runs(
+    fonts: &FontSet,
+    line: &str,
+    font_size: f32,
+    font_family: &str,
+    weight: u16,
+) -> Vec<MeasuredRun> {
+    resolve_runs(fonts, line, font_family, weight)
+        .into_iter()
+        .map(|run| {
+            let text = &line[run.range.clone()];
+            let width = if font_size <= 0.0 {
+                0.0
+            } else {
+                match run.face {
+                    Some(face) => shape_width(fonts, face, text, font_size),
+                    None => non_neutral_graphemes(text).len() as f32 * font_size,
+                }
+            };
+            MeasuredRun {
+                range: run.range,
+                face: run.face,
+                family: run.family,
+                width,
+            }
+        })
+        .collect()
 }
 
 /// Record one [`RenderWarning::MissingGlyphs`] per run of `line` that no face
 /// of `fonts` covers, in the current scope. `text` is the line as measured
 /// (U+200B removed, whitespace normalised); `script` is the script of the
 /// run's first non-whitespace grapheme. ASCII lines are never checked.
-pub(crate) fn note_missing_glyphs(fonts: &FontSet, line: &str, font_family: &str) {
+pub(crate) fn note_missing_glyphs(fonts: &FontSet, line: &str, font_family: &str, weight: u16) {
     if line.is_ascii() {
         return;
     }
@@ -72,7 +132,7 @@ pub(crate) fn note_missing_glyphs(fonts: &FontSet, line: &str, font_family: &str
         return;
     }
     let hint = label_hint(&line);
-    for run in resolve_runs(fonts, &line, font_family) {
+    for run in resolve_runs(fonts, &line, font_family, weight) {
         if run.face.is_some() {
             continue;
         }
@@ -98,7 +158,7 @@ pub(crate) fn strip_zero_width_spaces(line: &str) -> Cow<'_, str> {
 /// A non-ASCII line as the SVG draws it: U+200B removed, tab, CR and LF
 /// turned into spaces, and runs of spaces collapsed to one (default
 /// `xml:space` handling). Lines arrive trimmed, so nothing is trimmed here.
-fn normalize_non_ascii(line: &str) -> Cow<'_, str> {
+pub(crate) fn normalize_non_ascii(line: &str) -> Cow<'_, str> {
     let stripped = strip_zero_width_spaces(line);
     let needs_work = stripped.contains(['\t', '\r', '\n']) || stripped.contains("  ");
     if !needs_work {
@@ -210,7 +270,7 @@ mod tests {
                 for family in [theme.as_str(), "sans-serif", "Arial"] {
                     for (size, fast) in [(16.0, false), (16.0, true), (12.5, false)] {
                         let expected = legacy_text_width(&set, label, size, family, fast);
-                        let measured = measure_line(&set, label, size, family, fast);
+                        let measured = measure_line(&set, label, size, family, 400, fast);
                         assert_eq!(measured.to_bits(), expected.to_bits(), "{label:?}");
                         let (scoped, _) = with_font_set(Arc::clone(&set), || {
                             text_width(label, size, family, fast)
@@ -235,7 +295,7 @@ mod tests {
             })
             .sum();
         let codepoint_sum = units as f32 * 16.0 / f32::from(face.units_per_em());
-        let measured = measure_line(&test_font_set(), text, 16.0, "sans-serif", false);
+        let measured = measure_line(&test_font_set(), text, 16.0, "sans-serif", 400, false);
         assert!(measured > 0.0);
         assert!(
             measured < codepoint_sum,
@@ -255,13 +315,13 @@ mod tests {
         // Two Khmer graphemes; the space and U+200B cost nothing. Measuring
         // alone records nothing; noting the line records one warning.
         let (width, warnings) = with_font_set(Arc::clone(&set), || {
-            measure_line(&set, "ក ខ\u{200B}", 16.0, "sans-serif", false)
+            measure_line(&set, "ក ខ\u{200B}", 16.0, "sans-serif", 400, false)
         });
         assert_eq!(width, 32.0);
         assert!(warnings.is_empty(), "{warnings:?}");
         let ((), warnings) = with_font_set(Arc::clone(&set), || {
-            note_missing_glyphs(&set, "ក ខ\u{200B}", "sans-serif");
-            note_missing_glyphs(&set, "ascii only", "sans-serif");
+            note_missing_glyphs(&set, "ក ខ\u{200B}", "sans-serif", 400);
+            note_missing_glyphs(&set, "ascii only", "sans-serif", 400);
         });
         assert_eq!(
             warnings,
@@ -273,7 +333,7 @@ mod tests {
         );
         // A coeng cluster is one grapheme.
         let (width, warnings) = with_font_set(Arc::clone(&set), || {
-            measure_line(&set, "ក្រ", 10.0, "sans-serif", true)
+            measure_line(&set, "ក្រ", 10.0, "sans-serif", 400, true)
         });
         assert_eq!(width, 10.0);
         assert!(warnings.is_empty());
@@ -282,7 +342,7 @@ mod tests {
     #[test]
     fn whitespace_is_measured_as_drawn() {
         let set = test_font_set();
-        let measure = |text: &str| measure_line(&set, text, 16.0, "sans-serif", false);
+        let measure = |text: &str| measure_line(&set, text, 16.0, "sans-serif", 400, false);
         let single = measure("ក ខ");
         assert!(single > measure("កខ"));
         for text in ["ក\tខ", "ក  ខ", "ក\r\nខ", "ក \u{200B} ខ", "ក\t \tខ"] {
@@ -295,7 +355,7 @@ mod tests {
     #[test]
     fn zero_width_space_measures_zero() {
         let set = test_font_set();
-        let measure = |text: &str| measure_line(&set, text, 16.0, "sans-serif", false);
+        let measure = |text: &str| measure_line(&set, text, 16.0, "sans-serif", 400, false);
         assert_eq!(measure("ក\u{200B}ខ"), measure("កខ"));
         assert!(measure("កខ") > 0.0);
         assert_eq!(measure("a\u{200B}b"), measure("ab"));
@@ -306,12 +366,12 @@ mod tests {
     fn fast_metrics_changes_ascii_only() {
         let set = test_font_set();
         for text in ["ប្រព័ន្ធ", "ចូល login", "漢字とかな"] {
-            let slow = measure_line(&set, text, 16.0, "sans-serif", false);
-            let fast = measure_line(&set, text, 16.0, "sans-serif", true);
+            let slow = measure_line(&set, text, 16.0, "sans-serif", 400, false);
+            let fast = measure_line(&set, text, 16.0, "sans-serif", 400, true);
             assert_eq!(slow.to_bits(), fast.to_bits(), "{text}");
         }
-        let slow = measure_line(&set, "login", 16.0, "sans-serif", false);
-        let fast = measure_line(&set, "login", 16.0, "sans-serif", true);
+        let slow = measure_line(&set, "login", 16.0, "sans-serif", 400, false);
+        let fast = measure_line(&set, "login", 16.0, "sans-serif", 400, true);
         assert_ne!(slow, fast);
     }
 }

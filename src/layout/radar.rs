@@ -5,7 +5,7 @@ use crate::config::LayoutConfig;
 use crate::ir::{Graph, RadarData, RadarEntry};
 use crate::theme::Theme;
 
-use super::text::{measure_label, measure_label_with_font_size};
+use super::text::{measure_label, measure_label_weighted, measure_label_with_font_size};
 use super::{DiagramData, Layout, RadarSeriesLayout};
 
 // Single source of truth for radar geometry. `render_radar` in src/render.rs
@@ -240,7 +240,8 @@ pub(super) fn compute_radar_layout(graph: &Graph, theme: &Theme, config: &Layout
     }
 
     if let Some(title) = graph.radar.title.as_deref() {
-        let block = measure_label(title, theme, config);
+        // The renderer draws the title bold (`font-weight="bold"`).
+        let block = measure_label_weighted(title, theme, config, 700);
         left = left.max(block.width / 2.0 + CANVAS_MARGIN);
         right = right.max(block.width / 2.0 + CANVAS_MARGIN);
         // The renderer hangs the title from MAX_RADIUS + 50 above the center.

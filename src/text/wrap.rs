@@ -15,7 +15,7 @@ use crate::text::measure::{measure_line, strip_zero_width_spaces};
 use crate::text::segment::{cluster_boundaries, line_break_opportunities, may_split_overlong};
 
 /// `line` broken into lines no wider than `max_width` px where possible,
-/// measured with the faces of `fonts`.
+/// measured with the faces of `fonts` at CSS font `weight`.
 ///
 /// 1. A line that fits is returned whole, with U+200B removed.
 /// 2. Otherwise each line takes the longest run of segments, from one line
@@ -33,6 +33,7 @@ pub fn wrap(
     max_width: f32,
     font_size: f32,
     font_family: &str,
+    weight: u16,
     fast_metrics: bool,
 ) -> Vec<String> {
     let wrapper = Wrapper {
@@ -41,6 +42,7 @@ pub fn wrap(
         max_width,
         font_size,
         font_family,
+        weight,
         fast_metrics,
     };
     let trimmed = wrapper.piece(0, line.len());
@@ -73,6 +75,7 @@ struct Wrapper<'a> {
     max_width: f32,
     font_size: f32,
     font_family: &'a str,
+    weight: u16,
     fast_metrics: bool,
 }
 
@@ -91,6 +94,7 @@ impl Wrapper<'_> {
             text,
             self.font_size,
             self.font_family,
+            self.weight,
             self.fast_metrics,
         )
     }
@@ -175,6 +179,7 @@ fn break_offsets(
     max_width: f32,
     font_size: f32,
     font_family: &str,
+    weight: u16,
     fast_metrics: bool,
 ) -> Vec<usize> {
     Wrapper {
@@ -183,6 +188,7 @@ fn break_offsets(
         max_width,
         font_size,
         font_family,
+        weight,
         fast_metrics,
     }
     .break_offsets()
@@ -198,15 +204,15 @@ mod tests {
     const FAMILY: &str = "sans-serif";
 
     fn lines_at(line: &str, max_width: f32) -> Vec<String> {
-        wrap(&test_font_set(), line, max_width, SIZE, FAMILY, true)
+        wrap(&test_font_set(), line, max_width, SIZE, FAMILY, 400, true)
     }
 
     fn breaks_at(line: &str, max_width: f32) -> Vec<usize> {
-        break_offsets(&test_font_set(), line, max_width, SIZE, FAMILY, true)
+        break_offsets(&test_font_set(), line, max_width, SIZE, FAMILY, 400, true)
     }
 
     fn width(line: &str) -> f32 {
-        measure_line(&test_font_set(), line, SIZE, FAMILY, true)
+        measure_line(&test_font_set(), line, SIZE, FAMILY, 400, true)
     }
 
     /// 16px to 200px in 4px steps.

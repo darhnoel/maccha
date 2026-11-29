@@ -119,6 +119,7 @@ mod tests {
     use crate::text::test_support::{repo_path, test_font_set};
 
     const KHMER_FONT: &str = "assets/fonts/NotoSansKhmer/NotoSansKhmer-Regular.ttf";
+    const KHMER_BOLD_FONT: &str = "assets/fonts/NotoSansKhmer/NotoSansKhmer-Bold.ttf";
 
     /// HarfRust on the font file itself, with no FontSet involved.
     fn direct_width(path: &str, text: &str, font_size: f32) -> f32 {
@@ -135,7 +136,7 @@ mod tests {
 
     fn khmer_face(text: &str) -> ID {
         let set = test_font_set();
-        let runs = resolve_runs(&set, text, "sans-serif");
+        let runs = resolve_runs(&set, text, "sans-serif", 400);
         assert_eq!(runs.len(), 1, "{runs:?}");
         assert_eq!(runs[0].family.as_deref(), Some("Noto Sans Khmer"));
         runs[0].face.unwrap()
@@ -155,12 +156,44 @@ mod tests {
                     "{text} at {size}: {shaped} vs {expected}"
                 );
                 let measured =
-                    crate::text::measure::measure_line(&set, text, size, "sans-serif", false);
+                    crate::text::measure::measure_line(&set, text, size, "sans-serif", 400, false);
                 assert!(
                     (measured - expected).abs() < 0.01,
                     "{text} at {size}: {measured} vs {expected}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn bold_khmer_measures_with_the_bold_face() {
+        let set = test_font_set();
+        let text = "ការបញ្ជាទិញ ២០២៤";
+        for weight in [600, 700, 800] {
+            let expected = direct_width(KHMER_BOLD_FONT, text, 14.0);
+            let measured =
+                crate::text::measure::measure_line(&set, text, 14.0, "sans-serif", weight, false);
+            assert!(
+                (measured - expected).abs() < 0.01,
+                "weight {weight}: {measured} vs Bold {expected}"
+            );
+        }
+        let regular = direct_width(KHMER_FONT, text, 14.0);
+        assert!((direct_width(KHMER_BOLD_FONT, text, 14.0) - regular).abs() > 1.0);
+    }
+
+    #[test]
+    fn normal_weight_khmer_measures_with_the_regular_face() {
+        let set = test_font_set();
+        let text = "ការបញ្ជាទិញ ២០២៤";
+        for weight in [300, 400, 500] {
+            let expected = direct_width(KHMER_FONT, text, 14.0);
+            let measured =
+                crate::text::measure::measure_line(&set, text, 14.0, "sans-serif", weight, false);
+            assert!(
+                (measured - expected).abs() < 0.01,
+                "weight {weight}: {measured} vs Regular {expected}"
+            );
         }
     }
 
@@ -228,7 +261,9 @@ mod tests {
             .bundled_fonts(false)
             .add_font_file(repo_path(KHMER_FONT))
             .build();
-        let face = resolve_runs(&set, "ក", "Noto Sans Khmer")[0].face.unwrap();
+        let face = resolve_runs(&set, "ក", "Noto Sans Khmer", 400)[0]
+            .face
+            .unwrap();
         let cache = &set.shape_cache().widths;
         for n in 0..=MAX_CACHED_WIDTHS {
             shape_width(&set, face, "ក", 1.0 + n as f32 / 64.0);

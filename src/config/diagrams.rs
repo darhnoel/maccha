@@ -903,3 +903,87 @@ impl Default for FlowchartRoutingConfig {
         }
     }
 }
+
+impl C4Config {
+    /// The font size of a shape's text, by shape kind.
+    pub(crate) fn shape_font_size(&self, kind: crate::ir::C4ShapeKind) -> f32 {
+        use crate::ir::C4ShapeKind;
+        match kind {
+            C4ShapeKind::Person => self.person_font_size,
+            C4ShapeKind::ExternalPerson => self.external_person_font_size,
+            C4ShapeKind::System => self.system_font_size,
+            C4ShapeKind::SystemDb => self.system_db_font_size,
+            C4ShapeKind::SystemQueue => self.system_queue_font_size,
+            C4ShapeKind::ExternalSystem => self.external_system_font_size,
+            C4ShapeKind::ExternalSystemDb => self.external_system_db_font_size,
+            C4ShapeKind::ExternalSystemQueue => self.external_system_queue_font_size,
+            C4ShapeKind::Container => self.container_font_size,
+            C4ShapeKind::ContainerDb => self.container_db_font_size,
+            C4ShapeKind::ContainerQueue => self.container_queue_font_size,
+            C4ShapeKind::ExternalContainer => self.external_container_font_size,
+            C4ShapeKind::ExternalContainerDb => self.external_container_db_font_size,
+            C4ShapeKind::ExternalContainerQueue => self.external_container_queue_font_size,
+            C4ShapeKind::Component => self.component_font_size,
+            C4ShapeKind::ComponentDb => self.component_db_font_size,
+            C4ShapeKind::ComponentQueue => self.component_queue_font_size,
+            C4ShapeKind::ExternalComponent => self.external_component_font_size,
+            C4ShapeKind::ExternalComponentDb => self.external_component_db_font_size,
+            C4ShapeKind::ExternalComponentQueue => self.external_component_queue_font_size,
+        }
+    }
+
+    /// The `font-family` of a shape's text, by shape kind.
+    pub(crate) fn shape_font_family(&self, kind: crate::ir::C4ShapeKind) -> &str {
+        use crate::ir::C4ShapeKind;
+        match kind {
+            C4ShapeKind::Person => &self.person_font_family,
+            C4ShapeKind::ExternalPerson => &self.external_person_font_family,
+            C4ShapeKind::System => &self.system_font_family,
+            C4ShapeKind::SystemDb => &self.system_db_font_family,
+            C4ShapeKind::SystemQueue => &self.system_queue_font_family,
+            C4ShapeKind::ExternalSystem => &self.external_system_font_family,
+            C4ShapeKind::ExternalSystemDb => &self.external_system_db_font_family,
+            C4ShapeKind::ExternalSystemQueue => &self.external_system_queue_font_family,
+            C4ShapeKind::Container => &self.container_font_family,
+            C4ShapeKind::ContainerDb => &self.container_db_font_family,
+            C4ShapeKind::ContainerQueue => &self.container_queue_font_family,
+            C4ShapeKind::ExternalContainer => &self.external_container_font_family,
+            C4ShapeKind::ExternalContainerDb => &self.external_container_db_font_family,
+            C4ShapeKind::ExternalContainerQueue => &self.external_container_queue_font_family,
+            C4ShapeKind::Component => &self.component_font_family,
+            C4ShapeKind::ComponentDb => &self.component_db_font_family,
+            C4ShapeKind::ComponentQueue => &self.component_queue_font_family,
+            C4ShapeKind::ExternalComponent => &self.external_component_font_family,
+            C4ShapeKind::ExternalComponentDb => &self.external_component_db_font_family,
+            C4ShapeKind::ExternalComponentQueue => &self.external_component_queue_font_family,
+        }
+    }
+
+    /// The CSS `font-weight` of a shape's type and description text, by
+    /// shape kind.
+    pub(crate) fn shape_font_weight(&self, kind: crate::ir::C4ShapeKind) -> &str {
+        use crate::ir::C4ShapeKind;
+        match kind {
+            C4ShapeKind::Person => &self.person_font_weight,
+            C4ShapeKind::ExternalPerson => &self.external_person_font_weight,
+            C4ShapeKind::System => &self.system_font_weight,
+            C4ShapeKind::SystemDb => &self.system_db_font_weight,
+            C4ShapeKind::SystemQueue => &self.system_queue_font_weight,
+            C4ShapeKind::ExternalSystem => &self.external_system_font_weight,
+            C4ShapeKind::ExternalSystemDb => &self.external_system_db_font_weight,
+            C4ShapeKind::ExternalSystemQueue => &self.external_system_queue_font_weight,
+            C4ShapeKind::Container => &self.container_font_weight,
+            C4ShapeKind::ContainerDb => &self.container_db_font_weight,
+            C4ShapeKind::ContainerQueue => &self.container_queue_font_weight,
+            C4ShapeKind::ExternalContainer => &self.external_container_font_weight,
+            C4ShapeKind::ExternalContainerDb => &self.external_container_db_font_weight,
+            C4ShapeKind::ExternalContainerQueue => &self.external_container_queue_font_weight,
+            C4ShapeKind::Component => &self.component_font_weight,
+            C4ShapeKind::ComponentDb => &self.component_db_font_weight,
+            C4ShapeKind::ComponentQueue => &self.component_queue_font_weight,
+            C4ShapeKind::ExternalComponent => &self.external_component_font_weight,
+            C4ShapeKind::ExternalComponentDb => &self.external_component_db_font_weight,
+            C4ShapeKind::ExternalComponentQueue => &self.external_component_queue_font_weight,
+        }
+    }
+}

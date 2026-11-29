@@ -1,4 +1,7 @@
 use super::*;
+use crate::text::measure::{NORMAL_WEIGHT, css_font_weight};
+/// The weight the renderer draws shape and boundary labels with (`bold`).
+const BOLD: u16 = 700;
 
 pub(super) fn compute_c4_layout(graph: &Graph, config: &LayoutConfig) -> Layout {
     let c4 = &graph.c4;
@@ -79,14 +82,25 @@ pub(super) fn compute_c4_layout(graph: &Graph, config: &LayoutConfig) -> Layout 
         let (start, end) = c4_intersect_points(from_shape, to_shape);
         let label_font_size = conf.message_font_size;
         let rel_font_family = conf.message_font_family.as_str();
+        let rel_weight = css_font_weight(&conf.message_font_weight);
+        let rel_width = |text: &str| {
+            estimate_text_width(
+                text,
+                label_font_size,
+                rel_font_family,
+                rel_weight,
+                fast_metrics,
+            )
+        };
         let label_layout = c4_text_layout(
             &rel.label,
             label_font_size,
             0.0,
             conf.wrap,
-            estimate_text_width(&rel.label, label_font_size, rel_font_family, fast_metrics),
+            rel_width(&rel.label),
             c4_text_line_height(conf, label_font_size),
             rel_font_family,
+            rel_weight,
             fast_metrics,
         );
         let techn_layout = rel.techn.as_ref().map(|t| {
@@ -95,9 +109,10 @@ pub(super) fn compute_c4_layout(graph: &Graph, config: &LayoutConfig) -> Layout 
                 label_font_size,
                 0.0,
                 conf.wrap,
-                estimate_text_width(t, label_font_size, rel_font_family, fast_metrics),
+                rel_width(t),
                 c4_text_line_height(conf, label_font_size),
                 rel_font_family,
+                rel_weight,
                 fast_metrics,
             )
         });
@@ -343,6 +358,7 @@ fn layout_c4_boundaries(
             current_bounds.data.width_limit,
             c4_text_line_height(conf, label_font_size),
             boundary_font_family,
+            BOLD,
             fast_metrics,
         );
         y = label_layout.y + label_layout.height;
@@ -357,6 +373,7 @@ fn layout_c4_boundaries(
                 current_bounds.data.width_limit,
                 c4_text_line_height(conf, conf.boundary_font_size),
                 boundary_font_family,
+                css_font_weight(&conf.boundary_font_weight),
                 fast_metrics,
             );
             y = type_layout.y + type_layout.height;
@@ -372,6 +389,7 @@ fn layout_c4_boundaries(
                 current_bounds.data.width_limit,
                 c4_text_line_height(conf, (conf.boundary_font_size - 2.0).max(1.0)),
                 boundary_font_family,
+                css_font_weight(&conf.boundary_font_weight),
                 fast_metrics,
             );
             y = descr_layout.y + descr_layout.height;
@@ -475,13 +493,14 @@ fn layout_c4_shapes(
         let Some(shape) = shape_map.get(shape_id) else {
             continue;
         };
-        let type_font_size = (c4_shape_font_size(conf, shape.kind) - 2.0).max(1.0);
-        let type_font_family = c4_shape_font_family(conf, shape.kind);
+        let type_font_size = (conf.shape_font_size(shape.kind) - 2.0).max(1.0);
+        let type_font_family = conf.shape_font_family(shape.kind);
         let type_label_text = format!("<<{}>>", shape.kind.as_str());
         let type_width = estimate_text_width(
             &type_label_text,
             type_font_size,
             type_font_family,
+            NORMAL_WEIGHT,
             fast_metrics,
         );
         let type_height = type_font_size + 2.0;
@@ -506,8 +525,8 @@ fn layout_c4_shapes(
             y += conf.person_icon_size;
         }
 
-        let label_font_size = c4_shape_font_size(conf, shape.kind) + 2.0;
-        let label_font_family = c4_shape_font_family(conf, shape.kind);
+        let label_font_size = conf.shape_font_size(shape.kind) + 2.0;
+        let label_font_family = conf.shape_font_family(shape.kind);
         let text_limit_width = conf.width - conf.c4_shape_padding * 2.0;
         let label_layout = c4_text_layout(
             &shape.label,
@@ -517,6 +536,7 @@ fn layout_c4_shapes(
             text_limit_width,
             c4_text_line_height(conf, label_font_size),
             label_font_family,
+            BOLD,
             fast_metrics,
         );
         y = label_layout.y + label_layout.height;
@@ -528,8 +548,8 @@ fn layout_c4_shapes(
             .or(shape.type_label.as_ref())
             .map(|t| format!("[{}]", t));
         if let Some(text) = type_or_techn_text {
-            let font_size = c4_shape_font_size(conf, shape.kind);
-            let font_family = c4_shape_font_family(conf, shape.kind);
+            let font_size = conf.shape_font_size(shape.kind);
+            let font_family = conf.shape_font_family(shape.kind);
             let layout = c4_text_layout(
                 &text,
                 font_size,
@@ -538,6 +558,7 @@ fn layout_c4_shapes(
                 text_limit_width,
                 c4_text_line_height(conf, font_size),
                 font_family,
+                css_font_weight(conf.shape_font_weight(shape.kind)),
                 fast_metrics,
             );
             y = layout.y + layout.height;
@@ -548,8 +569,8 @@ fn layout_c4_shapes(
         let mut rect_height = y;
         let mut rect_width = label_layout.width;
         if let Some(descr) = &shape.descr {
-            let font_size = c4_shape_font_size(conf, shape.kind);
-            let font_family = c4_shape_font_family(conf, shape.kind);
+            let font_size = conf.shape_font_size(shape.kind);
+            let font_family = conf.shape_font_family(shape.kind);
             let layout = c4_text_layout(
                 descr,
                 font_size,
@@ -558,6 +579,7 @@ fn layout_c4_shapes(
                 text_limit_width,
                 c4_text_line_height(conf, font_size),
                 font_family,
+                css_font_weight(conf.shape_font_weight(shape.kind)),
                 fast_metrics,
             );
             y = layout.y + layout.height;
@@ -593,60 +615,6 @@ fn layout_c4_shapes(
     bounds.bump_last_margin(conf.c4_shape_margin);
 }
 
-fn c4_shape_font_size(conf: &crate::config::C4Config, kind: crate::ir::C4ShapeKind) -> f32 {
-    match kind {
-        crate::ir::C4ShapeKind::Person => conf.person_font_size,
-        crate::ir::C4ShapeKind::ExternalPerson => conf.external_person_font_size,
-        crate::ir::C4ShapeKind::System => conf.system_font_size,
-        crate::ir::C4ShapeKind::SystemDb => conf.system_db_font_size,
-        crate::ir::C4ShapeKind::SystemQueue => conf.system_queue_font_size,
-        crate::ir::C4ShapeKind::ExternalSystem => conf.external_system_font_size,
-        crate::ir::C4ShapeKind::ExternalSystemDb => conf.external_system_db_font_size,
-        crate::ir::C4ShapeKind::ExternalSystemQueue => conf.external_system_queue_font_size,
-        crate::ir::C4ShapeKind::Container => conf.container_font_size,
-        crate::ir::C4ShapeKind::ContainerDb => conf.container_db_font_size,
-        crate::ir::C4ShapeKind::ContainerQueue => conf.container_queue_font_size,
-        crate::ir::C4ShapeKind::ExternalContainer => conf.external_container_font_size,
-        crate::ir::C4ShapeKind::ExternalContainerDb => conf.external_container_db_font_size,
-        crate::ir::C4ShapeKind::ExternalContainerQueue => conf.external_container_queue_font_size,
-        crate::ir::C4ShapeKind::Component => conf.component_font_size,
-        crate::ir::C4ShapeKind::ComponentDb => conf.component_db_font_size,
-        crate::ir::C4ShapeKind::ComponentQueue => conf.component_queue_font_size,
-        crate::ir::C4ShapeKind::ExternalComponent => conf.external_component_font_size,
-        crate::ir::C4ShapeKind::ExternalComponentDb => conf.external_component_db_font_size,
-        crate::ir::C4ShapeKind::ExternalComponentQueue => conf.external_component_queue_font_size,
-    }
-}
-
-fn c4_shape_font_family(conf: &crate::config::C4Config, kind: crate::ir::C4ShapeKind) -> &str {
-    match kind {
-        crate::ir::C4ShapeKind::Person => &conf.person_font_family,
-        crate::ir::C4ShapeKind::ExternalPerson => &conf.external_person_font_family,
-        crate::ir::C4ShapeKind::System => &conf.system_font_family,
-        crate::ir::C4ShapeKind::SystemDb => &conf.system_db_font_family,
-        crate::ir::C4ShapeKind::SystemQueue => &conf.system_queue_font_family,
-        crate::ir::C4ShapeKind::ExternalSystem => &conf.external_system_font_family,
-        crate::ir::C4ShapeKind::ExternalSystemDb => &conf.external_system_db_font_family,
-        crate::ir::C4ShapeKind::ExternalSystemQueue => &conf.external_system_queue_font_family,
-        crate::ir::C4ShapeKind::Container => &conf.container_font_family,
-        crate::ir::C4ShapeKind::ContainerDb => &conf.container_db_font_family,
-        crate::ir::C4ShapeKind::ContainerQueue => &conf.container_queue_font_family,
-        crate::ir::C4ShapeKind::ExternalContainer => &conf.external_container_font_family,
-        crate::ir::C4ShapeKind::ExternalContainerDb => &conf.external_container_db_font_family,
-        crate::ir::C4ShapeKind::ExternalContainerQueue => {
-            &conf.external_container_queue_font_family
-        }
-        crate::ir::C4ShapeKind::Component => &conf.component_font_family,
-        crate::ir::C4ShapeKind::ComponentDb => &conf.component_db_font_family,
-        crate::ir::C4ShapeKind::ComponentQueue => &conf.component_queue_font_family,
-        crate::ir::C4ShapeKind::ExternalComponent => &conf.external_component_font_family,
-        crate::ir::C4ShapeKind::ExternalComponentDb => &conf.external_component_db_font_family,
-        crate::ir::C4ShapeKind::ExternalComponentQueue => {
-            &conf.external_component_queue_font_family
-        }
-    }
-}
-
 fn c4_text_line_height(conf: &crate::config::C4Config, font_size: f32) -> f32 {
     let mut height = font_size + conf.text_line_height;
     if font_size <= conf.text_line_height_small_threshold {
@@ -655,6 +623,9 @@ fn c4_text_line_height(conf: &crate::config::C4Config, font_size: f32) -> f32 {
     height.max(1.0)
 }
 
+/// `text` laid out in lines for C4, measured at CSS font `weight` (the weight
+/// the renderer draws it with).
+#[allow(clippy::too_many_arguments)]
 fn c4_text_layout(
     text: &str,
     font_size: f32,
@@ -663,6 +634,7 @@ fn c4_text_layout(
     max_width: f32,
     line_height: f32,
     font_family: &str,
+    weight: u16,
     fast_metrics: bool,
 ) -> C4TextLayout {
     let mut lines = Vec::new();
@@ -673,6 +645,7 @@ fn c4_text_layout(
                 max_width,
                 font_size,
                 font_family,
+                weight,
                 fast_metrics,
             ));
         } else {
@@ -684,7 +657,7 @@ fn c4_text_layout(
     }
     let width = lines
         .iter()
-        .map(|line| estimate_text_width(line, font_size, font_family, fast_metrics))
+        .map(|line| estimate_text_width(line, font_size, font_family, weight, fast_metrics))
         .fold(0.0, f32::max);
     let height = line_height * lines.len().max(1) as f32;
     C4TextLayout {
@@ -701,6 +674,7 @@ fn wrap_text_to_width(
     max_width: f32,
     font_size: f32,
     font_family: &str,
+    weight: u16,
     fast_metrics: bool,
 ) -> Vec<String> {
     let mut lines = Vec::new();
@@ -711,7 +685,8 @@ fn wrap_text_to_width(
         } else {
             format!("{} {}", current, word)
         };
-        if estimate_text_width(&candidate, font_size, font_family, fast_metrics) <= max_width
+        if estimate_text_width(&candidate, font_size, font_family, weight, fast_metrics)
+            <= max_width
             || current.is_empty()
         {
             current = candidate;
@@ -729,11 +704,17 @@ fn wrap_text_to_width(
     lines
 }
 
-fn estimate_text_width(text: &str, font_size: f32, font_family: &str, fast_metrics: bool) -> f32 {
+fn estimate_text_width(
+    text: &str,
+    font_size: f32,
+    font_family: &str,
+    weight: u16,
+    fast_metrics: bool,
+) -> f32 {
     if fast_metrics && text.is_ascii() {
         return text.chars().map(c4_char_width_factor).sum::<f32>() * font_size;
     }
-    metrics::measure_probe_width(text, font_size, font_family)
+    metrics::measure_probe_width(text, font_size, font_family, weight)
         .unwrap_or_else(|| text.chars().map(c4_char_width_factor).sum::<f32>() * font_size)
 }
 

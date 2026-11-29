@@ -448,11 +448,11 @@ fn compute_flowchart_layout(
     }
 
     for node in graph.nodes.values() {
-        let label = measure_label_with_font_size(
+        let label = measure_node_label(
             &node.label,
+            graph.kind,
             measure_font_size,
             &label_config,
-            true,
             theme.font_family.as_str(),
         );
         let label_empty = label.lines.len() == 1 && label.lines[0].trim().is_empty();

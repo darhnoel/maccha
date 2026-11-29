@@ -8,7 +8,7 @@ use crate::theme::Theme;
 use super::geometry::EdgeSide;
 use super::ranking::compute_ranks_subset;
 use super::routing::is_horizontal;
-use super::text::measure_label;
+use super::text::measure_subgraph_label;
 use super::types::{NodeLayout, SubgraphLayout, TextBlock};
 use super::{
     FLOWCHART_PAD_CROSS, FLOWCHART_PAD_MAIN, GENERIC_SUBGRAPH_BASE_PAD, KANBAN_SUBGRAPH_PAD,
@@ -872,7 +872,7 @@ fn estimate_subgraph_box_size(
         return None;
     }
     let label_empty = sub.label.trim().is_empty();
-    let mut label_block = measure_label(&sub.label, theme, config);
+    let mut label_block = measure_subgraph_label(&sub.label, graph.kind, theme, config);
     if label_empty {
         label_block.width = 0.0;
         label_block.height = 0.0;
@@ -1423,7 +1423,7 @@ pub(super) fn build_subgraph_layouts(
         }
 
         let style = resolve_subgraph_style(sub, graph);
-        let mut label_block = measure_label(&sub.label, theme, config);
+        let mut label_block = measure_subgraph_label(&sub.label, graph.kind, theme, config);
         let label_empty = sub.label.trim().is_empty();
         if label_empty {
             label_block.width = 0.0;

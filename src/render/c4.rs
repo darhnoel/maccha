@@ -1,6 +1,7 @@
 use super::util::{escape_xml, normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
 use crate::layout::{C4BoundaryLayout, C4Layout, C4RelLayout, C4ShapeLayout};
+use crate::text::measure::{NORMAL_WEIGHT, css_font_weight};
 
 pub(super) fn render_c4(c4: &C4Layout, config: &LayoutConfig) -> String {
     let conf = &config.c4;
@@ -111,8 +112,8 @@ fn render_c4_shape(shape: &C4ShapeLayout, conf: &crate::config::C4Config) -> Str
         }
     }
 
-    let type_font_size = c4_shape_font_size(conf, shape.kind) - 2.0;
-    let type_font_family = c4_shape_font_family(conf, shape.kind);
+    let type_font_size = conf.shape_font_size(shape.kind) - 2.0;
+    let type_font_family = conf.shape_font_family(shape.kind);
     svg.push_str(&format!(
         "<text fill=\"{}\" font-family=\"{}\" font-size=\"{}\" font-style=\"italic\" lengthAdjust=\"spacing\" textLength=\"{:.0}\" x=\"{:.0}\" y=\"{:.0}\">{}</text>",
         font_color,
@@ -121,7 +122,7 @@ fn render_c4_shape(shape: &C4ShapeLayout, conf: &crate::config::C4Config) -> Str
         shape.type_label.width.round(),
         shape.x + shape.width / 2.0 - shape.type_label.width / 2.0,
         shape.y + shape.type_label.y,
-        text_content_svg(&shape.type_label.text, type_font_family)
+        text_content_svg(&shape.type_label.text, type_font_family, NORMAL_WEIGHT)
     ));
 
     if let Some(image_y) = shape.image_y
@@ -142,8 +143,8 @@ fn render_c4_shape(shape: &C4ShapeLayout, conf: &crate::config::C4Config) -> Str
         ));
     }
 
-    let label_font_size = c4_shape_font_size(conf, shape.kind) + 2.0;
-    let label_font_family = c4_shape_font_family(conf, shape.kind);
+    let label_font_size = conf.shape_font_size(shape.kind) + 2.0;
+    let label_font_family = conf.shape_font_family(shape.kind);
     let label_font_weight = "bold";
     svg.push_str(&c4_text_svg(
         shape.x + shape.width / 2.0,
@@ -157,9 +158,9 @@ fn render_c4_shape(shape: &C4ShapeLayout, conf: &crate::config::C4Config) -> Str
     ));
 
     if let Some(type_or_techn) = &shape.type_or_techn {
-        let font_family = c4_shape_font_family(conf, shape.kind);
-        let font_weight = c4_shape_font_weight(conf, shape.kind);
-        let font_size = c4_shape_font_size(conf, shape.kind);
+        let font_family = conf.shape_font_family(shape.kind);
+        let font_weight = conf.shape_font_weight(shape.kind);
+        let font_size = conf.shape_font_size(shape.kind);
         svg.push_str(&c4_text_svg(
             shape.x + shape.width / 2.0,
             shape.y + type_or_techn.y,
@@ -173,9 +174,9 @@ fn render_c4_shape(shape: &C4ShapeLayout, conf: &crate::config::C4Config) -> Str
     }
 
     if let Some(descr) = &shape.descr {
-        let font_family = c4_shape_font_family(conf, shape.kind);
-        let font_weight = c4_shape_font_weight(conf, shape.kind);
-        let font_size = c4_shape_font_size(conf, shape.kind);
+        let font_family = conf.shape_font_family(shape.kind);
+        let font_weight = conf.shape_font_weight(shape.kind);
+        let font_size = conf.shape_font_size(shape.kind);
         svg.push_str(&c4_text_svg(
             shape.x + shape.width / 2.0,
             shape.y + descr.y,
@@ -396,7 +397,7 @@ fn c4_text_svg(
             escape_xml(font_weight),
             normalize_font_family(font_family),
             if italic { " font-style=\"italic\"" } else { "" },
-            text_content_svg(line, font_family)
+            text_content_svg(line, font_family, css_font_weight(font_weight))
         ));
     }
     out
@@ -472,88 +473,5 @@ fn c4_shape_colors(conf: &crate::config::C4Config, kind: crate::ir::C4ShapeKind)
             &conf.external_component_queue_bg_color,
             &conf.external_component_queue_border_color,
         ),
-    }
-}
-
-fn c4_shape_font_family(conf: &crate::config::C4Config, kind: crate::ir::C4ShapeKind) -> &str {
-    match kind {
-        crate::ir::C4ShapeKind::Person => &conf.person_font_family,
-        crate::ir::C4ShapeKind::ExternalPerson => &conf.external_person_font_family,
-        crate::ir::C4ShapeKind::System => &conf.system_font_family,
-        crate::ir::C4ShapeKind::SystemDb => &conf.system_db_font_family,
-        crate::ir::C4ShapeKind::SystemQueue => &conf.system_queue_font_family,
-        crate::ir::C4ShapeKind::ExternalSystem => &conf.external_system_font_family,
-        crate::ir::C4ShapeKind::ExternalSystemDb => &conf.external_system_db_font_family,
-        crate::ir::C4ShapeKind::ExternalSystemQueue => &conf.external_system_queue_font_family,
-        crate::ir::C4ShapeKind::Container => &conf.container_font_family,
-        crate::ir::C4ShapeKind::ContainerDb => &conf.container_db_font_family,
-        crate::ir::C4ShapeKind::ContainerQueue => &conf.container_queue_font_family,
-        crate::ir::C4ShapeKind::ExternalContainer => &conf.external_container_font_family,
-        crate::ir::C4ShapeKind::ExternalContainerDb => &conf.external_container_db_font_family,
-        crate::ir::C4ShapeKind::ExternalContainerQueue => {
-            &conf.external_container_queue_font_family
-        }
-        crate::ir::C4ShapeKind::Component => &conf.component_font_family,
-        crate::ir::C4ShapeKind::ComponentDb => &conf.component_db_font_family,
-        crate::ir::C4ShapeKind::ComponentQueue => &conf.component_queue_font_family,
-        crate::ir::C4ShapeKind::ExternalComponent => &conf.external_component_font_family,
-        crate::ir::C4ShapeKind::ExternalComponentDb => &conf.external_component_db_font_family,
-        crate::ir::C4ShapeKind::ExternalComponentQueue => {
-            &conf.external_component_queue_font_family
-        }
-    }
-}
-
-fn c4_shape_font_size(conf: &crate::config::C4Config, kind: crate::ir::C4ShapeKind) -> f32 {
-    match kind {
-        crate::ir::C4ShapeKind::Person => conf.person_font_size,
-        crate::ir::C4ShapeKind::ExternalPerson => conf.external_person_font_size,
-        crate::ir::C4ShapeKind::System => conf.system_font_size,
-        crate::ir::C4ShapeKind::SystemDb => conf.system_db_font_size,
-        crate::ir::C4ShapeKind::SystemQueue => conf.system_queue_font_size,
-        crate::ir::C4ShapeKind::ExternalSystem => conf.external_system_font_size,
-        crate::ir::C4ShapeKind::ExternalSystemDb => conf.external_system_db_font_size,
-        crate::ir::C4ShapeKind::ExternalSystemQueue => conf.external_system_queue_font_size,
-        crate::ir::C4ShapeKind::Container => conf.container_font_size,
-        crate::ir::C4ShapeKind::ContainerDb => conf.container_db_font_size,
-        crate::ir::C4ShapeKind::ContainerQueue => conf.container_queue_font_size,
-        crate::ir::C4ShapeKind::ExternalContainer => conf.external_container_font_size,
-        crate::ir::C4ShapeKind::ExternalContainerDb => conf.external_container_db_font_size,
-        crate::ir::C4ShapeKind::ExternalContainerQueue => conf.external_container_queue_font_size,
-        crate::ir::C4ShapeKind::Component => conf.component_font_size,
-        crate::ir::C4ShapeKind::ComponentDb => conf.component_db_font_size,
-        crate::ir::C4ShapeKind::ComponentQueue => conf.component_queue_font_size,
-        crate::ir::C4ShapeKind::ExternalComponent => conf.external_component_font_size,
-        crate::ir::C4ShapeKind::ExternalComponentDb => conf.external_component_db_font_size,
-        crate::ir::C4ShapeKind::ExternalComponentQueue => conf.external_component_queue_font_size,
-    }
-}
-
-fn c4_shape_font_weight(conf: &crate::config::C4Config, kind: crate::ir::C4ShapeKind) -> &str {
-    match kind {
-        crate::ir::C4ShapeKind::Person => &conf.person_font_weight,
-        crate::ir::C4ShapeKind::ExternalPerson => &conf.external_person_font_weight,
-        crate::ir::C4ShapeKind::System => &conf.system_font_weight,
-        crate::ir::C4ShapeKind::SystemDb => &conf.system_db_font_weight,
-        crate::ir::C4ShapeKind::SystemQueue => &conf.system_queue_font_weight,
-        crate::ir::C4ShapeKind::ExternalSystem => &conf.external_system_font_weight,
-        crate::ir::C4ShapeKind::ExternalSystemDb => &conf.external_system_db_font_weight,
-        crate::ir::C4ShapeKind::ExternalSystemQueue => &conf.external_system_queue_font_weight,
-        crate::ir::C4ShapeKind::Container => &conf.container_font_weight,
-        crate::ir::C4ShapeKind::ContainerDb => &conf.container_db_font_weight,
-        crate::ir::C4ShapeKind::ContainerQueue => &conf.container_queue_font_weight,
-        crate::ir::C4ShapeKind::ExternalContainer => &conf.external_container_font_weight,
-        crate::ir::C4ShapeKind::ExternalContainerDb => &conf.external_container_db_font_weight,
-        crate::ir::C4ShapeKind::ExternalContainerQueue => {
-            &conf.external_container_queue_font_weight
-        }
-        crate::ir::C4ShapeKind::Component => &conf.component_font_weight,
-        crate::ir::C4ShapeKind::ComponentDb => &conf.component_db_font_weight,
-        crate::ir::C4ShapeKind::ComponentQueue => &conf.component_queue_font_weight,
-        crate::ir::C4ShapeKind::ExternalComponent => &conf.external_component_font_weight,
-        crate::ir::C4ShapeKind::ExternalComponentDb => &conf.external_component_db_font_weight,
-        crate::ir::C4ShapeKind::ExternalComponentQueue => {
-            &conf.external_component_queue_font_weight
-        }
     }
 }

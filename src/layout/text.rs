@@ -2,23 +2,36 @@ use crate::config::LayoutConfig;
 use crate::theme::Theme;
 
 use super::TextBlock;
+use super::types::{CLASS_TITLE_WEIGHT, REQUIREMENT_NAME_WEIGHT, STATE_CLUSTER_TITLE_WEIGHT};
+use crate::ir::DiagramKind;
 
-use crate::text::measure::note_missing_glyphs;
+use crate::text::measure::{NORMAL_WEIGHT, note_missing_glyphs};
 use crate::text::scope::current_font_set;
-use crate::text::width::{average_char_width_px, max_label_width_px};
-pub(super) use crate::text::width::{char_width_factor, text_width, wrap_line};
+use crate::text::width::{average_char_width_px, max_label_width_px, wrap_line_weighted};
+pub(super) use crate::text::width::{char_width_factor, text_width, text_width_weighted};
 
 pub(super) fn measure_label(text: &str, theme: &Theme, config: &LayoutConfig) -> TextBlock {
+    measure_label_weighted(text, theme, config, NORMAL_WEIGHT)
+}
+
+/// [`measure_label`] for a label the renderer draws at CSS font `weight`.
+pub(super) fn measure_label_weighted(
+    text: &str,
+    theme: &Theme,
+    config: &LayoutConfig,
+    weight: u16,
+) -> TextBlock {
     // Mermaid's layout sizing appears to use a baseline font size (~16px)
     // even when the configured theme font size is smaller. Using that
     // baseline improves parity with mermaid-cli node sizes.
     let measure_font_size = theme.font_size.max(16.0);
-    measure_label_with_font_size(
+    measure_label_with_font_size_weighted(
         text,
         measure_font_size,
         config,
         true,
         theme.font_family.as_str(),
+        weight,
     )
 }
 
@@ -29,6 +42,31 @@ pub(super) fn measure_label_with_font_size(
     wrap: bool,
     font_family: &str,
 ) -> TextBlock {
+    measure_label_with_font_size_weighted(text, font_size, config, wrap, font_family, NORMAL_WEIGHT)
+}
+
+/// [`measure_label_with_font_size`] for a label drawn at CSS font `weight`.
+pub(super) fn measure_label_with_font_size_weighted(
+    text: &str,
+    font_size: f32,
+    config: &LayoutConfig,
+    wrap: bool,
+    font_family: &str,
+    weight: u16,
+) -> TextBlock {
+    measure_label_with_font_size_by_line(text, font_size, config, wrap, font_family, |_| weight)
+}
+
+/// [`measure_label_with_font_size`] where source line `i` is drawn at CSS
+/// font weight `weight_of(i)` (see [`measure_label_with_max_width_weighted`]).
+pub(super) fn measure_label_with_font_size_by_line(
+    text: &str,
+    font_size: f32,
+    config: &LayoutConfig,
+    wrap: bool,
+    font_family: &str,
+    weight_of: impl Fn(usize) -> u16,
+) -> TextBlock {
     let fast_metrics = config.fast_text_metrics;
     let max_width_px = max_label_width_px(
         config.max_label_width_chars,
@@ -36,7 +74,15 @@ pub(super) fn measure_label_with_font_size(
         font_family,
         fast_metrics,
     );
-    measure_label_with_max_width(text, font_size, max_width_px, config, wrap, font_family)
+    measure_label_with_max_width_weighted(
+        text,
+        font_size,
+        max_width_px,
+        config,
+        wrap,
+        font_family,
+        weight_of,
+    )
 }
 
 pub(super) fn measure_label_with_max_width(
@@ -47,26 +93,62 @@ pub(super) fn measure_label_with_max_width(
     wrap: bool,
     font_family: &str,
 ) -> TextBlock {
+    measure_label_with_max_width_weighted(
+        text,
+        font_size,
+        max_width,
+        config,
+        wrap,
+        font_family,
+        |_| NORMAL_WEIGHT,
+    )
+}
+
+/// [`measure_label_with_max_width`] where source line `i` (after splitting
+/// at `<br>` and newlines, before wrapping) is drawn at CSS font weight
+/// `weight_of(i)`. The weight only changes non-ASCII lines.
+pub(super) fn measure_label_with_max_width_weighted(
+    text: &str,
+    font_size: f32,
+    max_width: f32,
+    config: &LayoutConfig,
+    wrap: bool,
+    font_family: &str,
+    weight_of: impl Fn(usize) -> u16,
+) -> TextBlock {
     let raw_lines = split_lines(text);
     let mut lines = Vec::new();
+    // The weight of each output line.
+    let mut weights = Vec::new();
     let fast_metrics = config.fast_text_metrics;
     let max_width = max_width.max(0.0);
-    for line in raw_lines {
+    for (idx, line) in raw_lines.into_iter().enumerate() {
+        let weight = weight_of(idx);
         if wrap {
-            let wrapped = wrap_line(&line, max_width, font_size, font_family, fast_metrics);
+            let wrapped = wrap_line_weighted(
+                &line,
+                max_width,
+                font_size,
+                font_family,
+                weight,
+                fast_metrics,
+            );
+            weights.extend(std::iter::repeat_n(weight, wrapped.len()));
             lines.extend(wrapped);
         } else {
             lines.push(line);
+            weights.push(weight);
         }
     }
 
     if lines.is_empty() {
         lines.push(String::new());
+        weights.push(NORMAL_WEIGHT);
     }
     if !lines.iter().all(|line| line.is_ascii()) {
         let fonts = current_font_set();
-        for line in &lines {
-            note_missing_glyphs(&fonts, line, font_family);
+        for (line, &weight) in lines.iter().zip(&weights) {
+            note_missing_glyphs(&fonts, line, font_family, weight);
         }
     }
 
@@ -81,7 +163,10 @@ pub(super) fn measure_label_with_max_width(
         .unwrap_or(0);
     let measured_width = lines
         .iter()
-        .map(|line| text_width(line, font_size, font_family, fast_metrics))
+        .zip(&weights)
+        .map(|(line, &weight)| {
+            text_width_weighted(line, font_size, font_family, weight, fast_metrics)
+        })
         .fold(0.0, f32::max);
     let avg_char = average_char_width_px(font_family, font_size, fast_metrics);
     let guard_width = max_len as f32 * avg_char;
@@ -97,6 +182,56 @@ pub(super) fn measure_label_with_max_width(
         width,
         height,
     }
+}
+
+/// The source line (after [`split_lines`]) of a class box label that the
+/// renderer draws bold: the last non-empty line before the first `---`
+/// divider. `None` when the label has no divider.
+pub(super) fn class_title_line(text: &str) -> Option<usize> {
+    let lines = split_lines(text);
+    let divider = lines.iter().position(|line| line == "---")?;
+    lines[..divider].iter().rposition(|line| !line.is_empty())
+}
+
+/// A node's label measured as the renderer draws it: a class box's title
+/// line (`render::text::text_block_svg_class`) at [`CLASS_TITLE_WEIGHT`], a
+/// requirement's name line (`render::requirement`) at
+/// [`REQUIREMENT_NAME_WEIGHT`], every other line at normal weight.
+pub(super) fn measure_node_label(
+    text: &str,
+    kind: DiagramKind,
+    font_size: f32,
+    config: &LayoutConfig,
+    font_family: &str,
+) -> TextBlock {
+    let bold_line = match kind {
+        DiagramKind::Class => class_title_line(text).map(|idx| (idx, CLASS_TITLE_WEIGHT)),
+        DiagramKind::Requirement => Some((1, REQUIREMENT_NAME_WEIGHT)),
+        _ => None,
+    };
+    measure_label_with_font_size_by_line(text, font_size, config, true, font_family, |idx| {
+        match bold_line {
+            Some((line, weight)) if line == idx => weight,
+            _ => NORMAL_WEIGHT,
+        }
+    })
+}
+
+/// A subgraph's title measured as the renderer draws it: at
+/// [`STATE_CLUSTER_TITLE_WEIGHT`] in a state diagram (`render::graph`),
+/// normal weight otherwise.
+pub(super) fn measure_subgraph_label(
+    text: &str,
+    kind: DiagramKind,
+    theme: &Theme,
+    config: &LayoutConfig,
+) -> TextBlock {
+    let weight = if kind == DiagramKind::State {
+        STATE_CLUSTER_TITLE_WEIGHT
+    } else {
+        NORMAL_WEIGHT
+    };
+    measure_label_weighted(text, theme, config, weight)
 }
 
 pub(super) fn split_lines(text: &str) -> Vec<String> {
@@ -331,6 +466,7 @@ fn render_plain_math(input: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::text::width::wrap_line;
 
     #[test]
     fn split_lines_handles_br_tags() {
@@ -400,6 +536,7 @@ mod tests {
             line,
             font_size,
             &theme.font_family,
+            400,
             config.fast_text_metrics,
         );
         assert_eq!(block.width, shaped);
@@ -436,7 +573,7 @@ mod tests {
         assert_eq!(noted, block.lines);
         // Measuring alone, wrap probes included, records nothing.
         let (_, warnings) = with_font_set(set.clone(), || {
-            measure_line(&set, label, 16.0, "sans-serif", false);
+            measure_line(&set, label, 16.0, "sans-serif", 400, false);
             wrap_line(label, 100.0, 16.0, "sans-serif", false)
         });
         assert!(warnings.is_empty(), "{warnings:?}");

@@ -1,4 +1,4 @@
-use crate::text::measure::measure_line;
+use crate::text::measure::{NORMAL_WEIGHT, measure_line};
 use crate::text::metrics;
 use crate::text::scope::current_font_set;
 use crate::text::unicode_width::{Cluster, consume_cluster, is_cjk_wide_char};
@@ -78,12 +78,33 @@ pub(crate) fn char_width_factor(ch: char) -> f32 {
 
 /// `line` broken into lines that fit `max_width` px. ASCII lines use
 /// [`wrap_line_ascii`]; any other line uses [`wrap`] with the current
-/// scope's font set.
+/// scope's font set, at normal weight.
+#[cfg(test)]
 pub(crate) fn wrap_line(
     line: &str,
     max_width: f32,
     font_size: f32,
     font_family: &str,
+    fast_metrics: bool,
+) -> Vec<String> {
+    wrap_line_weighted(
+        line,
+        max_width,
+        font_size,
+        font_family,
+        NORMAL_WEIGHT,
+        fast_metrics,
+    )
+}
+
+/// [`wrap_line`] for text drawn at CSS font `weight`. The weight only
+/// changes non-ASCII lines.
+pub(crate) fn wrap_line_weighted(
+    line: &str,
+    max_width: f32,
+    font_size: f32,
+    font_family: &str,
+    weight: u16,
     fast_metrics: bool,
 ) -> Vec<String> {
     if line.is_ascii() {
@@ -95,6 +116,7 @@ pub(crate) fn wrap_line(
         max_width,
         font_size,
         font_family,
+        weight,
         fast_metrics,
     )
 }
@@ -146,13 +168,25 @@ fn wrap_line_ascii(
     lines
 }
 
-/// [`measure_line`] with the current scope's font set.
+/// [`measure_line`] with the current scope's font set, at normal weight.
 pub(crate) fn text_width(text: &str, font_size: f32, font_family: &str, fast_metrics: bool) -> f32 {
+    text_width_weighted(text, font_size, font_family, NORMAL_WEIGHT, fast_metrics)
+}
+
+/// [`measure_line`] with the current scope's font set, at CSS font `weight`.
+pub(crate) fn text_width_weighted(
+    text: &str,
+    font_size: f32,
+    font_family: &str,
+    weight: u16,
+    fast_metrics: bool,
+) -> f32 {
     measure_line(
         &current_font_set(),
         text,
         font_size,
         font_family,
+        weight,
         fast_metrics,
     )
 }

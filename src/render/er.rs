@@ -2,6 +2,7 @@ use super::text::{is_divider_line, text_block_svg_anchor, text_lines_svg};
 use super::util::{normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
 use crate::layout::TextBlock;
+use crate::text::measure::NORMAL_WEIGHT;
 use crate::text::metrics;
 use crate::theme::Theme;
 
@@ -140,7 +141,7 @@ pub(super) fn render_er_node_label(
                     normalize_font_family(&theme.font_family),
                     theme.font_size,
                     fill,
-                    text_content_svg(&ty, &theme.font_family)
+                    text_content_svg(&ty, &theme.font_family, NORMAL_WEIGHT)
                 ));
                 svg.push_str(&format!(
                     "<text x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"start\" font-family=\"{}\" font-size=\"{}\" fill=\"{}\">{}</text>",
@@ -149,7 +150,7 @@ pub(super) fn render_er_node_label(
                     normalize_font_family(&theme.font_family),
                     theme.font_size,
                     fill,
-                    text_content_svg(&name, &theme.font_family)
+                    text_content_svg(&name, &theme.font_family, NORMAL_WEIGHT)
                 ));
             }
         } else {
@@ -239,6 +240,9 @@ fn parse_er_attributes(lines: &[String]) -> (String, Vec<ErAttribute>) {
     (title, attrs)
 }
 
+/// The CSS font weight of an attribute key badge (`PK`, `FK`, ...).
+const BADGE_WEIGHT: u16 = 600;
+
 fn er_badge_svg(
     x: f32,
     y: f32,
@@ -250,8 +254,9 @@ fn er_badge_svg(
 ) -> (String, f32) {
     let font_family = normalize_font_family(font_family);
     let pad_x = (font_size * 0.45).max(4.0);
-    let text_width = metrics::measure_text_width(text, font_size * 0.72, &font_family)
-        .unwrap_or(font_size * 0.9);
+    let text_width =
+        metrics::measure_text_width_weighted(text, font_size * 0.72, &font_family, BADGE_WEIGHT)
+            .unwrap_or(font_size * 0.9);
     let width = text_width + pad_x * 2.0;
     let height = (font_size * 0.9).max(10.0);
     let rect_y = y - height / 2.0;
@@ -262,13 +267,13 @@ fn er_badge_svg(
         x, rect_y, width, height, rx, rx, fill
     ));
     svg.push_str(&format!(
-        "<text x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"middle\" font-family=\"{}\" font-size=\"{:.2}\" font-weight=\"600\" fill=\"{}\">{}</text>",
+        "<text x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"middle\" font-family=\"{}\" font-size=\"{:.2}\" font-weight=\"{BADGE_WEIGHT}\" fill=\"{}\">{}</text>",
         x + width / 2.0,
         y + font_size * 0.26,
         font_family,
         font_size * 0.72,
         text_color,
-        text_content_svg(text, &font_family)
+        text_content_svg(text, &font_family, BADGE_WEIGHT)
     ));
     (svg, width)
 }
@@ -370,9 +375,13 @@ pub(super) fn render_er_node(
         if !attr.keys.is_empty() {
             let mut row_badge_width = 0.0f32;
             for key in attr.keys.iter().take(2) {
-                let text_width =
-                    metrics::measure_text_width(key, font_size * 0.72, &theme.font_family)
-                        .unwrap_or(font_size * 0.9);
+                let text_width = metrics::measure_text_width_weighted(
+                    key,
+                    font_size * 0.72,
+                    &theme.font_family,
+                    BADGE_WEIGHT,
+                )
+                .unwrap_or(font_size * 0.9);
                 let badge_width = text_width + (font_size * 0.45).max(4.0) * 2.0;
                 row_badge_width += badge_width + font_size * 0.4;
             }

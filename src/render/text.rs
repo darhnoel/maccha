@@ -1,6 +1,7 @@
 use super::util::{normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
-use crate::layout::TextBlock;
+use crate::layout::{CLASS_TITLE_WEIGHT, TextBlock};
+use crate::text::measure::{NORMAL_WEIGHT, css_font_weight};
 use crate::theme::Theme;
 
 pub(super) fn text_block_svg(
@@ -81,7 +82,7 @@ pub(super) fn text_block_svg_with_font_size(
         let rendered = if is_divider_line(line) {
             String::new()
         } else {
-            text_content_svg(line, &font_family)
+            text_content_svg(line, &font_family, NORMAL_WEIGHT)
         };
         text.push_str(&format!(
             "<tspan x=\"{x:.2}\" dy=\"{dy:.2}\">{}</tspan>",
@@ -132,7 +133,11 @@ pub(super) fn text_block_svg_with_font_size_weight(
         let rendered = if is_divider_line(line) {
             String::new()
         } else {
-            text_content_svg(line, &font_family)
+            text_content_svg(
+                line,
+                &font_family,
+                font_weight.map_or(NORMAL_WEIGHT, css_font_weight),
+            )
         };
         text.push_str(&format!(
             "<tspan x=\"{x:.2}\" dy=\"{dy:.2}\">{}</tspan>",
@@ -158,7 +163,7 @@ pub(super) fn text_line_svg_with_font_size(
         "<text x=\"{x:.2}\" y=\"{y:.2}\" text-anchor=\"{anchor}\" font-family=\"{font_family}\" font-size=\"{}\" fill=\"{}\">{}</text>",
         font_size,
         fill,
-        text_content_svg(text, &font_family)
+        text_content_svg(text, &font_family, NORMAL_WEIGHT)
     )
 }
 
@@ -175,7 +180,7 @@ pub(super) fn text_line_svg(
         "<text x=\"{x:.2}\" y=\"{y:.2}\" text-anchor=\"{anchor}\" font-family=\"{font_family}\" font-size=\"{}\" fill=\"{}\">{}</text>",
         theme.font_size,
         fill,
-        text_content_svg(text, &font_family)
+        text_content_svg(text, &font_family, NORMAL_WEIGHT)
     )
 }
 
@@ -289,13 +294,21 @@ pub(super) fn text_lines_svg(
             (*idx - prev_idx) as f32 * line_height
         };
         let weight = if bold_line == Some(pos) {
-            " font-weight=\"600\""
+            format!(" font-weight=\"{CLASS_TITLE_WEIGHT}\"")
         } else {
-            ""
+            String::new()
         };
         text.push_str(&format!(
             "<tspan x=\"{x:.2}\" dy=\"{dy:.2}\"{weight}>{}</tspan>",
-            text_content_svg(line, &font_family)
+            text_content_svg(
+                line,
+                &font_family,
+                if bold_line == Some(pos) {
+                    600
+                } else {
+                    NORMAL_WEIGHT
+                }
+            )
         ));
         prev_idx = *idx;
     }

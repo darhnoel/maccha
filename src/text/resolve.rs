@@ -50,16 +50,21 @@ pub struct TextRun {
 /// Cached resolution results, owned by a [`FontSet`].
 #[derive(Default)]
 pub(crate) struct ResolveCache {
-    /// `(font_family, grapheme, script)` → face. The script is part of the
-    /// key because a Han grapheme resolves by the label's hint.
-    graphemes: Mutex<HashMap<(String, String, Script), Option<ID>>>,
+    /// `(font_family, grapheme, script, weight)` → face. The script is part
+    /// of the key because a Han grapheme resolves by the label's hint.
+    graphemes: Mutex<HashMap<(String, String, Script, u16), Option<ID>>>,
     /// Non-placeholder faces of the draw database, in step 3 order.
     by_family_name: OnceLock<Vec<ID>>,
 }
 
-/// Split `line` into runs that each draw with one face. An empty line has no
-/// runs.
-pub(crate) fn resolve_runs(fonts: &FontSet, line: &str, font_family: &str) -> Vec<ResolvedRun> {
+/// Split `line`, set at CSS font `weight`, into runs that each draw with one
+/// face. An empty line has no runs.
+pub(crate) fn resolve_runs(
+    fonts: &FontSet,
+    line: &str,
+    font_family: &str,
+    weight: u16,
+) -> Vec<ResolvedRun> {
     let db = fonts.draw_db();
     let hint = label_hint(line);
     let mut runs: Vec<ResolvedRun> = Vec::new();
@@ -78,7 +83,7 @@ pub(crate) fn resolve_runs(fonts: &FontSet, line: &str, font_family: &str) -> Ve
             continue;
         }
         let script = script_of(grapheme, hint);
-        let face = resolve_grapheme(fonts, grapheme, font_family, script);
+        let face = resolve_grapheme(fonts, grapheme, font_family, script, weight);
         match runs.last_mut() {
             Some(run) if run.face == face => run.range.end = end,
             _ => runs.push(ResolvedRun {
@@ -91,7 +96,7 @@ pub(crate) fn resolve_runs(fonts: &FontSet, line: &str, font_family: &str) -> Ve
     if runs.is_empty() && !line.is_empty() {
         runs.push(ResolvedRun {
             range: 0..line.len(),
-            face: primary_face(fonts, font_family),
+            face: primary_face(fonts, font_family, weight),
             family: None,
         });
     }
@@ -101,27 +106,33 @@ pub(crate) fn resolve_runs(fonts: &FontSet, line: &str, font_family: &str) -> Ve
     runs
 }
 
-/// The face usvg's default font selection picks for `font_family` in the draw
-/// database: the families in order, then `serif`, at normal weight, stretch
-/// and style. A placeholder result is skipped and the search goes on with the
-/// next family.
-pub(crate) fn primary_face(fonts: &FontSet, font_family: &str) -> Option<ID> {
+/// The face usvg's default font selection picks for `font_family` at CSS
+/// font `weight` in the draw database: the families in order, then `serif`,
+/// at normal stretch and style. A placeholder result is skipped and the
+/// search goes on with the next family.
+pub(crate) fn primary_face(fonts: &FontSet, font_family: &str, weight: u16) -> Option<ID> {
     let db = fonts.draw_db();
     let mut families = usvg_families(font_family);
     families.push(FamilyName::Generic(Family::Serif));
     families
         .iter()
-        .filter_map(|family| query_normal(&db, family.as_family()))
+        .filter_map(|family| query_weight(&db, family.as_family(), weight))
         .find(|&id| !is_placeholder_face(&db, id))
 }
 
-/// Resolve the fonts for `text` with the `font_family` list a theme uses.
+/// Resolve the fonts for `text` with the `font_family` list a theme uses, at
+/// CSS font `weight` (400 is normal, 700 bold).
 ///
 /// Each run's text is a slice of `text` with U+200B removed, in order, so the
 /// runs concatenate to `text` without its U+200B characters. Runs left empty
 /// are dropped. Whitespace belongs to the run before it.
-pub fn resolve_fonts_for(fonts: &FontSet, text: &str, font_family: &str) -> Vec<TextRun> {
-    resolve_runs(fonts, text, font_family)
+pub fn resolve_fonts_for(
+    fonts: &FontSet,
+    text: &str,
+    font_family: &str,
+    weight: u16,
+) -> Vec<TextRun> {
+    resolve_runs(fonts, text, font_family, weight)
         .into_iter()
         .map(|run| TextRun {
             text: strip_zero_width_spaces(&text[run.range]).into_owned(),
@@ -137,28 +148,37 @@ fn resolve_grapheme(
     grapheme: &str,
     font_family: &str,
     script: Script,
+    weight: u16,
 ) -> Option<ID> {
     let cache = &fonts.resolve_cache().graphemes;
-    let key = (font_family.to_string(), grapheme.to_string(), script);
+    let key = (
+        font_family.to_string(),
+        grapheme.to_string(),
+        script,
+        weight,
+    );
     let hit = cache.lock().ok().and_then(|map| map.get(&key).copied());
     if let Some(face) = hit {
         return face;
     }
     // Resolve without the lock: the steps read the set's lazy databases.
-    let face = find_face(fonts, grapheme, font_family, script, &[]);
+    let face = find_face(fonts, grapheme, font_family, script, weight, &[]);
     if let Ok(mut map) = cache.lock() {
         map.insert(key, face);
     }
     face
 }
 
-/// Resolution steps 1–3 for one grapheme in the set's draw database, never
-/// returning a placeholder or an `exclude`d face.
+/// Resolution steps 1–3 for one grapheme at CSS font `weight` in the set's
+/// draw database, never returning a placeholder or an `exclude`d face. Steps
+/// 1 and 2 query at `weight` (fontdb's CSS matching); step 3 takes the first
+/// covering family by name and, within it, the face nearest `weight`.
 pub(crate) fn find_face(
     fonts: &FontSet,
     grapheme: &str,
     font_family: &str,
     script: Script,
+    weight: u16,
     exclude: &[ID],
 ) -> Option<ID> {
     let draw = fonts.draw_db();
@@ -167,7 +187,7 @@ pub(crate) fn find_face(
         |id: ID| !exclude.contains(&id) && !is_placeholder_face(db, id) && covers(db, id, grapheme);
     // 1. The font-family list. Bundled faces never answer for a generic.
     for family in theme_families(db, font_family) {
-        if let Some(id) = query_normal(db, family.as_family())
+        if let Some(id) = query_weight(db, family.as_family(), weight)
             && !(family.is_generic() && fonts.is_bundled(id))
             && usable(id)
         {
@@ -177,13 +197,27 @@ pub(crate) fn find_face(
     // 2. The script's preference list.
     if let Some(id) = preference_list(script)
         .iter()
-        .filter_map(|name| query_normal(db, Family::Name(name)))
+        .filter_map(|name| query_weight(db, Family::Name(name), weight))
         .find(|&id| usable(id))
     {
         return Some(id);
     }
-    // 3. Any face, by family name.
-    by_family_name(fonts).iter().copied().find(|&id| usable(id))
+    // 3. Any face, by family name, nearest `weight` within that family.
+    let order = by_family_name(fonts);
+    let first = order.iter().copied().find(|&id| usable(id))?;
+    let name = db.face(first).map(family_name);
+    order
+        .iter()
+        .copied()
+        .filter(|&id| db.face(id).map(family_name) == name && usable(id))
+        .min_by_key(|&id| {
+            let face = db.face(id).expect("ids come from the database");
+            (
+                face.style != Style::Normal,
+                face.weight.0.abs_diff(weight),
+                face.stretch != Stretch::Normal,
+            )
+        })
 }
 
 /// Whitespace and U+200B take the font of the run next to them.
@@ -234,10 +268,10 @@ fn family_name(face: &FaceInfo) -> String {
         .unwrap_or_default()
 }
 
-fn query_normal(db: &Database, family: Family<'_>) -> Option<ID> {
+fn query_weight(db: &Database, family: Family<'_>, weight: u16) -> Option<ID> {
     db.query(&Query {
         families: &[family],
-        weight: Weight::NORMAL,
+        weight: Weight(weight),
         stretch: Stretch::Normal,
         style: Style::Normal,
     })
@@ -345,7 +379,7 @@ mod tests {
 
     fn runs(line: &str, font_family: &str) -> Vec<(String, Option<String>)> {
         let set = test_font_set();
-        resolve_runs(&set, line, font_family)
+        resolve_runs(&set, line, font_family, 400)
             .into_iter()
             .map(|run| (line[run.range].to_string(), run.family))
             .collect()
@@ -360,7 +394,7 @@ mod tests {
         let line = "ប្រព័ន្ធ";
         assert_eq!(runs(line, "sans-serif"), one(line, "Noto Sans Khmer"));
         let set = test_font_set();
-        let run = &resolve_runs(&set, line, "sans-serif")[0];
+        let run = &resolve_runs(&set, line, "sans-serif", 400)[0];
         assert_eq!(run.range, 0..line.len());
         assert!(run.face.is_some());
     }
@@ -456,7 +490,7 @@ mod tests {
             .add_font_dir(repo_path("tests/fonts/NotoSans"))
             .build();
         let line = "ចូល login";
-        let runs = resolve_runs(&set, line, "sans-serif");
+        let runs = resolve_runs(&set, line, "sans-serif", 400);
         assert_eq!(runs.len(), 2, "{runs:?}");
         assert_eq!(&line[runs[0].range.clone()], "ចូល ");
         assert_eq!((runs[0].face, runs[0].family.as_deref()), (None, None));
@@ -467,8 +501,8 @@ mod tests {
     fn neutral_only_line_is_single_primary_run() {
         let set = test_font_set();
         let line = " \u{200B}\t ";
-        let runs = resolve_runs(&set, line, "sans-serif");
-        let primary = primary_face(&set, "sans-serif");
+        let runs = resolve_runs(&set, line, "sans-serif", 400);
+        let primary = primary_face(&set, "sans-serif", 400);
         assert!(primary.is_some());
         assert_eq!(
             runs,
@@ -478,7 +512,7 @@ mod tests {
                 family: Some("Noto Sans".to_string()),
             }]
         );
-        assert!(resolve_runs(&set, "", "sans-serif").is_empty());
+        assert!(resolve_runs(&set, "", "sans-serif", 400).is_empty());
     }
 
     #[test]
@@ -502,21 +536,26 @@ mod tests {
             id.and_then(|id| set.draw_db().face(id).map(|f| f.families[0].0.clone()))
         };
         assert_eq!(
-            family(primary_face(&set, "sans-serif")).as_deref(),
+            family(primary_face(&set, "sans-serif", 400)).as_deref(),
             Some("Noto Sans")
         );
         assert_eq!(
-            family(primary_face(&set, "Missing, 'Noto Sans Thai', sans-serif")).as_deref(),
+            family(primary_face(
+                &set,
+                "Missing, 'Noto Sans Thai', sans-serif",
+                400
+            ))
+            .as_deref(),
             Some("Noto Sans Thai")
         );
         // usvg matches names exactly: a lowercase name falls through.
         assert_eq!(
-            family(primary_face(&set, "noto sans thai, sans-serif")).as_deref(),
+            family(primary_face(&set, "noto sans thai, sans-serif", 400)).as_deref(),
             Some("Noto Sans")
         );
         // `serif` is appended, and the draw database maps it to Noto Sans.
         assert_eq!(
-            family(primary_face(&set, "Missing")).as_deref(),
+            family(primary_face(&set, "Missing", 400)).as_deref(),
             Some("Noto Sans")
         );
     }
@@ -550,11 +589,11 @@ mod tests {
             .sans_serif_family("Noto Sans")
             .build();
         for font_family in ["sans-serif", ".LastResort, sans-serif", "LastResort"] {
-            let runs = resolve_runs(&set, "ผู้ใช้", font_family);
+            let runs = resolve_runs(&set, "ผู้ใช้", font_family, 400);
             assert_eq!(runs.len(), 1, "{font_family}: {runs:?}");
             assert_eq!(runs[0].face, None, "{font_family}");
         }
-        let primary = primary_face(&set, ".LastResort, sans-serif");
+        let primary = primary_face(&set, ".LastResort, sans-serif", 400);
         let name = primary.and_then(|id| set.draw_db().face(id).map(|f| f.families[0].0.clone()));
         assert_eq!(name.as_deref(), Some("Noto Sans"));
     }
@@ -563,7 +602,7 @@ mod tests {
     fn public_runs_concatenate_to_the_input() {
         let set = test_font_set();
         let text = "ចូល login 漢字とかな";
-        let runs = resolve_fonts_for(&set, text, "sans-serif");
+        let runs = resolve_fonts_for(&set, text, "sans-serif", 400);
         assert_eq!(
             runs.iter().map(|r| r.text.as_str()).collect::<String>(),
             text
@@ -581,7 +620,7 @@ mod tests {
     #[test]
     fn public_runs_drop_zero_width_spaces() {
         let set = test_font_set();
-        let runs = resolve_fonts_for(&set, "\u{200B}ចូល\u{200B} login\u{200B}", "sans-serif");
+        let runs = resolve_fonts_for(&set, "\u{200B}ចូល\u{200B} login\u{200B}", "sans-serif", 400);
         assert_eq!(
             runs,
             [
@@ -595,7 +634,7 @@ mod tests {
                 },
             ]
         );
-        assert!(resolve_fonts_for(&set, "\u{200B}", "sans-serif").is_empty());
+        assert!(resolve_fonts_for(&set, "\u{200B}", "sans-serif", 400).is_empty());
     }
 
     #[cfg(target_os = "macos")]
@@ -607,7 +646,7 @@ mod tests {
         let theme = crate::theme::Theme::mermaid_default().font_family;
         for set in [FontSet::default_set(), system_only] {
             for font_family in [theme.as_str(), "sans-serif", "Arial", "Khmer MN, Arial"] {
-                let runs = resolve_runs(&set, "ប្រព័ន្ធ", font_family);
+                let runs = resolve_runs(&set, "ប្រព័ន្ធ", font_family, 400);
                 assert!(!runs.is_empty());
                 for run in runs {
                     let family = run.family.expect("system Khmer resolves");

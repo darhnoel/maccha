@@ -2,12 +2,13 @@
 //!
 //! [`FontSet`]: crate::text::fonts::FontSet
 
-use crate::text::measure::measure_line;
+use crate::text::measure::{measure_line, note_missing_glyphs};
 use crate::text::scope::current_font_set;
 
 /// The width of `text`: ASCII text through the legacy measurer (`None` when
 /// it has no face for `font_family`), any other text shaped by
-/// [`measure_line`], which always has a value.
+/// [`measure_line`], which always has a value. Non-ASCII text that no face
+/// covers records a `MissingGlyphs` warning.
 pub fn measure_text_width(text: &str, font_size: f32, font_family: &str) -> Option<f32> {
     if text.is_empty() || font_size <= 0.0 {
         return Some(0.0);
@@ -16,6 +17,9 @@ pub fn measure_text_width(text: &str, font_size: f32, font_family: &str) -> Opti
     if text.is_ascii() {
         return fonts.legacy_measure_ascii(text, font_size, font_family);
     }
+    // Renderers measure the strings they draw here, so this is where their
+    // missing glyphs are noted.
+    note_missing_glyphs(&fonts, text, font_family);
     Some(measure_line(&fonts, text, font_size, font_family, false))
 }
 

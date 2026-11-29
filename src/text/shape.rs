@@ -5,6 +5,7 @@
 //! advances. Results are cached per [`FontSet`] by `(text, face, size)`.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use fontdb::{ID, Source};
@@ -16,8 +17,8 @@ use crate::text::width::fallback_text_width;
 /// The width cache is cleared when it would grow past this many entries.
 const MAX_CACHED_WIDTHS: usize = 16_384;
 
-/// A face's font file bytes, shared with the database when it holds them in
-/// memory.
+/// A font file's bytes, shared by every face of the file and with the
+/// database when it holds them in memory.
 type FontBytes = Arc<dyn AsRef<[u8]> + Send + Sync>;
 
 /// Shaping caches, owned by a [`FontSet`].
@@ -25,8 +26,10 @@ type FontBytes = Arc<dyn AsRef<[u8]> + Send + Sync>;
 pub(crate) struct ShapeCache {
     /// `(text, face, font_size.to_bits())` → width in px.
     widths: Mutex<HashMap<(String, ID, u32), f32>>,
-    /// Font bytes and collection index per face, so files are read once.
-    faces: Mutex<HashMap<ID, Option<(FontBytes, u32)>>>,
+    /// The bytes of each font file read from disk, by path, so a file is
+    /// read once however many of its faces shape text. In-memory sources
+    /// share the database's bytes and are not stored here.
+    files: Mutex<HashMap<PathBuf, Option<FontBytes>>>,
 }
 
 /// The advance width of `text` drawn with `face` at `font_size` px: the sum
@@ -82,25 +85,28 @@ fn shape_units(data: &[u8], index: u32, text: &str) -> Option<(i64, i32)> {
     Some((advance, units_per_em))
 }
 
-/// The face's bytes from the draw database, cached per face. In-memory
-/// sources are shared, file sources are read once.
+/// The bytes of the file that holds `id` in the draw database, and the
+/// face's index in it. `Binary` and `SharedFile` sources share their bytes;
+/// a `File` source is read once per path.
 fn face_bytes(fonts: &FontSet, id: ID) -> Option<(FontBytes, u32)> {
-    let faces = &fonts.shape_cache().faces;
-    if let Some(hit) = faces.lock().ok().and_then(|map| map.get(&id).cloned()) {
-        return hit;
-    }
     let db = fonts.draw_db();
-    let loaded = match db.face_source(id) {
-        Some((Source::Binary(bytes), index)) => Some((bytes, index)),
-        Some(_) => db.with_face_data(id, |data, index| {
-            (Arc::new(data.to_vec()) as FontBytes, index)
-        }),
-        None => None,
+    let (source, index) = db.face_source(id)?;
+    let path = match source {
+        Source::Binary(bytes) | Source::SharedFile(_, bytes) => return Some((bytes, index)),
+        Source::File(path) => path,
     };
-    if let Ok(mut map) = faces.lock() {
-        map.insert(id, loaded.clone());
+    let files = &fonts.shape_cache().files;
+    if let Some(hit) = files.lock().ok().and_then(|map| map.get(&path).cloned()) {
+        return hit.map(|bytes| (bytes, index));
     }
-    loaded
+    // Read without the lock. `with_face_data` hands over the whole file.
+    let bytes = db.with_face_data(id, |data, _| Arc::new(data.to_vec()) as FontBytes);
+    let bytes = match files.lock() {
+        // Another thread may have read the file meanwhile; keep one copy.
+        Ok(mut map) => map.entry(path).or_insert(bytes).clone(),
+        Err(_) => bytes,
+    };
+    bytes.map(|bytes| (bytes, index))
 }
 
 #[cfg(test)]
@@ -169,6 +175,45 @@ mod tests {
         assert!((double - 2.0 * first).abs() < 0.001, "{double} vs {first}");
         assert_eq!(shape_width(&set, face, "", 16.0), 0.0);
         assert_eq!(shape_width(&set, face, text, 0.0), 0.0);
+    }
+
+    #[test]
+    fn faces_of_one_file_share_one_copy_of_its_bytes() {
+        let path = repo_path("tests/fonts/NotoSans/NotoSans-Regular.ttf");
+        let set = FontSet::builder()
+            .system_fonts(false)
+            .bundled_fonts(false)
+            .add_font_file(&path)
+            .add_font_file(&path)
+            .build();
+        let db = set.draw_db();
+        let ids: Vec<ID> = db.faces().map(|face| face.id).collect();
+        assert_eq!(ids.len(), 2);
+        for &id in &ids {
+            assert!(matches!(db.face_source(id), Some((Source::File(_), 0))));
+        }
+        let (a, _) = face_bytes(&set, ids[0]).unwrap();
+        let (b, _) = face_bytes(&set, ids[1]).unwrap();
+        assert!(Arc::ptr_eq(&a, &b), "one allocation for both faces");
+        assert_eq!(set.shape_cache().files.lock().unwrap().len(), 1);
+        assert!(shape_width(&set, ids[1], "ok", 16.0) > 0.0);
+    }
+
+    #[test]
+    fn in_memory_faces_share_the_database_bytes() {
+        let set = FontSet::builder()
+            .system_fonts(false)
+            .bundled_fonts(false)
+            .add_font_data(std::fs::read(repo_path(KHMER_FONT)).unwrap())
+            .build();
+        let db = set.draw_db();
+        let face = db.faces().next().unwrap().id;
+        let Some((Source::Binary(held), _)) = db.face_source(face) else {
+            panic!("add_font_data gives a Binary source");
+        };
+        let (bytes, _) = face_bytes(&set, face).unwrap();
+        assert!(Arc::ptr_eq(&bytes, &held), "no copy of in-memory bytes");
+        assert!(set.shape_cache().files.lock().unwrap().is_empty());
     }
 
     #[test]

@@ -3,6 +3,8 @@ use crate::theme::Theme;
 
 use super::TextBlock;
 
+use crate::text::measure::note_missing_glyphs;
+use crate::text::scope::current_font_set;
 use crate::text::width::{average_char_width_px, max_label_width_px};
 pub(super) use crate::text::width::{char_width_factor, text_width, wrap_line};
 
@@ -60,6 +62,12 @@ pub(super) fn measure_label_with_max_width(
 
     if lines.is_empty() {
         lines.push(String::new());
+    }
+    if !lines.iter().all(|line| line.is_ascii()) {
+        let fonts = current_font_set();
+        for line in &lines {
+            note_missing_glyphs(&fonts, line, font_family);
+        }
     }
 
     // The guard counts ASCII lines only: other lines are shaped with the
@@ -398,6 +406,40 @@ mod tests {
         // An ASCII line next to it keeps the historical guard.
         let (mixed, _) = with_font_set(set, || measure_label("ab<br>ប្រព័ន្ធ", &theme, &config));
         assert!(mixed.width >= shaped);
+    }
+
+    #[test]
+    fn missing_glyphs_are_noted_once_per_final_line() {
+        use crate::text::{FontSet, measure_line, with_font_set};
+        let set = std::sync::Arc::new(
+            FontSet::builder()
+                .system_fonts(false)
+                .bundled_fonts(false)
+                .add_font_dir(crate::text::test_support::repo_path("tests/fonts/NotoSans"))
+                .build(),
+        );
+        let config = LayoutConfig::default();
+        let label = "អ្នកប្រើ ប្រាស់ចូល ប្រព័ន្ធដោយ ប្រើឈ្មោះ និងពាក្យ សម្ងាត់";
+        let (block, warnings) = with_font_set(set.clone(), || {
+            measure_label_with_max_width(label, 16.0, 100.0, &config, true, "sans-serif")
+        });
+        assert!(block.lines.len() > 1, "{:?}", block.lines);
+        let noted: Vec<&str> = warnings
+            .iter()
+            .map(|warning| match warning {
+                crate::RenderWarning::MissingGlyphs { text, script, .. } => {
+                    assert_eq!(script, "Khmer");
+                    text.as_str()
+                }
+            })
+            .collect();
+        assert_eq!(noted, block.lines);
+        // Measuring alone, wrap probes included, records nothing.
+        let (_, warnings) = with_font_set(set.clone(), || {
+            measure_line(&set, label, 16.0, "sans-serif", false);
+            wrap_line(label, 100.0, 16.0, "sans-serif", false)
+        });
+        assert!(warnings.is_empty(), "{warnings:?}");
     }
 
     #[test]

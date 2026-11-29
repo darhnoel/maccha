@@ -5,12 +5,14 @@
 //! * an ASCII line measures exactly as the crate always has: the calibrated
 //!   estimate under `fast_metrics`, else the legacy measurer's ASCII advance
 //!   table, else the calibrated estimate;
-//! * any other line, with U+200B removed, is split into resolved runs
-//!   ([`resolve_runs`]). A run with a face is shaped with rustybuzz
-//!   ([`shape_width`]); a run no face covers costs one em per grapheme (its
-//!   whitespace excluded) and records a [`RenderWarning::MissingGlyphs`].
+//! * any other line, with U+200B removed and whitespace normalised as the SVG
+//!   draws it, is split into resolved runs ([`resolve_runs`]). A run with a
+//!   face is shaped with rustybuzz ([`shape_width`]); a run no face covers
+//!   costs one em per grapheme, its whitespace excluded.
 //!
-//! `fast_metrics` only changes ASCII lines.
+//! `fast_metrics` only changes ASCII lines. Measuring records no warnings;
+//! [`note_missing_glyphs`] records a [`RenderWarning::MissingGlyphs`] per
+//! uncovered run of a line that will be drawn.
 
 use std::borrow::Cow;
 
@@ -25,6 +27,10 @@ use crate::warnings::RenderWarning;
 
 /// The width in px of `line` set in `font_family` at `font_size` px with the
 /// faces of `fonts`. See the [module docs](self) for the rules.
+///
+/// This records no warnings: layout measures many trial lines while
+/// wrapping. Callers that know a line will be drawn call
+/// [`note_missing_glyphs`] for it.
 pub fn measure_line(
     fonts: &FontSet,
     line: &str,
@@ -35,33 +41,49 @@ pub fn measure_line(
     if line.is_ascii() {
         return ascii_width(fonts, line, font_size, font_family, fast_metrics);
     }
-    let line = strip_zero_width_spaces(line);
+    let line = normalize_non_ascii(line);
     if line.is_ascii() {
         return ascii_width(fonts, &line, font_size, font_family, fast_metrics);
     }
     if font_size <= 0.0 {
         return 0.0;
     }
-    let hint = label_hint(&line);
     let mut width = 0.0;
     for run in resolve_runs(fonts, &line, font_family) {
         let text = &line[run.range];
-        match run.face {
-            Some(face) => width += shape_width(fonts, face, text, font_size),
-            None => {
-                let graphemes = non_neutral_graphemes(text);
-                width += graphemes.len() as f32 * font_size;
-                if let Some(first) = graphemes.first() {
-                    record_warning(RenderWarning::MissingGlyphs {
-                        text: line.to_string(),
-                        script: script_name(script_of(first, hint)).to_string(),
-                        element_id: None,
-                    });
-                }
-            }
-        }
+        width += match run.face {
+            Some(face) => shape_width(fonts, face, text, font_size),
+            None => non_neutral_graphemes(text).len() as f32 * font_size,
+        };
     }
     width
+}
+
+/// Record one [`RenderWarning::MissingGlyphs`] per run of `line` that no face
+/// of `fonts` covers, in the current scope. `text` is the line as measured
+/// (U+200B removed, whitespace normalised); `script` is the script of the
+/// run's first non-whitespace grapheme. ASCII lines are never checked.
+pub(crate) fn note_missing_glyphs(fonts: &FontSet, line: &str, font_family: &str) {
+    if line.is_ascii() {
+        return;
+    }
+    let line = normalize_non_ascii(line);
+    if line.is_ascii() {
+        return;
+    }
+    let hint = label_hint(&line);
+    for run in resolve_runs(fonts, &line, font_family) {
+        if run.face.is_some() {
+            continue;
+        }
+        if let Some(first) = non_neutral_graphemes(&line[run.range]).first() {
+            record_warning(RenderWarning::MissingGlyphs {
+                text: line.to_string(),
+                script: script_name(script_of(first, hint)).to_string(),
+                element_id: None,
+            });
+        }
+    }
 }
 
 /// `line` without its U+200B characters.
@@ -71,6 +93,30 @@ pub(crate) fn strip_zero_width_spaces(line: &str) -> Cow<'_, str> {
     } else {
         Cow::Borrowed(line)
     }
+}
+
+/// A non-ASCII line as the SVG draws it: U+200B removed, tab, CR and LF
+/// turned into spaces, and runs of spaces collapsed to one (default
+/// `xml:space` handling). Lines arrive trimmed, so nothing is trimmed here.
+fn normalize_non_ascii(line: &str) -> Cow<'_, str> {
+    let stripped = strip_zero_width_spaces(line);
+    let needs_work = stripped.contains(['\t', '\r', '\n']) || stripped.contains("  ");
+    if !needs_work {
+        return stripped;
+    }
+    let mut out = String::with_capacity(stripped.len());
+    for ch in stripped.chars() {
+        let ch = if matches!(ch, '\t' | '\r' | '\n') {
+            ' '
+        } else {
+            ch
+        };
+        if ch == ' ' && out.ends_with(' ') {
+            continue;
+        }
+        out.push(ch);
+    }
+    Cow::Owned(out)
 }
 
 /// The crate's original measurement of an ASCII line, unchanged.
@@ -206,11 +252,17 @@ mod tests {
                 .add_font_dir(repo_path("tests/fonts/NotoSans"))
                 .build(),
         );
-        // Two Khmer graphemes; the space and U+200B cost nothing.
+        // Two Khmer graphemes; the space and U+200B cost nothing. Measuring
+        // alone records nothing; noting the line records one warning.
         let (width, warnings) = with_font_set(Arc::clone(&set), || {
             measure_line(&set, "ក ខ\u{200B}", 16.0, "sans-serif", false)
         });
         assert_eq!(width, 32.0);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let ((), warnings) = with_font_set(Arc::clone(&set), || {
+            note_missing_glyphs(&set, "ក ខ\u{200B}", "sans-serif");
+            note_missing_glyphs(&set, "ascii only", "sans-serif");
+        });
         assert_eq!(
             warnings,
             [RenderWarning::MissingGlyphs {
@@ -224,7 +276,20 @@ mod tests {
             measure_line(&set, "ក្រ", 10.0, "sans-serif", true)
         });
         assert_eq!(width, 10.0);
-        assert_eq!(warnings.len(), 1);
+        assert!(warnings.is_empty());
+    }
+
+    #[test]
+    fn whitespace_is_measured_as_drawn() {
+        let set = test_font_set();
+        let measure = |text: &str| measure_line(&set, text, 16.0, "sans-serif", false);
+        let single = measure("ក ខ");
+        assert!(single > measure("កខ"));
+        for text in ["ក\tខ", "ក  ខ", "ក\r\nខ", "ក \u{200B} ខ", "ក\t \tខ"] {
+            assert_eq!(measure(text), single, "{text:?}");
+        }
+        assert_eq!(normalize_non_ascii("ក\t\n ខ"), "ក ខ");
+        assert!(matches!(normalize_non_ascii("ក ខ"), Cow::Borrowed(_)));
     }
 
     #[test]

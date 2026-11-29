@@ -316,6 +316,71 @@ fn journey_metrics_nodes(
     nodes
 }
 
+/// The widest and tallest task title, with the minimum card text size.
+fn journey_max_label_size(
+    tasks_data: &[JourneyTaskData],
+    theme: &Theme,
+    config: &LayoutConfig,
+) -> (f32, f32) {
+    let mut max_label_w = theme.font_size * 4.0;
+    let mut max_label_h = theme.font_size * config.label_line_height;
+    for task in tasks_data {
+        max_label_w = max_label_w.max(task.label.width);
+        max_label_h = max_label_h.max(task.label.height);
+    }
+    (max_label_w, max_label_h)
+}
+
+/// Measures the title and advances `*cursor_y` past it. Returns the title
+/// block and its centre y (0 when there is no title).
+fn layout_journey_title(
+    graph: &Graph,
+    cursor_y: &mut f32,
+    theme: &Theme,
+    config: &LayoutConfig,
+) -> (Option<TextBlock>, f32) {
+    let title_block = graph
+        .journey_title
+        .as_ref()
+        .map(|title| measure_label(title, theme, config));
+    let title_y = if let Some(ref title) = title_block {
+        let y = *cursor_y + title.height / 2.0;
+        *cursor_y += title.height + theme.font_size * 0.6;
+        y
+    } else {
+        0.0
+    };
+    (title_block, title_y)
+}
+
+/// The line under the last row, as `(x1, y, x2)`; none without tasks.
+fn journey_baseline(
+    grid: &JourneyGrid,
+    rows: usize,
+    total_tasks: usize,
+    task_area_width: f32,
+    theme: &Theme,
+) -> Option<(f32, f32, f32)> {
+    let JourneyGrid {
+        content_x,
+        content_y,
+        row_height,
+        section_gap_y,
+        ..
+    } = *grid;
+    if total_tasks > 0 {
+        let total_rows_height = if rows > 0 {
+            rows as f32 * row_height + (rows.saturating_sub(1)) as f32 * section_gap_y
+        } else {
+            0.0
+        };
+        let y = content_y + total_rows_height + theme.font_size * 0.5;
+        Some((content_x, y, content_x + task_area_width))
+    } else {
+        None
+    }
+}
+
 pub(super) fn compute_journey_layout(
     graph: &Graph,
     theme: &Theme,
@@ -327,12 +392,7 @@ pub(super) fn compute_journey_layout(
 
     let actor_order = journey_actor_order(&tasks_data);
 
-    let mut max_label_w = theme.font_size * 4.0;
-    let mut max_label_h = theme.font_size * config.label_line_height;
-    for task in &tasks_data {
-        max_label_w = max_label_w.max(task.label.width);
-        max_label_h = max_label_h.max(task.label.height);
-    }
+    let (max_label_w, max_label_h) = journey_max_label_size(&tasks_data, theme, config);
 
     let margin_x = theme.font_size * 2.0;
     let margin_y = theme.font_size * 2.0;
@@ -349,18 +409,8 @@ pub(super) fn compute_journey_layout(
     let task_width = (max_label_w + task_pad_x * 2.0).max(theme.font_size * 6.0);
     let task_height = (max_label_h + task_pad_y * 2.0).max(theme.font_size * 2.4);
 
-    let title_block = graph
-        .journey_title
-        .as_ref()
-        .map(|title| measure_label(title, theme, config));
     let mut cursor_y = margin_y;
-    let title_y = if let Some(ref title) = title_block {
-        let y = cursor_y + title.height / 2.0;
-        cursor_y += title.height + theme.font_size * 0.6;
-        y
-    } else {
-        0.0
-    };
+    let (title_block, title_y) = layout_journey_title(graph, &mut cursor_y, theme, config);
 
     let (actors, actor_label_y, actor_legend_right) = layout_journey_actor_legend(
         &actor_order,
@@ -419,18 +469,13 @@ pub(super) fn compute_journey_layout(
 
     let sections = layout_journey_sections(&section_defs, &section_ranges, &grid, theme, config);
 
-    let baseline = if total_tasks > 0 {
-        let rows = section_defs.len();
-        let total_rows_height = if rows > 0 {
-            rows as f32 * row_height + (rows.saturating_sub(1)) as f32 * section_gap_y
-        } else {
-            0.0
-        };
-        let y = content_y + total_rows_height + theme.font_size * 0.5;
-        Some((content_x, y, content_x + task_area_width))
-    } else {
-        None
-    };
+    let baseline = journey_baseline(
+        &grid,
+        section_defs.len(),
+        total_tasks,
+        task_area_width,
+        theme,
+    );
 
     let width = (content_x + task_area_width + margin_x)
         .max(actor_legend_right + 1.0)

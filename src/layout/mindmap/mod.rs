@@ -276,6 +276,67 @@ pub(super) fn compute_mindmap_layout(
     config: &LayoutConfig,
 ) -> Layout {
     let palette = mindmap_palette(theme, config);
+    let (mut nodes, mut info_map) = build_mindmap_nodes(graph, theme, config, &palette);
+
+    let root_id = graph
+        .mindmap
+        .root_id
+        .clone()
+        .or_else(|| graph.mindmap.nodes.first().map(|node| node.id.clone()));
+    sanitize_mindmap_children(root_id.as_deref(), &mut info_map);
+
+    let (horizontal_gap, vertical_gap) = mindmap_gaps(graph, theme, config);
+
+    let algorithm = config.mindmap.layout_algorithm.to_ascii_lowercase();
+    let mut side_map: HashMap<String, MindmapSide> = HashMap::new();
+    let mut curve_edges = false;
+    if let Some(root_id) = root_id.as_ref() {
+        (side_map, curve_edges) = place_mindmap_tree(
+            root_id,
+            &algorithm,
+            &info_map,
+            &mut nodes,
+            horizontal_gap,
+            vertical_gap,
+        );
+    }
+
+    let mut edges = build_mindmap_edges(
+        graph,
+        config,
+        &palette,
+        &nodes,
+        &info_map,
+        &side_map,
+        curve_edges,
+    );
+
+    let (width, height) = fit_mindmap_bounds(&mut nodes, &mut edges, config);
+
+    Layout {
+        kind: graph.kind,
+        nodes,
+        edges,
+        subgraphs: Vec::new(),
+        width,
+        height,
+        diagram: DiagramData::Graph {
+            state_notes: Vec::new(),
+        },
+    }
+}
+
+/// Measure every mindmap node, give it its root / section palette style, and
+/// record its tree info.
+fn build_mindmap_nodes(
+    graph: &Graph,
+    theme: &Theme,
+    config: &LayoutConfig,
+    palette: &MindmapPalette,
+) -> (
+    BTreeMap<String, NodeLayout>,
+    HashMap<String, MindmapNodeInfo>,
+) {
     let mut nodes: BTreeMap<String, NodeLayout> = BTreeMap::new();
     let mut info_map: HashMap<String, MindmapNodeInfo> = HashMap::new();
 
@@ -296,33 +357,7 @@ pub(super) fn compute_mindmap_layout(
             .map(|n| n.shape)
             .unwrap_or(crate::ir::NodeShape::MindmapDefault);
         let (width, height) = mindmap_node_size(shape, &label, config);
-        let mut style = resolve_node_style(node.id.as_str(), graph);
-        let is_root = node.level == 0;
-        if is_root {
-            if style.fill.is_none() {
-                style.fill = Some(palette.root_fill.clone());
-            }
-            if style.text_color.is_none() {
-                style.text_color = Some(palette.root_text.clone());
-            }
-        } else if let Some(section) = node.section {
-            let index = section + 1;
-            if style.fill.is_none() {
-                style.fill = Some(pick_palette_color(&palette.section_fills, index));
-            }
-            if style.text_color.is_none() {
-                style.text_color = Some(pick_palette_color(&palette.section_labels, index));
-            }
-            if style.line_color.is_none() {
-                style.line_color = Some(pick_palette_color(&palette.section_lines, index));
-            }
-        }
-        if style.stroke.is_none() {
-            style.stroke = Some("none".to_string());
-        }
-        if style.stroke_width.is_none() {
-            style.stroke_width = Some(0.0);
-        }
+        let style = mindmap_node_style(node, graph, palette);
 
         nodes.insert(
             node.id.clone(),
@@ -351,14 +386,48 @@ pub(super) fn compute_mindmap_layout(
             },
         );
     }
+    (nodes, info_map)
+}
 
-    let root_id = graph
-        .mindmap
-        .root_id
-        .clone()
-        .or_else(|| graph.mindmap.nodes.first().map(|node| node.id.clone()));
-    sanitize_mindmap_children(root_id.as_deref(), &mut info_map);
+/// A node's resolved style, with the root / section palette colours and a
+/// stroke-less default filled in where the diagram set none.
+fn mindmap_node_style(
+    node: &crate::ir::MindmapNode,
+    graph: &Graph,
+    palette: &MindmapPalette,
+) -> crate::ir::NodeStyle {
+    let mut style = resolve_node_style(node.id.as_str(), graph);
+    let is_root = node.level == 0;
+    if is_root {
+        if style.fill.is_none() {
+            style.fill = Some(palette.root_fill.clone());
+        }
+        if style.text_color.is_none() {
+            style.text_color = Some(palette.root_text.clone());
+        }
+    } else if let Some(section) = node.section {
+        let index = section + 1;
+        if style.fill.is_none() {
+            style.fill = Some(pick_palette_color(&palette.section_fills, index));
+        }
+        if style.text_color.is_none() {
+            style.text_color = Some(pick_palette_color(&palette.section_labels, index));
+        }
+        if style.line_color.is_none() {
+            style.line_color = Some(pick_palette_color(&palette.section_lines, index));
+        }
+    }
+    if style.stroke.is_none() {
+        style.stroke = Some("none".to_string());
+    }
+    if style.stroke_width.is_none() {
+        style.stroke_width = Some(0.0);
+    }
+    style
+}
 
+/// The radial layout's (horizontal, vertical) gaps, tightened for dense maps.
+fn mindmap_gaps(graph: &Graph, theme: &Theme, config: &LayoutConfig) -> (f32, f32) {
     let mut horizontal_gap = config.mindmap.rank_spacing * config.mindmap.rank_spacing_multiplier;
     let mut vertical_gap = config.mindmap.node_spacing * config.mindmap.node_spacing_multiplier;
     let node_count = graph.mindmap.nodes.len();
@@ -371,32 +440,50 @@ pub(super) fn compute_mindmap_layout(
     };
     horizontal_gap = (horizontal_gap * density_scale).max(theme.font_size * 1.1);
     vertical_gap = (vertical_gap * density_scale).max(theme.font_size * 0.9);
+    (horizontal_gap, vertical_gap)
+}
 
-    let algorithm = config.mindmap.layout_algorithm.to_ascii_lowercase();
-    let mut side_map: HashMap<String, MindmapSide> = HashMap::new();
+/// Place the tree below `root_id` with the configured algorithm. Returns the
+/// side map and whether edges are drawn as tidy-tree curves.
+fn place_mindmap_tree(
+    root_id: &str,
+    algorithm: &str,
+    info_map: &HashMap<String, MindmapNodeInfo>,
+    nodes: &mut BTreeMap<String, NodeLayout>,
+    horizontal_gap: f32,
+    vertical_gap: f32,
+) -> (HashMap<String, MindmapSide>, bool) {
     let mut curve_edges = false;
-    if let Some(root_id) = root_id.as_ref() {
-        // Match Mermaid JS's tidy-tree spacing exactly: BoundingBox(20, 40)
-        // for sibling/depth gaps and a +30 root padding via `treeSpacing`.
-        // The tidy algorithm packs efficiently on its own, so we ignore the
-        // density scaling that the radial layout uses.
-        let tidy_h_gap = 40.0_f32;
-        let tidy_v_gap = 20.0_f32;
-        side_map = match algorithm.as_str() {
-            "tidy-tree" | "tidy_tree" | "tidytree" => {
-                curve_edges = true;
-                place_tidy_tree(
-                    root_id, &info_map, &mut nodes, tidy_h_gap, tidy_v_gap, false,
-                )
-            }
-            "lr-tree" | "lr_tree" | "lrtree" => {
-                curve_edges = true;
-                place_tidy_tree(root_id, &info_map, &mut nodes, tidy_h_gap, tidy_v_gap, true)
-            }
-            _ => place_radial_layout(root_id, &info_map, &mut nodes, horizontal_gap, vertical_gap),
-        };
-    }
+    // Match Mermaid JS's tidy-tree spacing exactly: BoundingBox(20, 40)
+    // for sibling/depth gaps and a +30 root padding via `treeSpacing`.
+    // The tidy algorithm packs efficiently on its own, so we ignore the
+    // density scaling that the radial layout uses.
+    let tidy_h_gap = 40.0_f32;
+    let tidy_v_gap = 20.0_f32;
+    let side_map = match algorithm {
+        "tidy-tree" | "tidy_tree" | "tidytree" => {
+            curve_edges = true;
+            place_tidy_tree(root_id, info_map, nodes, tidy_h_gap, tidy_v_gap, false)
+        }
+        "lr-tree" | "lr_tree" | "lrtree" => {
+            curve_edges = true;
+            place_tidy_tree(root_id, info_map, nodes, tidy_h_gap, tidy_v_gap, true)
+        }
+        _ => place_radial_layout(root_id, info_map, nodes, horizontal_gap, vertical_gap),
+    };
+    (side_map, curve_edges)
+}
 
+/// One undirected edge layout per graph edge whose two ends were laid out.
+fn build_mindmap_edges(
+    graph: &Graph,
+    config: &LayoutConfig,
+    palette: &MindmapPalette,
+    nodes: &BTreeMap<String, NodeLayout>,
+    info_map: &HashMap<String, MindmapNodeInfo>,
+    side_map: &HashMap<String, MindmapSide>,
+    curve_edges: bool,
+) -> Vec<EdgeLayout> {
     let mut edges = Vec::new();
     for edge in &graph.edges {
         let Some(from_layout) = nodes.get(&edge.from) else {
@@ -431,7 +518,7 @@ pub(super) fn compute_mindmap_layout(
                 + config.mindmap.edge_depth_step * (edge_depth as f32 + 1.0),
         );
         let points = if curve_edges {
-            tidy_tree_edge_points(from_layout, to_layout, &side_map, &edge.from, &edge.to)
+            tidy_tree_edge_points(from_layout, to_layout, side_map, &edge.from, &edge.to)
         } else {
             vec![from_center, to_center]
         };
@@ -456,7 +543,16 @@ pub(super) fn compute_mindmap_layout(
             override_style,
         });
     }
+    edges
+}
 
+/// Shift the nodes and edges so the drawing starts at the padding, and return
+/// the padded canvas (width, height).
+fn fit_mindmap_bounds(
+    nodes: &mut BTreeMap<String, NodeLayout>,
+    edges: &mut [EdgeLayout],
+    config: &LayoutConfig,
+) -> (f32, f32) {
     let mut min_x = f32::MAX;
     let mut min_y = f32::MAX;
     let mut max_x = f32::MIN;
@@ -467,7 +563,7 @@ pub(super) fn compute_mindmap_layout(
         max_x = max_x.max(node.x + node.width);
         max_y = max_y.max(node.y + node.height);
     }
-    for edge in &edges {
+    for edge in edges.iter() {
         for point in &edge.points {
             min_x = min_x.min(point.0);
             min_y = min_y.min(point.1);
@@ -489,7 +585,7 @@ pub(super) fn compute_mindmap_layout(
             node.x += shift_x;
             node.y += shift_y;
         }
-        for edge in &mut edges {
+        for edge in edges.iter_mut() {
             for point in &mut edge.points {
                 point.0 += shift_x;
                 point.1 += shift_y;
@@ -502,16 +598,5 @@ pub(super) fn compute_mindmap_layout(
     }
     let width = (max_x - min_x + pad * 2.0).max(1.0);
     let height = (max_y - min_y + pad * 2.0).max(1.0);
-
-    Layout {
-        kind: graph.kind,
-        nodes,
-        edges,
-        subgraphs: Vec::new(),
-        width,
-        height,
-        diagram: DiagramData::Graph {
-            state_notes: Vec::new(),
-        },
-    }
+    (width, height)
 }

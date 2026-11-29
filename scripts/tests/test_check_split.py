@@ -222,6 +222,24 @@ class HeaderRewrapTest(unittest.TestCase):
     def test_one_element_tuple_comma_is_kept(self):
         self.assertEqual(self.compare("fn a(x: (u8,)) {}\n", "fn a(x: (u8)) {}\n"), ["CHANGED fn a"])
 
+    def test_one_element_tuple_comma_in_type_and_const_headers_is_kept(self):
+        cases = {
+            "type": ("type A = (u8);\n", "type A = (\n    u8,\n);\n", "CHANGED type A"),
+            "const": ("const A: (u8) = 1;\n", "const A: (\n    u8,\n) = 1;\n", "CHANGED const A"),
+            "static": ("static A: (u8) = 1;\n", "static A: (\n    u8,\n) = 1;\n", "CHANGED static A"),
+            "tuple in a fn parameter": ("fn a(x: (u8)) {}\n", "fn a(\n    x: (\n        u8,\n    ),\n) {}\n", "CHANGED fn a"),
+            "tuple in a generic argument": ("fn a(x: Vec<(u8)>) {}\n", "fn a(\n    x: Vec<\n        (\n            u8,\n        ),\n    >,\n) {}\n", "CHANGED fn a"),
+            "tuple return type": ("fn a() -> (u8) {}\n", "fn a() -> (\n    u8,\n) {}\n", "CHANGED fn a"),
+        }
+        for what, (old, new, finding) in cases.items():
+            with self.subTest(what):
+                self.assertEqual(self.compare(old, new), [finding])
+
+    def test_wrapped_generic_argument_list_in_a_type_alias_is_ignored(self):
+        old = "type A = Vec<u8>;\n"
+        new = "type A = Vec<\n    u8,\n>;\n"
+        self.assertEqual(self.compare(old, new), [])
+
     def test_header_with_a_comment_is_compared_exactly(self):
         old = "fn a(x: u8, // note\n    y: u8) {\n}\n"
         new = "fn a(x: u8, // note y: u8\n) {\n}\n"

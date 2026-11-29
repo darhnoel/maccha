@@ -25,7 +25,9 @@ trailing whitespace, a test module body losing its 4-space indent, and
 rustfmt re-wrapping the declaration header (from the declaration keyword or
 visibility up to the body's `{` or the terminating `;`): whitespace runs there
 collapse, whitespace next to `( ) , < >` goes, and a trailing comma at a line
-end before `)` or `>` is dropped (so `(T,)` still differs from `(T)`). A header
+end before the `)` of a fn parameter list or the `>` of a generic list is
+dropped (any other `)`, such as a tuple type's, keeps it, so `(T,)` still
+differs from `(T)`). A header
 holding a comment or literal is compared exactly, as are attributes, doc
 comments and the body.
 
@@ -48,7 +50,8 @@ _INCLUDE_STR = re.compile(r'(include_str!\s*\(\s*")((?:\.\./)+)')
 _SUFFIX = re.compile(r"#\d+$")
 _WS_RUN = re.compile(r"\s+")
 _WS_AT_PUNCT = re.compile(r"\s*([(),<>])\s*")
-_TRAILING_COMMA = re.compile(r",[ \t]*\n\s*([)>])")
+_LINE_END_COMMA = re.compile(r",[ \t]*\n\s*$")
+_FN_KEYWORD = re.compile(r"(?<![\w$])fn(?![\w$])")
 
 
 def _strip_visibility(text):
@@ -79,6 +82,40 @@ def _strip_visibility(text):
     return text[:i] + text[m.end():] if m else text
 
 
+def _droppable_commas(header):
+    """Offsets of the line-end commas rustfmt adds before a closing `)` or `>`.
+
+    Only the commas that close a fn parameter list or a generic parameter or
+    argument list qualify: `(T,)` is a one-element tuple, so a comma before the
+    `)` of any other parenthesis (a tuple type) is significant.
+    """
+    found = []
+    stack = []  # (opening char, droppable)
+    in_fn = params_seen = False
+    i = 0
+    while i < len(header):
+        ch = header[i]
+        if not stack and not in_fn and _FN_KEYWORD.match(header, i):
+            in_fn = True
+        if ch == "(":
+            first = not stack and in_fn and not params_seen
+            params_seen = params_seen or first
+            stack.append(("(", first))
+        elif ch == "<":
+            stack.append(("<", True))
+        elif ch in "[{":
+            stack.append((ch, False))
+        elif ch in ")]}" or (ch == ">" and header[i - 1:i] != "-"):
+            open_ch = {")": "(", "]": "[", "}": "{", ">": "<"}[ch]
+            if stack and stack[-1][0] == open_ch:
+                droppable = stack.pop()[1]
+                m = _LINE_END_COMMA.search(header, 0, i)
+                if droppable and ch in ")>" and m:
+                    found.append(m.start())
+        i += 1
+    return found
+
+
 def _rewrap_header(text):
     """Undo rustfmt re-wrapping of the declaration header (see module docstring)."""
     span = ri.declaration_header(text)
@@ -88,7 +125,8 @@ def _rewrap_header(text):
     header = text[start:end]
     if ri.code_mask(header) != header:  # a comment or literal: compare exactly
         return text
-    header = _TRAILING_COMMA.sub(r"\1", header)
+    for at in reversed(_droppable_commas(header)):
+        header = header[:at] + header[at + 1:]
     header = _WS_RUN.sub(" ", header)
     header = _WS_AT_PUNCT.sub(r"\1", header).strip()
     return text[:start] + header + " " + text[end:]

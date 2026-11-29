@@ -94,7 +94,9 @@ pub(super) fn render_pie(pie: &PieData, theme: &Theme, config: &LayoutConfig) ->
         let arc_len = radius * span;
         let percent_width =
             metrics::measure_text_width(&percent_text, font_size, theme.font_family.as_str())
-                .unwrap_or(percent_text.chars().count() as f32 * font_size * 0.55);
+                .unwrap_or(
+                    crate::text::segment::label_len(&percent_text) as f32 * font_size * 0.55,
+                );
         let outside = !suppress_outside_labels
             && crate::layout::pie_label_is_outside(arc_len, percent_width, span);
         let label_text = if outside {
@@ -211,7 +213,9 @@ pub(super) fn render_pie(pie: &PieData, theme: &Theme, config: &LayoutConfig) ->
                 label.font_size,
                 theme.font_family.as_str(),
             )
-            .unwrap_or(label.text.chars().count() as f32 * label.font_size * 0.55);
+            .unwrap_or(
+                crate::text::segment::label_len(&label.text) as f32 * label.font_size * 0.55,
+            );
             let pad_x = crate::layout::pie_outside_label_pad_x(label.font_size);
             let pad_y = (label.font_size * 0.25).max(2.5);
             let rect_w = label_width + pad_x * 2.0;

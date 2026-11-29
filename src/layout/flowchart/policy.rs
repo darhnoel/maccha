@@ -168,16 +168,16 @@ fn flowchart_label_spacing_floor(
     for edge in &graph.edges {
         let mut has_endpoint_label = false;
         if let Some(label) = edge.label.as_ref() {
-            label_char_total += label.chars().count();
+            label_char_total += crate::text::segment::label_len(label);
             label_count += 1;
         }
         if let Some(label) = edge.start_label.as_ref() {
-            label_char_total += label.chars().count();
+            label_char_total += crate::text::segment::label_len(label);
             label_count += 1;
             has_endpoint_label = true;
         }
         if let Some(label) = edge.end_label.as_ref() {
-            label_char_total += label.chars().count();
+            label_char_total += crate::text::segment::label_len(label);
             label_count += 1;
             has_endpoint_label = true;
         }

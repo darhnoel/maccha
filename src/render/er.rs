@@ -92,7 +92,9 @@ pub(super) fn render_er_node_label(
             }
             let width =
                 metrics::measure_text_width(first, theme.font_size, theme.font_family.as_str())
-                    .unwrap_or(first.chars().count() as f32 * theme.font_size * 0.6);
+                    .unwrap_or(
+                        crate::text::segment::label_len(first) as f32 * theme.font_size * 0.6,
+                    );
             max_type_width = max_type_width.max(width);
             parsed.push((*idx, first.to_string(), rest.to_string()));
         }

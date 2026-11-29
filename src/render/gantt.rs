@@ -186,7 +186,9 @@ pub(super) fn render_gantt(
                 let font_size = task_font * 0.95;
                 let text_width =
                     metrics::measure_text_width(label_text, font_size, theme.font_family.as_str())
-                        .unwrap_or(label_text.chars().count() as f32 * font_size * 0.55);
+                        .unwrap_or(
+                            crate::text::segment::label_len(label_text) as f32 * font_size * 0.55,
+                        );
                 let pad = (font_size * 0.6).max(6.0);
                 if task.width >= text_width + pad * 2.0 && bar_height >= font_size * 1.1 {
                     let text_x = task.x + task.width / 2.0;

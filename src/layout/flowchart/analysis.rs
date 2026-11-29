@@ -165,17 +165,17 @@ impl FlowchartRelationshipAnalysis {
             let label_chars = edge
                 .label
                 .as_deref()
-                .map(|label| label.chars().count())
+                .map(crate::text::segment::label_len)
                 .unwrap_or(0)
                 + edge
                     .start_label
                     .as_deref()
-                    .map(|label| label.chars().count())
+                    .map(crate::text::segment::label_len)
                     .unwrap_or(0)
                 + edge
                     .end_label
                     .as_deref()
-                    .map(|label| label.chars().count())
+                    .map(crate::text::segment::label_len)
                     .unwrap_or(0);
             let weight = edge_weight(
                 edge.style,

@@ -61,7 +61,11 @@ fn flowchart_label_needs_reserved_route_gap(label: &TextBlock, config: &LayoutCo
     if label.lines.len() > 1 {
         return true;
     }
-    let char_count: usize = label.lines.iter().map(|line| line.chars().count()).sum();
+    let char_count: usize = label
+        .lines
+        .iter()
+        .map(|line| crate::text::segment::label_len(line))
+        .sum();
     label.width >= config.node_spacing * 0.9 || char_count >= 14
 }
 

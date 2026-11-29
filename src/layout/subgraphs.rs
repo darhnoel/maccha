@@ -784,7 +784,7 @@ pub(super) fn subgraph_padding_from_label(
         && !graph.edges.iter().any(|edge| {
             edge.label
                 .as_ref()
-                .map(|label| label.chars().count() > 24)
+                .map(|label| crate::text::segment::label_len(label) > 24)
                 .unwrap_or(false)
         })
     {

@@ -45,12 +45,20 @@ pub(crate) fn cluster_boundaries(text: &str) -> Vec<usize> {
 
 /// The number of segments [`cluster_boundaries`] splits `text` into: 0 for
 /// an empty string.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "label-length heuristics adopt it in M2 Task 9")
-)]
 pub(crate) fn cluster_count(text: &str) -> usize {
     cluster_boundaries(text).len() - 1
+}
+
+/// The visible length of a label, for width and length heuristics: the
+/// `chars()` count of an ASCII string (so ASCII output never changes, even
+/// for a `\r\n`) and the [`cluster_count`] of anything else, where a coeng
+/// cluster such as `ប្រ` is three chars but one visible unit.
+pub(crate) fn label_len(text: &str) -> usize {
+    if text.is_ascii() {
+        text.chars().count()
+    } else {
+        cluster_count(text)
+    }
 }
 
 /// UAX #14 line break opportunities as byte offsets, excluding 0 and
@@ -137,6 +145,21 @@ mod tests {
         assert!(split("ab", 1));
         assert!(split("ប្រព័ន្ធ", 9));
         assert!(split("ちと", 3));
+    }
+
+    #[test]
+    fn cluster_count_counts_khmer_clusters() {
+        assert_eq!(cluster_count("ប្រព័ន្ធ"), 3);
+        assert_eq!("ប្រព័ន្ធ".chars().count(), 8);
+        assert_eq!(cluster_count("plain ascii"), "plain ascii".chars().count());
+    }
+
+    #[test]
+    fn label_len_keeps_ascii_chars_and_counts_clusters_otherwise() {
+        assert_eq!(label_len("a\r\nb"), 4);
+        assert_eq!(cluster_count("a\r\nb"), 3);
+        assert_eq!(label_len(""), 0);
+        assert_eq!(label_len("ប្រព័ន្ធ"), 3);
     }
 
     #[test]

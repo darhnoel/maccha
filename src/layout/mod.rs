@@ -57,7 +57,7 @@ use xychart::*;
 
 use crate::config::{FlowchartLayoutEngine, LayoutConfig, PieRenderMode, TreemapRenderMode};
 use crate::ir::{Direction, Graph};
-use crate::text::metrics;
+use crate::text::{metrics, segment::label_len};
 use crate::theme::{Theme, adjust_color, parse_color_to_hsl};
 use std::borrow::Cow;
 use std::cmp::Ordering;
@@ -579,7 +579,7 @@ fn compute_flowchart_layout(
             if graph.kind == crate::ir::DiagramKind::Flowchart
                 && !label_text.contains('\n')
                 && !label_text.contains("<br")
-                && label_text.chars().count() >= FLOWCHART_EDGE_LABEL_WRAP_TRIGGER_CHARS
+                && label_len(&label_text) >= FLOWCHART_EDGE_LABEL_WRAP_TRIGGER_CHARS
             {
                 // Keep very long flowchart edge labels in a narrower block so
                 // routing + placement can avoid large cross-label collisions.

@@ -1948,7 +1948,7 @@ fn optimize_flowchart_routes_globally(
             ]
             .into_iter()
             .flatten()
-            .map(|label| label.chars().count())
+            .map(crate::text::segment::label_len)
             .max()
             .unwrap_or(0);
             let has_endpoint_label = edge.start_label.is_some() || edge.end_label.is_some();
@@ -2148,7 +2148,7 @@ fn negotiate_flowchart_route_congestion(
             ]
             .into_iter()
             .flatten()
-            .map(|label| label.chars().count())
+            .map(crate::text::segment::label_len)
             .max()
             .unwrap_or(0);
             let has_endpoint_label = edge.start_label.is_some() || edge.end_label.is_some();
@@ -2782,7 +2782,7 @@ pub(in crate::layout) fn build_routed_edges(ctx: RoutedEdgeBuildContext<'_>) -> 
         ]
         .into_iter()
         .flatten()
-        .map(|label| label.chars().count())
+        .map(crate::text::segment::label_len)
         .max()
         .unwrap_or(0);
         let has_endpoint_label = edge.start_label.is_some() || edge.end_label.is_some();

@@ -204,7 +204,11 @@ pub(super) fn compute_pie_layout(graph: &Graph, theme: &Theme, config: &LayoutCo
                 theme.pie_section_text_size,
                 theme.font_family.as_str(),
             )
-            .unwrap_or(percent_text.chars().count() as f32 * theme.pie_section_text_size * 0.55);
+            .unwrap_or(
+                crate::text::segment::label_len(&percent_text) as f32
+                    * theme.pie_section_text_size
+                    * 0.55,
+            );
             let arc_len = radius * span;
             let outside = pie_label_is_outside(arc_len, percent_width, span);
             if !outside {

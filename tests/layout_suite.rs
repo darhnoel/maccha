@@ -1679,3 +1679,55 @@ fn multiple_state_notes_on_one_side_search_outward() {
     assert!(second.x > first.x, "later right note should move outward");
     assert!(second.x + second.width <= layout.width);
 }
+
+/// `n` clusters in words of six separated by a space, each cluster `unit`.
+fn spaced_label(unit: &str, n: usize) -> String {
+    (0..n)
+        .map(|i| if i % 7 == 6 { " " } else { unit })
+        .collect()
+}
+
+/// Line count of the one edge label in `A -->|label| B`, laid out with a
+/// width limit generous enough that only the flowchart edge-label wrap
+/// trigger can force a second line.
+fn edge_label_line_count(label: &str) -> usize {
+    let fonts = mermaidrs::text::FontSet::builder()
+        .system_fonts(false)
+        .bundled_fonts(false)
+        .add_font_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fonts"))
+        .add_font_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/fonts"))
+        .sans_serif_family("Noto Sans")
+        .build();
+    let parsed = parse_mermaid(&format!("flowchart LR\n  A -->|{label}| B\n")).expect("parse");
+    let config = LayoutConfig {
+        max_label_width_chars: 100,
+        ..LayoutConfig::default()
+    };
+    let (layout, _) = mermaidrs::text::with_font_set(std::sync::Arc::new(fonts), || {
+        compute_layout(&parsed.graph, &Theme::modern(), &config)
+    });
+    layout.edges[0]
+        .label
+        .as_ref()
+        .expect("edge label")
+        .lines
+        .len()
+}
+
+#[test]
+fn khmer_edge_label_wrap_trigger_counts_clusters() {
+    for n in [30, 33, 34, 40] {
+        let ascii = spaced_label("a", n);
+        // `ក្ក` is 3 chars and one cluster: the Khmer label has 3n chars.
+        let khmer = spaced_label("ក្ក", n);
+        // Both are wrapped, or neither is: the wrapped line counts differ
+        // because the glyphs differ in width.
+        assert_eq!(
+            edge_label_line_count(&khmer) > 1,
+            edge_label_line_count(&ascii) > 1,
+            "{n} clusters must wrap like {n} ASCII chars"
+        );
+    }
+    assert_eq!(edge_label_line_count(&spaced_label("a", 33)), 1);
+    assert!(edge_label_line_count(&spaced_label("a", 34)) > 1);
+}

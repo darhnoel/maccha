@@ -82,6 +82,19 @@ pub(super) fn render_sankey(
     let max_rank = layout.nodes.iter().map(|node| node.rank).max().unwrap_or(0);
     let label_font_size = LABEL_FONT_SIZE;
 
+    push_sankey_nodes(&mut svg, layout);
+
+    let plan = plan_sankey_labels(layout, theme, max_rank, label_font_size);
+
+    push_sankey_node_labels(&mut svg, layout, theme, &plan, max_rank, label_font_size);
+
+    push_sankey_links(&mut svg, layout);
+
+    svg
+}
+
+/// Emits the node rectangles.
+fn push_sankey_nodes(svg: &mut String, layout: &SankeyLayout) {
     svg.push_str("<g class=\"nodes\">");
     for (idx, node) in layout.nodes.iter().enumerate() {
         let node_id = idx + 1;
@@ -98,25 +111,67 @@ pub(super) fn render_sankey(
         svg.push_str("</g>");
     }
     svg.push_str("</g>");
+}
 
+/// Vertical label positions and the per-rank geometry the label pass reads.
+struct SankeyLabelPlan {
+    label_y: Vec<f32>,
+    value_offsets: Vec<f32>,
+    rank_min_x: Vec<f32>,
+}
+
+/// Places every node label: centred on its node, then pushed apart within each rank.
+fn plan_sankey_labels(
+    layout: &SankeyLayout,
+    theme: &Theme,
+    max_rank: usize,
+    label_font_size: f32,
+) -> SankeyLabelPlan {
     let mut label_y: Vec<f32> = layout
         .nodes
         .iter()
         .map(|node| node.y + node.height / 2.0)
         .collect();
-    let label_line_height = label_font_size * 1.2;
-    let value_offsets: Vec<f32> = layout
+    let value_offsets = sankey_value_offsets(layout, theme, label_font_size);
+    let label_half_heights = sankey_label_half_heights(layout, &value_offsets, label_font_size);
+    let rank_min_x = sankey_rank_min_x(layout, max_rank);
+    stack_sankey_labels(
+        layout,
+        &mut label_y,
+        &label_half_heights,
+        max_rank,
+        label_font_size,
+    );
+    SankeyLabelPlan {
+        label_y,
+        value_offsets,
+        rank_min_x,
+    }
+}
+
+/// How far below its label each node's value line is drawn, in em.
+fn sankey_value_offsets(layout: &SankeyLayout, theme: &Theme, label_font_size: f32) -> Vec<f32> {
+    layout
         .nodes
         .iter()
         .map(|node| {
             let value = format_sankey_value(node.total);
             value_offset_em(&node.label, &value, label_font_size, &theme.font_family)
         })
-        .collect();
-    let label_half_heights: Vec<f32> = layout
+        .collect()
+}
+
+/// Half the height of each node's label block (title lines plus the value line).
+fn sankey_label_half_heights(
+    layout: &SankeyLayout,
+    value_offsets: &[f32],
+    label_font_size: f32,
+) -> Vec<f32> {
+    let label_line_height = label_font_size * 1.2;
+    layout
         .nodes
         .iter()
-        .zip(&value_offsets)
+        .zip(value_offsets)
         .map(|(node, &value_em)| {
             let text_lines = node
                 .label
@@ -129,7 +184,11 @@ pub(super) fn render_sankey(
             let extra = (value_em - 1.15) * label_font_size;
             ((text_lines + 1.0) * label_line_height + extra) * 0.5
         })
-        .collect();
+        .collect()
+}
+
+/// The left edge of each rank's nodes (0 for an empty rank).
+fn sankey_rank_min_x(layout: &SankeyLayout, max_rank: usize) -> Vec<f32> {
     let mut rank_min_x = vec![f32::INFINITY; max_rank + 1];
     for node in &layout.nodes {
         let slot = &mut rank_min_x[node.rank];
@@ -140,6 +199,17 @@ pub(super) fn render_sankey(
             *x = 0.0;
         }
     }
+    rank_min_x
+}
+
+/// Pushes labels of the same rank apart so their blocks neither overlap nor leave the diagram.
+fn stack_sankey_labels(
+    layout: &SankeyLayout,
+    label_y: &mut [f32],
+    label_half_heights: &[f32],
+    max_rank: usize,
+    label_font_size: f32,
+) {
     let edge_margin = label_font_size * 0.3;
     let preferred_gap = label_font_size * 0.25;
     for rank in 0..=max_rank {
@@ -185,7 +255,20 @@ pub(super) fn render_sankey(
             label_y[cur_idx] = label_y[prev_idx] + min_gap;
         }
     }
+}
 
+/// Emits the node labels, each with its value line below.
+fn push_sankey_node_labels(
+    svg: &mut String,
+    layout: &SankeyLayout,
+    theme: &Theme,
+    plan: &SankeyLabelPlan,
+    max_rank: usize,
+    label_font_size: f32,
+) {
+    let label_y = &plan.label_y;
+    let value_offsets = &plan.value_offsets;
+    let rank_min_x = &plan.rank_min_x;
     svg.push_str(&format!(
         "<g class=\"node-labels\" font-size=\"{}\" fill=\"{}\">",
         label_font_size, theme.primary_text_color
@@ -223,7 +306,7 @@ pub(super) fn render_sankey(
         };
         let (x, text_anchor) = match flipped_label_x(
             layout,
-            &rank_min_x,
+            rank_min_x,
             rank0_label_right,
             idx,
             x,
@@ -253,7 +336,10 @@ pub(super) fn render_sankey(
         ));
     }
     svg.push_str("</g>");
+}
 
+/// Emits the gradient-filled link paths.
+fn push_sankey_links(svg: &mut String, layout: &SankeyLayout) {
     svg.push_str("<g class=\"links\" fill=\"none\" stroke-opacity=\"0.5\">");
     for link in &layout.links {
         let mid_x = (link.start.0 + link.end.0) / 2.0;
@@ -288,8 +374,6 @@ pub(super) fn render_sankey(
         svg.push_str("</g>");
     }
     svg.push_str("</g>");
-
-    svg
 }
 
 #[cfg(test)]

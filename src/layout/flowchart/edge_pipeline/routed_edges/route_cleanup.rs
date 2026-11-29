@@ -25,7 +25,6 @@ pub(super) fn optimize_flowchart_routes(
     let RoutingEnv {
         graph,
         nodes,
-        subgraphs,
         config,
         ..
     } = *env;
@@ -34,7 +33,6 @@ pub(super) fn optimize_flowchart_routes(
             graph,
             lanes.routing_performance,
             nodes,
-            subgraphs,
             env.obstacles,
             &mut state.route_label_obstacles,
             env.routing_grid,
@@ -49,13 +47,13 @@ pub(super) fn optimize_flowchart_routes(
             state.edge_label_pad_y,
             &mut state.routed_points,
             env.reserved_channels,
+            env.endpoint_layouts,
             config,
         );
         negotiate_flowchart_route_congestion(
             graph,
             lanes.routing_performance,
             nodes,
-            subgraphs,
             env.obstacles,
             &mut state.route_label_obstacles,
             env.routing_grid,
@@ -70,6 +68,7 @@ pub(super) fn optimize_flowchart_routes(
             state.edge_label_pad_y,
             &mut state.routed_points,
             env.reserved_channels,
+            env.endpoint_layouts,
             config,
         );
     }
@@ -199,6 +198,7 @@ fn repair_flowchart_route_geometry(
             obstacles: env.obstacles,
             label_obstacles: &state.route_label_obstacles,
             routing_grid: env.routing_grid,
+            endpoint_layouts: env.endpoint_layouts,
             lane_offsets: lanes.lane_offsets,
             reserved_channels: env.reserved_channels,
             config,
@@ -232,6 +232,7 @@ fn repair_flowchart_route_geometry(
             obstacles: env.obstacles,
             label_obstacles: &state.route_label_obstacles,
             routing_grid: env.routing_grid,
+            endpoint_layouts: env.endpoint_layouts,
             lane_offsets: lanes.lane_offsets,
             reserved_channels: env.reserved_channels,
             config,

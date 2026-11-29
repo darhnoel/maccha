@@ -2,9 +2,7 @@
 //! branch counts, side selection with side loads, port candidates, port
 //! offsets along each track, and route-candidate port refinement.
 
-use super::super::port_refine::{
-    effective_edge_endpoint_layouts, refine_flowchart_ports_with_route_candidates,
-};
+use super::super::port_refine::refine_flowchart_ports_with_route_candidates;
 use super::super::ports::visible_node_bounds;
 use super::super::ports::{port_track_for_assignment, port_track_node_len, port_track_node_start};
 use super::super::profile::flowchart_routing_performance_profile;
@@ -19,6 +17,7 @@ use super::super::{
 use super::RoutingEnv;
 use crate::config::LayoutConfig;
 use crate::ir::{DiagramKind, Graph};
+use crate::layout::NodeLayout;
 use crate::layout::flowchart::roles;
 #[cfg(debug_assertions)]
 use crate::layout::flowchart::stage_validation;
@@ -27,7 +26,6 @@ use crate::layout::routing::{
     bump_side_load, edge_crossings_with_existing, edge_sides, edge_sides_balanced, ideal_port_pos,
     routing_cell_size,
 };
-use crate::layout::{NodeLayout, SubgraphLayout};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -70,7 +68,7 @@ pub(super) fn assign_edge_ports(
     } = *env;
     let content_bounds = visible_node_bounds(nodes);
     let (node_degrees, node_forward_branch_counts) =
-        count_node_degrees_and_forward_branches(graph, nodes, subgraphs);
+        count_node_degrees_and_forward_branches(graph, env.endpoint_layouts);
     let edge_roles = roles::classify_edge_roles(graph);
     let side_loads: HashMap<String, [usize; 4]> = HashMap::new();
     let routing_performance =
@@ -101,7 +99,7 @@ pub(super) fn assign_edge_ports(
         routed_side_search_profile,
     };
     select_edge_sides(&inputs, &mut state);
-    collect_port_candidates(graph, nodes, subgraphs, &mut state);
+    collect_port_candidates(graph, env.endpoint_layouts, &mut state);
     let PortAssignmentState {
         node_degrees,
         node_forward_branch_counts,
@@ -120,6 +118,7 @@ pub(super) fn assign_edge_ports(
                 obstacles: env.obstacles,
                 label_obstacles,
                 routing_grid: env.routing_grid,
+                endpoint_layouts: env.endpoint_layouts,
                 edge_roles: &edge_roles,
                 content_bounds,
                 node_degrees: &node_degrees,
@@ -144,20 +143,16 @@ pub(super) fn assign_edge_ports(
 /// and the `forward_branch_targets` set in that order.
 fn count_node_degrees_and_forward_branches(
     graph: &Graph,
-    nodes: &BTreeMap<String, NodeLayout>,
-    subgraphs: &[SubgraphLayout],
+    endpoint_layouts: &[Option<(NodeLayout, NodeLayout)>],
 ) -> (HashMap<String, usize>, HashMap<String, usize>) {
     let mut node_degrees: HashMap<String, usize> = HashMap::new();
     let mut node_forward_branch_counts: HashMap<String, usize> = HashMap::new();
     let mut forward_branch_targets: HashSet<(String, String)> = HashSet::new();
-    for edge in &graph.edges {
+    for (idx, edge) in graph.edges.iter().enumerate() {
         *node_degrees.entry(edge.from.clone()).or_insert(0) += 1;
         *node_degrees.entry(edge.to.clone()).or_insert(0) += 1;
-        let is_forward_diamond_branch = effective_edge_endpoint_layouts(
-            graph, nodes, subgraphs, edge,
-        )
-        .is_some_and(|(from, to)| {
-            branching_fan_side_candidates(&from, &to, graph.direction)
+        let is_forward_diamond_branch = endpoint_layouts[idx].as_ref().is_some_and(|(from, to)| {
+            branching_fan_side_candidates(from, to, graph.direction)
                 .into_iter()
                 .any(|candidate| candidate.is_some())
         });
@@ -177,13 +172,11 @@ fn count_node_degrees_and_forward_branches(
 fn select_edge_sides(inputs: &SideSelectionInputs<'_>, state: &mut PortAssignmentState) {
     let RoutingEnv {
         graph,
-        nodes,
-        subgraphs,
+        endpoint_layouts,
         ..
     } = *inputs.env;
     for (idx, edge) in graph.edges.iter().enumerate() {
-        let Some((from, to)) = effective_edge_endpoint_layouts(graph, nodes, subgraphs, edge)
-        else {
+        let Some((from, to)) = endpoint_layouts[idx].as_ref() else {
             continue;
         };
         let use_balanced_sides = !matches!(graph.kind, DiagramKind::Architecture);
@@ -194,7 +187,7 @@ fn select_edge_sides(inputs: &SideSelectionInputs<'_>, state: &mut PortAssignmen
             inputs,
             state,
             edge,
-            (&from, &to),
+            (from, to),
             (from_degree, to_degree),
             edge_role,
             use_balanced_sides,
@@ -204,12 +197,12 @@ fn select_edge_sides(inputs: &SideSelectionInputs<'_>, state: &mut PortAssignmen
             && (selected_sides.0 != primary_sides.0 || selected_sides.1 != primary_sides.1)
         {
             let candidate_points = [
-                anchor_point_for_node(&from, selected_sides.0, 0.0),
-                anchor_point_for_node(&to, selected_sides.1, 0.0),
+                anchor_point_for_node(from, selected_sides.0, 0.0),
+                anchor_point_for_node(to, selected_sides.1, 0.0),
             ];
             let primary_points = [
-                anchor_point_for_node(&from, primary_sides.0, 0.0),
-                anchor_point_for_node(&to, primary_sides.1, 0.0),
+                anchor_point_for_node(from, primary_sides.0, 0.0),
+                anchor_point_for_node(to, primary_sides.1, 0.0),
             ];
             let (candidate_crossings, _) =
                 edge_crossings_with_existing(&candidate_points, &state.side_choice_segments);
@@ -230,8 +223,8 @@ fn select_edge_sides(inputs: &SideSelectionInputs<'_>, state: &mut PortAssignmen
         };
         state.selected_edge_sides[idx] = (start_side, end_side);
 
-        let from_anchor = anchor_point_for_node(&from, start_side, 0.0);
-        let to_anchor = anchor_point_for_node(&to, end_side, 0.0);
+        let from_anchor = anchor_point_for_node(from, start_side, 0.0);
+        let to_anchor = anchor_point_for_node(to, end_side, 0.0);
         state.side_choice_segments.push((from_anchor, to_anchor));
     }
 }
@@ -306,8 +299,7 @@ fn choose_edge_sides(
 /// into `port_candidates` by node and port track, in edge order.
 fn collect_port_candidates(
     graph: &Graph,
-    nodes: &BTreeMap<String, NodeLayout>,
-    subgraphs: &[SubgraphLayout],
+    endpoint_layouts: &[Option<(NodeLayout, NodeLayout)>],
     state: &mut PortAssignmentState,
 ) {
     let mut node_side_counts: HashMap<String, [usize; 4]> = HashMap::new();
@@ -317,8 +309,7 @@ fn collect_port_candidates(
         bump_side_load(&mut node_side_counts, &edge.to, end_side);
     }
     for (idx, edge) in graph.edges.iter().enumerate() {
-        let Some((from, to)) = effective_edge_endpoint_layouts(graph, nodes, subgraphs, edge)
-        else {
+        let Some((from, to)) = endpoint_layouts[idx].as_ref() else {
             continue;
         };
         let from_degree = state.node_degrees.get(&edge.from).copied().unwrap_or(0);
@@ -326,12 +317,12 @@ fn collect_port_candidates(
         let (start_side, end_side) = state.selected_edge_sides[idx];
         let start_counts = node_side_counts.get(&edge.from).copied().unwrap_or([0; 4]);
         let end_counts = node_side_counts.get(&edge.to).copied().unwrap_or([0; 4]);
-        let from_anchor = anchor_point_for_node(&from, start_side, 0.0);
-        let to_anchor = anchor_point_for_node(&to, end_side, 0.0);
-        let start_other = ideal_port_pos((to_anchor.0, to_anchor.1), &from, start_side);
-        let end_other = ideal_port_pos((from_anchor.0, from_anchor.1), &to, end_side);
-        let start_track = port_track_for_assignment(&from, start_side, from_degree, start_counts);
-        let end_track = port_track_for_assignment(&to, end_side, to_degree, end_counts);
+        let from_anchor = anchor_point_for_node(from, start_side, 0.0);
+        let to_anchor = anchor_point_for_node(to, end_side, 0.0);
+        let start_other = ideal_port_pos((to_anchor.0, to_anchor.1), from, start_side);
+        let end_other = ideal_port_pos((from_anchor.0, from_anchor.1), to, end_side);
+        let start_track = port_track_for_assignment(from, start_side, from_degree, start_counts);
+        let end_track = port_track_for_assignment(to, end_side, to_degree, end_counts);
         state
             .port_candidates
             .entry((edge.from.clone(), start_track))

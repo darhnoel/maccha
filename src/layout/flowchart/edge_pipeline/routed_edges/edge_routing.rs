@@ -1,7 +1,6 @@
 //! Initial routing phase of `build_routed_edges`: the route order, the
 //! routing state, and one avoidance route per edge in that order.
 
-use super::super::port_refine::effective_edge_endpoint_layouts;
 use super::{RouteLanes, RoutedEdgeState, RoutingEnv};
 use crate::config::LayoutConfig;
 use crate::ir::{DiagramKind, Graph};
@@ -16,17 +15,15 @@ use crate::layout::routing::{
 };
 use crate::layout::{
     EDGE_OCCUPANCY_CELL_RATIO, FLOWCHART_EDGE_LABEL_WRAP_TRIGGER_CHARS, MIN_NODE_SPACING_FLOOR,
-    MULTI_EDGE_OFFSET_RATIO, NodeLayout, SubgraphLayout, label_placement,
+    MULTI_EDGE_OFFSET_RATIO, NodeLayout, label_placement,
 };
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
 
 /// Orders the edges for routing: `(priority, cross_axis, main_axis, idx)`
 /// tuples sorted by cross axis or by length, depending on the graph.
 pub(super) fn compute_route_order(
     graph: &Graph,
-    nodes: &BTreeMap<String, NodeLayout>,
-    subgraphs: &[SubgraphLayout],
+    endpoint_layouts: &[Option<(NodeLayout, NodeLayout)>],
     layout_node_count: usize,
 ) -> Vec<(u8, f32, f32, usize)> {
     let mut route_order: Vec<(u8, f32, f32, usize)> = Vec::with_capacity(graph.edges.len());
@@ -34,8 +31,7 @@ pub(super) fn compute_route_order(
         && graph.edges.len() >= 18
         && graph.edges.len() * 2 >= layout_node_count * 3;
     for (idx, edge) in graph.edges.iter().enumerate() {
-        let Some((from, to)) = effective_edge_endpoint_layouts(graph, nodes, subgraphs, edge)
-        else {
+        let Some((from, to)) = endpoint_layouts[idx].as_ref() else {
             continue;
         };
         let from_center = (from.x + from.width / 2.0, from.y + from.height / 2.0);
@@ -52,7 +48,7 @@ pub(super) fn compute_route_order(
         } else {
             dy.abs()
         };
-        let (_, _, is_backward) = edge_sides(&from, &to, graph.direction);
+        let (_, _, is_backward) = edge_sides(from, to, graph.direction);
         let priority = route_priority(graph.kind, edge, is_backward, dense_flowchart_routing);
         route_order.push((priority, cross_axis, main_axis, idx));
     }
@@ -230,15 +226,14 @@ fn route_one_edge(
     let graph = env.graph;
     let edge = &graph.edges[idx];
     let base_offset = edge_base_offset(graph, env.config, lanes, edge, idx);
-    let Some((from, to)) = effective_edge_endpoint_layouts(graph, env.nodes, env.subgraphs, edge)
-    else {
+    let Some((from, to)) = env.endpoint_layouts[idx].as_ref() else {
         return;
     };
     let target = EdgeToRoute {
         idx,
         edge,
-        from: &from,
-        to: &to,
+        from,
+        to,
         base_offset,
     };
     let mut points = route_edge_points(env, lanes, edge_ports, state, &target);

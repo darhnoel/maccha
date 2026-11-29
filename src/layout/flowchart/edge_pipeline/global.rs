@@ -1,5 +1,4 @@
 use super::endpoint_repair::collect_other_flowchart_segments;
-use super::port_refine::effective_edge_endpoint_layouts;
 use super::{FlowchartRoutingPerformanceProfile, GlobalRouteScore};
 use crate::config::LayoutConfig;
 use crate::ir::Graph;
@@ -11,7 +10,7 @@ use crate::layout::routing::{
 };
 use crate::layout::{
     EDGE_OCCUPANCY_CELL_RATIO, FLOWCHART_EDGE_LABEL_WRAP_TRIGGER_CHARS, MIN_NODE_SPACING_FLOOR,
-    NodeLayout, SubgraphLayout, TextBlock,
+    NodeLayout, TextBlock,
 };
 use std::collections::BTreeMap;
 
@@ -176,7 +175,6 @@ pub(super) fn optimize_flowchart_routes_globally(
     graph: &Graph,
     performance: FlowchartRoutingPerformanceProfile,
     nodes: &BTreeMap<String, NodeLayout>,
-    subgraphs: &[SubgraphLayout],
     obstacles: &[Obstacle],
     route_label_obstacles: &mut Vec<Obstacle>,
     routing_grid: Option<&RoutingGrid>,
@@ -191,6 +189,7 @@ pub(super) fn optimize_flowchart_routes_globally(
     edge_label_pad_y: f32,
     routed_points: &mut [Vec<(f32, f32)>],
     reserved_channels: &[ReservedRoutingChannel],
+    endpoint_layouts: &[Option<(NodeLayout, NodeLayout)>],
     config: &LayoutConfig,
 ) {
     let passes = flowchart_global_route_passes(performance);
@@ -213,8 +212,7 @@ pub(super) fn optimize_flowchart_routes_globally(
             {
                 continue;
             }
-            let Some((from, to)) = effective_edge_endpoint_layouts(graph, nodes, subgraphs, edge)
-            else {
+            let Some((from, to)) = endpoint_layouts[idx].as_ref() else {
                 continue;
             };
             let port_info = edge_ports.get(idx).copied().unwrap_or(EdgePortInfo {
@@ -240,7 +238,7 @@ pub(super) fn optimize_flowchart_routes_globally(
                 &existing_segments,
                 preferred_label_id,
             );
-            let stub_len = port_stub_length(config, &from, &to);
+            let stub_len = port_stub_length(config, from, to);
             let max_edge_label_chars = [
                 edge.label.as_deref(),
                 edge.start_label.as_deref(),
@@ -262,8 +260,8 @@ pub(super) fn optimize_flowchart_routes_globally(
                 let route_ctx = RouteContext {
                     from_id: &edge.from,
                     to_id: &edge.to,
-                    from: &from,
-                    to: &to,
+                    from,
+                    to,
                     direction: graph.direction,
                     config,
                     obstacles,
@@ -357,7 +355,6 @@ pub(super) fn negotiate_flowchart_route_congestion(
     graph: &Graph,
     performance: FlowchartRoutingPerformanceProfile,
     nodes: &BTreeMap<String, NodeLayout>,
-    subgraphs: &[SubgraphLayout],
     obstacles: &[Obstacle],
     route_label_obstacles: &mut Vec<Obstacle>,
     routing_grid: Option<&RoutingGrid>,
@@ -372,6 +369,7 @@ pub(super) fn negotiate_flowchart_route_congestion(
     edge_label_pad_y: f32,
     routed_points: &mut [Vec<(f32, f32)>],
     reserved_channels: &[ReservedRoutingChannel],
+    endpoint_layouts: &[Option<(NodeLayout, NodeLayout)>],
     config: &LayoutConfig,
 ) {
     let passes = flowchart_negotiated_congestion_passes(performance);
@@ -411,8 +409,7 @@ pub(super) fn negotiate_flowchart_route_congestion(
                 continue;
             }
 
-            let Some((from, to)) = effective_edge_endpoint_layouts(graph, nodes, subgraphs, edge)
-            else {
+            let Some((from, to)) = endpoint_layouts[idx].as_ref() else {
                 continue;
             };
             let port_info = edge_ports.get(idx).copied().unwrap_or(EdgePortInfo {
@@ -457,8 +454,8 @@ pub(super) fn negotiate_flowchart_route_congestion(
             let route_ctx = RouteContext {
                 from_id: &edge.from,
                 to_id: &edge.to,
-                from: &from,
-                to: &to,
+                from,
+                to,
                 direction: graph.direction,
                 config,
                 obstacles,
@@ -469,7 +466,7 @@ pub(super) fn negotiate_flowchart_route_congestion(
                 end_side: port_info.end_side,
                 start_offset: port_info.start_offset,
                 end_offset: port_info.end_offset,
-                stub_len: port_stub_length(config, &from, &to),
+                stub_len: port_stub_length(config, from, to),
                 start_inset: if edge.arrow_start {
                     crate::edge_geometry::arrowhead_inset(graph.kind, edge.arrow_start_kind)
                 } else {

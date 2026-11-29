@@ -1,4 +1,5 @@
 use super::channels::build_flowchart_reserved_channels;
+use super::port_refine::endpoint_layouts_for_edges;
 use super::{FlowchartRoutingPerformanceProfile, RoutedEdgeBuildContext};
 use crate::config::LayoutConfig;
 use crate::ir::Graph;
@@ -33,6 +34,8 @@ struct RoutingEnv<'a> {
     obstacles: &'a [Obstacle],
     routing_grid: Option<&'a RoutingGrid>,
     reserved_channels: &'a [ReservedRoutingChannel],
+    /// `effective_edge_endpoint_layouts` per edge index, built once.
+    endpoint_layouts: &'a [Option<(NodeLayout, NodeLayout)>],
 }
 
 /// Lane plan, route order and performance profile fixed before routing.
@@ -80,6 +83,7 @@ pub(in crate::layout) fn build_routed_edges(ctx: RoutedEdgeBuildContext<'_>) -> 
         None
     };
     let reserved_channels = build_flowchart_reserved_channels(graph, nodes, config);
+    let endpoint_layouts = endpoint_layouts_for_edges(graph, nodes, subgraphs);
     let mut stage_metrics = stage_metrics;
     let env = RoutingEnv {
         graph,
@@ -92,6 +96,7 @@ pub(in crate::layout) fn build_routed_edges(ctx: RoutedEdgeBuildContext<'_>) -> 
         obstacles: &obstacles,
         routing_grid: routing_grid.as_ref(),
         reserved_channels: &reserved_channels,
+        endpoint_layouts: &endpoint_layouts,
     };
 
     let port_assignment_start = Instant::now();
@@ -109,7 +114,7 @@ pub(in crate::layout) fn build_routed_edges(ctx: RoutedEdgeBuildContext<'_>) -> 
     let pair_index = lane_assignments.pair_index;
     let cross_edge_offsets = lane_assignments.cross_edge_offsets;
 
-    let route_order = compute_route_order(graph, nodes, subgraphs, layout_node_count);
+    let route_order = compute_route_order(graph, &endpoint_layouts, layout_node_count);
     let lanes = RouteLanes {
         lane_offsets: &lane_offsets,
         pair_counts: &pair_counts,

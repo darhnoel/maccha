@@ -1,4 +1,3 @@
-use super::port_refine::effective_edge_endpoint_layouts;
 use super::{EndpointRepairScore, EndpointRerouteRepairContext};
 use crate::layout::flowchart::path_cleanup;
 use crate::layout::routing::{
@@ -111,9 +110,7 @@ pub(super) fn repair_flowchart_endpoint_reentries_by_rerouting(
             continue;
         }
 
-        let Some((from, to)) =
-            effective_edge_endpoint_layouts(ctx.graph, ctx.nodes, ctx.subgraphs, edge)
-        else {
+        let Some((from, to)) = ctx.endpoint_layouts[idx].as_ref() else {
             continue;
         };
         let current_port = edge_ports.get(idx).copied().unwrap_or(EdgePortInfo {
@@ -122,7 +119,7 @@ pub(super) fn repair_flowchart_endpoint_reentries_by_rerouting(
             start_offset: 0.0,
             end_offset: 0.0,
         });
-        let stub_len = port_stub_length(ctx.config, &from, &to);
+        let stub_len = port_stub_length(ctx.config, from, to);
         let mut best_score = baseline_score;
         let mut best_points: Option<Vec<(f32, f32)>> = None;
         let mut best_port = current_port;
@@ -146,8 +143,8 @@ pub(super) fn repair_flowchart_endpoint_reentries_by_rerouting(
                 let route_ctx = RouteContext {
                     from_id: &edge.from,
                     to_id: &edge.to,
-                    from: &from,
-                    to: &to,
+                    from,
+                    to,
                     direction: ctx.graph.direction,
                     config: ctx.config,
                     obstacles: ctx.obstacles,

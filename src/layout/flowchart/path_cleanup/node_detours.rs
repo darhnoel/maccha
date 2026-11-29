@@ -1,12 +1,11 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::perimeter_route_candidates;
 use crate::config::LayoutConfig;
 use crate::ir::Graph;
 use crate::layout::NodeLayout;
-use crate::layout::routing::{
-    Obstacle, compress_path, path_bend_count, path_length, segment_intersects_rect,
-};
+use crate::layout::geometry::segment_intersects_rect_bounds;
+use crate::layout::routing::{Obstacle, compress_path, path_bend_count, path_length};
 
 pub(in crate::layout) fn flowchart_path_hits_non_endpoint_nodes(
     path: &[(f32, f32)],
@@ -25,15 +24,7 @@ pub(in crate::layout) fn flowchart_path_hits_non_endpoint_nodes(
             {
                 continue;
             }
-            let obstacle = Obstacle {
-                id: node.id.clone(),
-                x: node.x,
-                y: node.y,
-                width: node.width,
-                height: node.height,
-                members: None,
-            };
-            if segment_intersects_rect(a, b, &obstacle) {
+            if node_rect_hit(a, b, node) {
                 return true;
             }
         }
@@ -47,7 +38,7 @@ pub(super) fn flowchart_path_non_endpoint_hit_count(
     to_id: &str,
     nodes: &BTreeMap<String, NodeLayout>,
 ) -> usize {
-    let mut hit_ids = std::collections::BTreeSet::new();
+    let mut hit_ids: BTreeSet<&str> = BTreeSet::new();
     for segment in path.windows(2) {
         let a = segment[0];
         let b = segment[1];
@@ -59,16 +50,8 @@ pub(super) fn flowchart_path_non_endpoint_hit_count(
             {
                 continue;
             }
-            let obstacle = Obstacle {
-                id: node.id.clone(),
-                x: node.x,
-                y: node.y,
-                width: node.width,
-                height: node.height,
-                members: None,
-            };
-            if segment_intersects_rect(a, b, &obstacle) {
-                hit_ids.insert(node.id.clone());
+            if node_rect_hit(a, b, node) {
+                hit_ids.insert(node.id.as_str());
             }
         }
     }
@@ -92,16 +75,8 @@ pub(super) fn first_non_endpoint_node_hit(
             {
                 continue;
             }
-            let obstacle = Obstacle {
-                id: node.id.clone(),
-                x: node.x,
-                y: node.y,
-                width: node.width,
-                height: node.height,
-                members: None,
-            };
-            if segment_intersects_rect(a, b, &obstacle) {
-                let mut merged = obstacle;
+            if node_rect_hit(a, b, node) {
+                let mut merged = node_obstacle(node);
                 let mut last_idx = seg_idx;
                 for (later_idx, later_segment) in path.windows(2).enumerate().skip(seg_idx) {
                     let la = later_segment[0];
@@ -114,17 +89,9 @@ pub(super) fn first_non_endpoint_node_hit(
                         {
                             continue;
                         }
-                        let other_obstacle = Obstacle {
-                            id: other.id.clone(),
-                            x: other.x,
-                            y: other.y,
-                            width: other.width,
-                            height: other.height,
-                            members: None,
-                        };
-                        if segment_intersects_rect(la, lb, &other_obstacle) {
+                        if node_rect_hit(la, lb, other) {
                             last_idx = later_idx;
-                            merge_obstacle(&mut merged, &other_obstacle);
+                            merge_obstacle(&mut merged, &node_obstacle(other));
                         }
                     }
                 }
@@ -133,6 +100,22 @@ pub(super) fn first_non_endpoint_node_hit(
         }
     }
     None
+}
+
+/// The node's bounding-box hit test, without building a throwaway `Obstacle`.
+fn node_rect_hit(a: (f32, f32), b: (f32, f32), node: &NodeLayout) -> bool {
+    segment_intersects_rect_bounds(a, b, (node.x, node.y, node.width, node.height))
+}
+
+fn node_obstacle(node: &NodeLayout) -> Obstacle {
+    Obstacle {
+        id: node.id.clone(),
+        x: node.x,
+        y: node.y,
+        width: node.width,
+        height: node.height,
+        members: None,
+    }
 }
 
 fn merge_obstacle(target: &mut Obstacle, other: &Obstacle) {

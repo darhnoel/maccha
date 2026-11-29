@@ -51,7 +51,7 @@ fn port_route_score_is_better(candidate: PortRouteScore, best: PortRouteScore) -
     false
 }
 
-pub(super) fn effective_edge_endpoint_layouts(
+fn effective_edge_endpoint_layouts(
     graph: &Graph,
     nodes: &BTreeMap<String, NodeLayout>,
     subgraphs: &[SubgraphLayout],
@@ -76,6 +76,21 @@ pub(super) fn effective_edge_endpoint_layouts(
         })
         .unwrap_or_else(|| to_layout.clone());
     Some((from, to))
+}
+
+/// `effective_edge_endpoint_layouts` for every edge, indexed by edge index.
+/// It is a pure function of `graph`, `nodes` and `subgraphs`, so callers that
+/// hold those unchanged can index this once-built vector instead.
+pub(super) fn endpoint_layouts_for_edges(
+    graph: &Graph,
+    nodes: &BTreeMap<String, NodeLayout>,
+    subgraphs: &[SubgraphLayout],
+) -> Vec<Option<(NodeLayout, NodeLayout)>> {
+    graph
+        .edges
+        .iter()
+        .map(|edge| effective_edge_endpoint_layouts(graph, nodes, subgraphs, edge))
+        .collect()
 }
 
 fn port_axis_center(node: &NodeLayout, side: EdgeSide) -> f32 {
@@ -213,8 +228,7 @@ fn route_points_for_port_candidate(
 
 fn collect_port_choice_segments(
     graph: &Graph,
-    nodes: &BTreeMap<String, NodeLayout>,
-    subgraphs: &[SubgraphLayout],
+    endpoint_layouts: &[Option<(NodeLayout, NodeLayout)>],
     edge_ports: &[EdgePortInfo],
     excluded_idx: usize,
 ) -> Vec<Segment> {
@@ -226,13 +240,12 @@ fn collect_port_choice_segments(
         let Some(port) = edge_ports.get(idx).copied() else {
             continue;
         };
-        let Some((from, to)) = effective_edge_endpoint_layouts(graph, nodes, subgraphs, edge)
-        else {
+        let Some((from, to)) = endpoint_layouts[idx].as_ref() else {
             continue;
         };
         segments.push((
-            anchor_point_for_node(&from, port.start_side, port.start_offset),
-            anchor_point_for_node(&to, port.end_side, port.end_offset),
+            anchor_point_for_node(from, port.start_side, port.start_offset),
+            anchor_point_for_node(to, port.end_side, port.end_offset),
         ));
     }
     segments
@@ -357,24 +370,22 @@ pub(super) fn refine_flowchart_ports_with_route_candidates(
         let Some(current) = edge_ports.get(idx).copied() else {
             continue;
         };
-        let Some((from, to)) =
-            effective_edge_endpoint_layouts(ctx.graph, ctx.nodes, ctx.subgraphs, edge)
-        else {
+        let Some((from, to)) = ctx.endpoint_layouts[idx].as_ref() else {
             continue;
         };
         let base_offset = predicted_lane_offsets.get(idx).copied().unwrap_or_default();
         let (from_forward_branch_count, side_candidates) =
-            refinement_side_candidates(&ctx, idx, edge, &from, &to, current);
+            refinement_side_candidates(&ctx, idx, edge, from, to, current);
         let existing_segments = if ctx.profile.use_existing_segments {
-            collect_port_choice_segments(ctx.graph, ctx.nodes, ctx.subgraphs, edge_ports, idx)
+            collect_port_choice_segments(ctx.graph, ctx.endpoint_layouts, edge_ports, idx)
         } else {
             Vec::new()
         };
         let route_candidate_ctx = PortRouteCandidateContext {
             graph: ctx.graph,
             edge,
-            from: &from,
-            to: &to,
+            from,
+            to,
             obstacles: ctx.obstacles,
             label_obstacles: ctx.label_obstacles,
             routing_grid: ctx.routing_grid,

@@ -3,7 +3,6 @@
     "src/config/load.rs": 1448,
     "src/config/merge.rs": 1054,
     "src/layout/flowchart/edge_pipeline.rs": 3511,
-    "src/layout/flowchart/manual_layout.rs": 1133,
     "src/layout/flowchart/path_cleanup.rs": 2471,
     "src/layout/gitgraph.rs": 1137,
     "src/layout/label_placement.rs": 4530,

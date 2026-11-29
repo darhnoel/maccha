@@ -64,7 +64,6 @@ GLOB_ALLOWED = frozenset({
     "src/layout/timeline.rs",
     "src/layout/treemap.rs",
     "src/layout/xychart.rs",
-    "src/layout/flowchart/edge_pipeline.rs",
 })
 
 _VIS = r"pub(?:\s*\([^)]*\))?\s+"

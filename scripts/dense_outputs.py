@@ -130,6 +130,7 @@ def build_binary(tree: Path, target_dir: Path, profile: str) -> Path:
 def render_case(binary: Path, name: str, cfg: "str | None", out_svg: Path) -> dict:
     """Render one case; return {sha256, bytes, total_us, layout_stage_us}."""
     out_svg.parent.mkdir(parents=True, exist_ok=True)
+    out_svg.unlink(missing_ok=True)  # a stale file must never be hashed
     cmd = [
         str(binary),
         "-i",

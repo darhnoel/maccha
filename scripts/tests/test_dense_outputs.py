@@ -1,7 +1,10 @@
 import json
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import dense_outputs as do
@@ -50,6 +53,18 @@ class DenseOutputsTest(unittest.TestCase):
     def test_median(self):
         self.assertEqual(do.median([3, 1, 2]), 2)
         self.assertEqual(do.median([4, 1, 2, 3]), 2.5)
+
+    def test_render_case_never_reuses_a_stale_svg(self):
+        timing = '{"total_us": 1, "layout_stage_us": {}}\n'
+        ok = subprocess.CompletedProcess([], 0, stdout="", stderr=timing)
+        with tempfile.TemporaryDirectory() as d:
+            out_svg = Path(d) / "case.svg"
+            out_svg.write_text("<svg>stale</svg>", encoding="utf-8")
+            # mmdr "succeeds" but writes nothing: the old file must not be hashed.
+            with mock.patch.object(do.subprocess, "run", return_value=ok):
+                with self.assertRaises(FileNotFoundError):
+                    do.render_case(Path("mmdr"), "dense_40_80", None, out_svg)
+            self.assertFalse(out_svg.exists())
 
 
 if __name__ == "__main__":

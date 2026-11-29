@@ -5,6 +5,14 @@ use crate::theme::Theme;
 use anyhow::Result;
 use std::path::Path;
 
+/// Rasterize `svg` to a PNG file at `output`.
+///
+/// Text is drawn with the [`FontSet`](crate::text::FontSet) of the current
+/// [`with_font_set`](crate::text::with_font_set) scope, or with
+/// [`FontSet::default_set`](crate::text::FontSet::default_set) outside a
+/// scope. Call it inside the scope (or with the set) that rendered `svg`, so
+/// the PNG uses the fonts layout measured with. `theme.font_family` is the
+/// fallback list, and `theme.background` fills the canvas.
 #[cfg(feature = "png")]
 pub fn write_output_png(
     svg: &str,

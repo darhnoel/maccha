@@ -5,7 +5,11 @@ use std::fmt;
 
 /// A problem that did not stop the render but may make the output wrong.
 ///
-/// Collected by [`crate::render_with_warnings`] and [`crate::text::with_font_set`].
+/// Collected by [`crate::render_with_warnings`] and [`crate::text::with_font_set`],
+/// deduplicated by text and script. A warning recorded inside a nested
+/// `with_font_set` (or a render entry point, which opens one) is returned by
+/// that inner call and also reaches every enclosing scope.
+///
 /// New variants may be added without a semver break.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -56,7 +60,10 @@ impl fmt::Display for MissingGlyphsError {
 impl std::error::Error for MissingGlyphsError {}
 
 /// An SVG together with the warnings produced while rendering it.
+///
+/// Fields may be added without a semver break.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct RenderOutput {
     /// The rendered SVG document.
     pub svg: String,

@@ -131,6 +131,13 @@ pub use scene::{
 pub use theme::Theme;
 pub use warnings::{MissingGlyphsError, RenderOutput, RenderWarning};
 
+/// The `usvg` crate this build renders with: the version whose
+/// `usvg::Options` [`text::FontSet::usvg_options`] returns. Rasterize with
+/// `mermaidrs::usvg` (and a `resvg` of the same version) rather than a
+/// separately pinned `usvg`, so the options type matches.
+#[cfg(any(feature = "png", feature = "scene"))]
+pub use usvg;
+
 use std::sync::Arc;
 use text::{FontSet, with_font_set};
 
@@ -575,6 +582,28 @@ mod tests {
         assert_eq!(render_strict(input, with(noto_sans_only())).unwrap(), svg);
         let timed = render_with_timing(input, with(noto_sans_only())).unwrap();
         assert_eq!(timed.svg, svg);
+    }
+
+    #[test]
+    fn an_enclosing_scope_receives_the_render_warnings() {
+        let input = "flowchart LR; A[\"សួស្តី\"]-->B[\"សួស្តី\"]";
+        let khmer = |warnings: &[RenderWarning]| {
+            assert_eq!(warnings.len(), 1, "{warnings:?}");
+            assert!(matches!(
+                &warnings[0],
+                RenderWarning::MissingGlyphs { script, .. } if script == "Khmer"
+            ));
+        };
+        let (svg, warnings) = with_font_set(noto_sans_only(), || {
+            render_with_options(input, RenderOptions::default())
+        });
+        assert!(svg.unwrap().contains("<svg"));
+        khmer(&warnings);
+        let (output, outer) = with_font_set(noto_sans_only(), || {
+            render_with_warnings(input, RenderOptions::default()).unwrap()
+        });
+        khmer(&output.warnings);
+        assert_eq!(outer, output.warnings, "the inner caller keeps them too");
     }
 
     #[test]

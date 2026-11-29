@@ -340,7 +340,7 @@ pub(super) fn text_lines_svg(
                     anchor,
                     font_size: theme.font_size,
                     weight: if bold_line == Some(pos) {
-                        600
+                        CLASS_TITLE_WEIGHT
                     } else {
                         NORMAL_WEIGHT
                     }

@@ -1,4 +1,4 @@
-//! Line wrapping for non-ASCII lines.
+//! Line wrapping.
 //!
 //! [`wrap`] fills lines greedily over [`line_break_opportunities`] (UAX #14,
 //! with dictionary word breaks for Khmer), measuring each candidate line
@@ -7,15 +7,23 @@
 //! keeps punctuation with its neighbour ([`may_split_overlong`]). Every line
 //! is trimmed of whitespace and has its U+200B removed.
 //!
-//! ASCII lines never come here: `width::wrap_line` keeps its word-then-char
-//! wrapper for them, unchanged.
+//! An ASCII line takes the original word-then-char wrapper
+//! (`width::wrap_line_ascii`) instead, unchanged, as it does in layout.
 
 use crate::text::fonts::FontSet;
 use crate::text::measure::{measure_line, strip_zero_width_spaces};
 use crate::text::segment::{cluster_boundaries, line_break_opportunities, may_split_overlong};
+use crate::text::width::wrap_line_ascii;
 
 /// `line` broken into lines no wider than `max_width` px where possible,
-/// measured with the faces of `fonts` at CSS font `weight`.
+/// measured with the faces of `fonts` at CSS font `weight`, exactly as
+/// layout breaks it.
+///
+/// An ASCII line is wrapped as layout wraps it: whole when it fits,
+/// otherwise split at whitespace, and an overlong word is chopped into the
+/// longest fitting `char` prefixes. Weight does not change ASCII widths.
+///
+/// Any other line:
 ///
 /// 1. A line that fits is returned whole, with U+200B removed.
 /// 2. Otherwise each line takes the longest run of segments, from one line
@@ -25,8 +33,9 @@ use crate::text::segment::{cluster_boundaries, line_break_opportunities, may_spl
 /// 4. Whitespace around each break is trimmed and U+200B is removed from
 ///    every line.
 ///
-/// Input with nothing but whitespace and U+200B gives one line, trimmed and
-/// without U+200B (possibly empty). Measuring records no warnings.
+/// Such a line with nothing but whitespace and U+200B gives one line,
+/// trimmed and without U+200B (possibly empty). Measuring records no
+/// warnings.
 pub fn wrap(
     fonts: &FontSet,
     line: &str,
@@ -36,6 +45,9 @@ pub fn wrap(
     weight: u16,
     fast_metrics: bool,
 ) -> Vec<String> {
+    if line.is_ascii() {
+        return wrap_line_ascii(fonts, line, max_width, font_size, font_family, fast_metrics);
+    }
     let wrapper = Wrapper {
         fonts,
         line,
@@ -351,9 +363,8 @@ mod tests {
     #[test]
     fn edge_inputs_do_not_panic() {
         let cases = [
-            ("", ""),
-            ("  ", ""),
             ("\u{200B}", ""),
+            ("\u{200B} ", ""),
             ("\u{200B}ក", "ក"),
             ("ក\u{200B}", "ក"),
         ];
@@ -361,6 +372,41 @@ mod tests {
             for max_width in [0.0, 1.0, 16.0, 1000.0] {
                 assert_eq!(lines_at(input, max_width), [expected], "{input:?}");
             }
+        }
+    }
+
+    /// What layout gets for `line`: `wrap_line_weighted` in `set`'s scope.
+    fn layout_lines(set: &std::sync::Arc<FontSet>, line: &str, max_width: f32) -> Vec<String> {
+        let (lines, _) = crate::text::with_font_set(std::sync::Arc::clone(set), || {
+            crate::text::width::wrap_line_weighted(line, max_width, SIZE, FAMILY, 400, true)
+        });
+        lines
+    }
+
+    #[test]
+    fn ascii_lines_wrap_exactly_as_layout_wraps_them() {
+        let set = test_font_set();
+        let line = "alpha-beta-gamma-delta epsilon";
+        let max_width = width("alpha-beta-ga");
+        let layout = layout_lines(&set, line, max_width);
+        assert!(layout.len() > 1, "{layout:?}");
+        assert!(
+            layout.iter().all(|piece| !piece.ends_with('-')),
+            "the ASCII wrapper does not break after a hyphen: {layout:?}"
+        );
+        for weight in [400, 700] {
+            assert_eq!(
+                wrap(&set, line, max_width, SIZE, FAMILY, weight, true),
+                layout,
+                "weight {weight}"
+            );
+        }
+        for (ascii, max_width) in [("", 0.0), ("  ", 0.0), ("  ", 1000.0), ("a b", 1.0)] {
+            assert_eq!(
+                lines_at(ascii, max_width),
+                layout_lines(&set, ascii, max_width),
+                "{ascii:?} at {max_width}"
+            );
         }
     }
 

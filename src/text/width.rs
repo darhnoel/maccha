@@ -1,3 +1,4 @@
+use crate::text::fonts::FontSet;
 use crate::text::measure::{NORMAL_WEIGHT, measure_line};
 use crate::text::metrics;
 use crate::text::scope::current_font_set;
@@ -76,9 +77,9 @@ pub(crate) fn char_width_factor(ch: char) -> f32 {
     }
 }
 
-/// `line` broken into lines that fit `max_width` px. ASCII lines use
-/// [`wrap_line_ascii`]; any other line uses [`wrap`] with the current
-/// scope's font set, at normal weight.
+/// `line` broken into lines that fit `max_width` px: [`wrap`] with the
+/// current scope's font set, at normal weight (ASCII lines take
+/// [`wrap_line_ascii`]).
 #[cfg(test)]
 pub(crate) fn wrap_line(
     line: &str,
@@ -107,9 +108,6 @@ pub(crate) fn wrap_line_weighted(
     weight: u16,
     fast_metrics: bool,
 ) -> Vec<String> {
-    if line.is_ascii() {
-        return wrap_line_ascii(line, max_width, font_size, font_family, fast_metrics);
-    }
     wrap(
         &current_font_set(),
         line,
@@ -121,16 +119,28 @@ pub(crate) fn wrap_line_weighted(
     )
 }
 
-/// The ASCII wrapper: split at whitespace, then chop an overlong word into
-/// the longest fitting `char` prefixes.
-fn wrap_line_ascii(
+/// The ASCII wrapper, measuring with `fonts` at normal weight: split at
+/// whitespace, then chop an overlong word into the longest fitting `char`
+/// prefixes. [`wrap`] sends every ASCII line here.
+pub(crate) fn wrap_line_ascii(
+    fonts: &FontSet,
     line: &str,
     max_width: f32,
     font_size: f32,
     font_family: &str,
     fast_metrics: bool,
 ) -> Vec<String> {
-    if text_width(line, font_size, font_family, fast_metrics) <= max_width {
+    let text_width = |text: &str| {
+        measure_line(
+            fonts,
+            text,
+            font_size,
+            font_family,
+            NORMAL_WEIGHT,
+            fast_metrics,
+        )
+    };
+    if text_width(line) <= max_width {
         return vec![line.to_string()];
     }
 
@@ -142,7 +152,7 @@ fn wrap_line_ascii(
         } else {
             format!("{} {}", current, word)
         };
-        if text_width(&candidate, font_size, font_family, fast_metrics) > max_width {
+        if text_width(&candidate) > max_width {
             if !current.is_empty() {
                 lines.push(std::mem::take(&mut current));
             }
@@ -150,9 +160,7 @@ fn wrap_line_ascii(
             for ch in word.chars() {
                 let mut candidate = chunk.clone();
                 candidate.push(ch);
-                if !chunk.is_empty()
-                    && text_width(&candidate, font_size, font_family, fast_metrics) > max_width
-                {
+                if !chunk.is_empty() && text_width(&candidate) > max_width {
                     lines.push(std::mem::take(&mut chunk));
                 }
                 chunk.push(ch);

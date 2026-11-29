@@ -19,7 +19,9 @@ use crate::text::script::{label_hint, script_of};
 
 impl FontSet {
     /// usvg options that draw with this set: for rasterizing (or otherwise
-    /// converting) SVG rendered with it.
+    /// converting) SVG rendered with it. The type is
+    /// [`mermaidrs::usvg::Options`](crate::usvg::Options), the `usvg` this
+    /// crate re-exports.
     ///
     /// * `fontdb` is the set's draw database: system, bundled and added
     ///   fonts, with `sans-serif`/`serif` repaired.

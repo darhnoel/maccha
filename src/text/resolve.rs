@@ -38,7 +38,10 @@ pub(crate) struct ResolvedRun {
 }
 
 /// A run of text and the font family the resolver chose for it.
+///
+/// Fields may be added without a semver break.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TextRun {
     /// The run's text, exactly as in the input.
     pub text: String,

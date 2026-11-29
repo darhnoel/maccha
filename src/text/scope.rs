@@ -32,8 +32,10 @@ impl Drop for PopOnDrop {
 /// Run `f` with `fonts` as the font set for all text measurement on this
 /// thread, and return its result with the warnings recorded inside.
 ///
-/// Scopes nest: an inner scope's warnings are returned by the inner call only.
-/// Other threads are not affected.
+/// Scopes nest. When an inner scope ends, its warnings are returned by the
+/// inner call and also recorded in the enclosing scope (deduplicated), so
+/// `with_font_set(set, || render_with_options(..))` returns the render's
+/// warnings. Other threads are not affected.
 pub fn with_font_set<R>(fonts: Arc<FontSet>, f: impl FnOnce() -> R) -> (R, Vec<RenderWarning>) {
     SCOPES.with(|scopes| {
         scopes.borrow_mut().push(Scope {
@@ -51,6 +53,9 @@ pub fn with_font_set<R>(fonts: Arc<FontSet>, f: impl FnOnce() -> R) -> (R, Vec<R
             .unwrap_or_default()
     });
     drop(guard);
+    for warning in &warnings {
+        record_warning(warning.clone());
+    }
     (result, warnings)
 }
 
@@ -152,13 +157,22 @@ mod tests {
             let ((), inner) = with_font_set(Arc::clone(&set), || {
                 record_warning(missing("ไทย", "Thai"));
                 record_warning(missing("ไทย", "Thai"));
+                record_warning(missing("សួស្តី", "Khmer"));
             });
             inner
         });
-        assert_eq!(inner_warnings, [missing("ไทย", "Thai")]);
+        assert_eq!(
+            inner_warnings,
+            [missing("ไทย", "Thai"), missing("សួស្តី", "Khmer")]
+        );
         assert_eq!(
             outer_warnings,
-            [missing("សួស្តី", "Khmer"), missing("សួស្តី", "Thai")]
+            [
+                missing("សួស្តី", "Khmer"),
+                missing("សួស្តី", "Thai"),
+                missing("ไทย", "Thai"),
+            ],
+            "the inner scope's warnings reach the outer scope too"
         );
         let ((), fresh) = with_font_set(set, || {});
         assert!(fresh.is_empty(), "a new scope starts with no warnings");

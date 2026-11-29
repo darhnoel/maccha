@@ -99,12 +99,12 @@ fn resolve_fonts_for_resolves_each_run_by_script() {
         ("사용자", "Noto Sans KR"),
         ("ผู้ใช้", "Noto Sans Thai"),
     ] {
+        let runs = resolve_fonts_for(&set, text, "sans-serif", 400);
         assert_eq!(
-            resolve_fonts_for(&set, text, "sans-serif", 400),
-            [TextRun {
-                text: text.to_string(),
-                family: Some(family.to_string()),
-            }],
+            runs.iter()
+                .map(|run| (run.text.as_str(), run.family.as_deref()))
+                .collect::<Vec<_>>(),
+            [(text, Some(family))],
         );
     }
 }
@@ -117,13 +117,11 @@ fn resolve_fonts_for_reports_unresolved_runs() {
         .add_font_dir(repo_path("tests/fonts/NotoSans"))
         .build();
     let runs = resolve_fonts_for(&set, "ចូល", "sans-serif", 400);
-    assert_eq!(
-        runs,
-        [TextRun {
-            text: "ចូល".to_string(),
-            family: None,
-        }]
-    );
+    let runs: Vec<(&str, Option<&str>)> = runs
+        .iter()
+        .map(|run: &TextRun| (run.text.as_str(), run.family.as_deref()))
+        .collect();
+    assert_eq!(runs, [("ចូល", None)]);
 }
 
 #[test]
@@ -237,7 +235,10 @@ fn an_outer_font_scope_applies_when_options_name_no_fonts() {
     let (output, outer) = with_font_set(noto_sans_only(), || {
         render_with_warnings(&input, RenderOptions::default()).unwrap()
     });
-    assert!(outer.is_empty(), "the inner scope keeps its warnings");
+    assert_eq!(
+        outer, output.warnings,
+        "the render's warnings reach the outer scope too"
+    );
     assert!(
         !output.warnings.is_empty(),
         "the outer Noto Sans set is used"

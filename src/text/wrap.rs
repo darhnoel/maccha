@@ -325,9 +325,8 @@ mod tests {
                 assert!(!line.ends_with('\u{17D2}'), "{max_width}px: {lines:?}");
             }
         }
-        // Narrow widths do split the word, at its clusters, but keep the
-        // final cluster ន្ធ with its syllable ព័ន្ធ.
-        assert_eq!(lines_at(text, 1.0), ["ប្រ", "ព័ន្ធ"]);
+        // Narrow widths do split the word, at its clusters.
+        assert_eq!(lines_at(text, 1.0), ["ប្រ", "ព័", "ន្ធ"]);
     }
 
     #[test]
@@ -479,22 +478,81 @@ mod tests {
         assert_keeps_text("abcdefghij中", &lines);
     }
 
-    /// At every width, a Khmer line never ends where the next starts with
-    /// the final consonant of the line's last syllable: `…តា | ម…`.
+    /// At every width, `តាមទូរស័ព្ទ` never ends a line where the next starts
+    /// with the final consonant of the line's last syllable: `តា | ម…`.
+    /// (In `…ពីអតិថិជនតាមទូរស័ព្ទ` the dictionary itself segments
+    /// `ជនតា | មទូ | រស័ | ព្ទ`; those breaks are the dictionary's and are
+    /// kept, see `khmer_keeps_together`.)
     #[test]
     fn khmer_finals_stay_with_their_syllable_at_any_width() {
-        for text in ["តាមទូរស័ព្ទ", "ទទួលការបញ្ជាទិញពីអតិថិជនតាមទូរស័ព្ទ"]
-        {
-            for width in (4..400).step_by(3) {
-                let lines = lines_at(text, width as f32);
-                for pair in lines.windows(2) {
-                    let bad = (pair[0].ends_with("តា") && pair[1].starts_with('ម'))
-                        || (pair[0].ends_with("ទូ") && pair[1].starts_with('រ'))
-                        || pair[1].starts_with("ព្ទ");
-                    assert!(!bad, "{text} at {width}px: {lines:?}");
-                }
-                assert_eq!(lines.concat(), text);
+        let text = "តាមទូរស័ព្ទ";
+        // Narrower than `ទូរស័ព្ទ`, that word must be split somewhere.
+        let word = measure_line(&test_font_set(), "ទូរស័ព្ទ", SIZE, FAMILY, 400, true);
+        for width in (4..400).step_by(3) {
+            let lines = lines_at(text, width as f32);
+            for pair in lines.windows(2) {
+                let bad = (pair[0].ends_with("តា") && pair[1].starts_with('ម'))
+                    || (width as f32 >= word
+                        && ((pair[0].ends_with("ទូ") && pair[1].starts_with('រ'))
+                            || pair[1].starts_with("ព្ទ")));
+                assert!(!bad, "{text} at {width}px: {lines:?}");
             }
+            assert_eq!(lines.concat(), text);
         }
+    }
+
+    /// Byte offsets inside `word` (exclusive of its ends) in `text`.
+    fn inside(text: &str, word: &str) -> std::ops::Range<usize> {
+        let start = text.find(word).unwrap();
+        start + 1..start + word.len()
+    }
+
+    /// Where `lines` (of `text`, which has no spaces) break.
+    fn line_ends(lines: &[String]) -> Vec<usize> {
+        lines
+            .iter()
+            .scan(0, |end, line| {
+                *end += line.len();
+                Some(*end)
+            })
+            .collect()
+    }
+
+    /// Words that start with a bare consonant before another consonant
+    /// (ធនាគារ, កម្ពុជា, សាកល) after a vowel-final word (នៅ, ពី) keep
+    /// both the break before them and their own letters together.
+    #[test]
+    fn a_break_before_a_word_after_a_vowel_final_word_stays() {
+        let breaks = line_break_opportunities("នៅធនាគារ");
+        assert!(breaks.contains(&"នៅ".len()), "{breaks:?}");
+    }
+
+    #[test]
+    fn cambodia_stays_whole_at_128px() {
+        let text = "ពីធនាគារជាតិនៃកម្ពុជា";
+        let lines = lines_at(text, 128.0);
+        assert_eq!(lines.concat(), text);
+        let cambodia = inside(text, "កម្ពុជា");
+        assert!(
+            !line_ends(&lines).iter().any(|e| cambodia.contains(e)),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn university_stays_whole_in_a_flowchart_label() {
+        // A flowchart label wraps at the default width (22 average chars).
+        let text = "ការងារការងារការងារពីធនាគារជាតិនៅសាកលវិទ្យាល័យ";
+        let layout = crate::text::test_support::layout_with_test_fonts(&format!(
+            "flowchart TD\n  N[\"{text}\"]\n"
+        ));
+        let lines = &layout.nodes["N"].label.lines;
+        assert_eq!(lines.concat(), text);
+        let university = inside(text, "សាកលវិទ្យាល័យ");
+        assert!(
+            !line_ends(lines).iter().any(|e| university.contains(e)),
+            "{lines:?}"
+        );
+        assert_eq!(lines.len(), 2, "{lines:?}");
     }
 }

@@ -21,10 +21,14 @@ audit's (`.superpowers/sdd/2026-11-29-m2-text/task-13-audit.md`).
 
 ## Also noted in task 13 (not C6)
 
-- ICU's Khmer dictionary still mis-segments some contexts (for example
-  `ពីអ | តិថិ | ជន` for `ពី អតិថិជន`). Task 13's rules refuse the breaks that
-  can only be wrong (a syllable's final starting a line, a bare `អ` ending
-  one); other dictionary errors remain possible. U+200B is the manual fix.
+- ICU's Khmer dictionary still mis-segments some contexts, and M2 only
+  refuses breaks it can check locally (a lone final consonant starting a
+  line, a bare `អ` the dictionary joins forward). `km/block.mmd` still wraps
+  `…អតិថិជនតា | មទូរស័ព្ទ` (for `…អតិថិជន តាម ទូរស័ព្ទ`): the dictionary
+  reads `ជនតា` as a word in every window that starts at its own segment.
+  Fixing it needs better segmentation (a dictionary update, or a
+  syllable-aware segmenter validated on a Khmer corpus). U+200B is the
+  manual fix.
 - Gantt keeps a non-ASCII task label on one line (a row holds one line), so a
   very long label widens the label column. Per-row heights for wrapped labels
   would be an output-changing redesign.

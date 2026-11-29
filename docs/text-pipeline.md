@@ -106,19 +106,26 @@ word-then-character wrapper.
   clusters. A Khmer coeng (U+17D2) always stays with the consonant after it.
   The split never puts a line break where UAX #14 keeps punctuation with
   its neighbour, so `か？` overflows rather than splitting.
-- **Khmer finals** (`khmer_keeps_together` in `src/text/segment.rs`): the
-  dictionary sometimes breaks a syllable's final consonant off, as in
-  `…អតិថិជនតា | មទូ | រស័ | ព្ទ` for `…អតិថិជន តាម ទូរស័ព្ទ`. No line
-  starts with a cluster of bare consonants (no vowel or sign, such as `ម`
-  or `ព្ទ`) that is the whole piece up to the next opportunity, nor with a
-  lone bare consonant that follows a dependent vowel or sign and precedes
-  another consonant: there it can only be the final of the syllable before
-  it. Both the opportunity list and the split of an overlong segment obey
-  the rule, so `តាមទូរស័ព្ទ` never breaks after `តា`, at any width. A bare
-  `អ` never ends a line either: it carries the vowel of the syllable after
-  it and is never a final, so the dictionary's `ពីអ | តិថិជន` (for
-  `ពី អតិថិជន`) is refused. The break moves to another opportunity; U+200B
-  still forces a break.
+- **Khmer finals** (`khmer_keeps_together` in `src/text/segment.rs`):
+  - A piece that is one lone consonant with no vowel or sign (`ម`), up to
+    the next opportunity or the end of an overlong segment, never starts a
+    line: it is the final of the syllable before it. So `តាមទូរស័ព្ទ` never
+    breaks after `តា`, at any width.
+  - A bare `អ` ends a line only when the dictionary agrees locally: the
+    text from the `អ` to the opportunity after next is segmented again,
+    and if that joins the `អ` to what follows, the break is dropped. This
+    refuses the dictionary's `ពីអ | តិថិជន` (for `ពី អតិថិជន`).
+  - Nothing else second-guesses the dictionary. Whether a bare consonant
+    after a vowel is the previous syllable's final or the next word's first
+    letter cannot be told from the letters: `នៅ | ធនាគារ`, `ពី | ធនាគារ`
+    and `នៅ | សាកលវិទ្យាល័យ` are correct breaks. So the dictionary's own
+    errors of that kind stay: in `…ពីអតិថិជនតាមទូរស័ព្ទ` it segments
+    `ជនតា | មទូ | រស័ | ព្ទ`, and `km/block.mmd` still wraps as
+    `…អតិថិជនតា | មទូរស័ព្ទ`. Re-segmenting a window from the start of
+    the dictionary's segment reproduces the error; re-segmenting from the
+    syllable before the break fixes it but also refuses correct breaks
+    such as `សិក្សា | តម្រូវការ`. Type U+200B where the dictionary is
+    wrong.
 - **Khmer numbers**: a number in Khmer digits (U+17E0–U+17E9) stays with
   the Khmer word after it (`៥ នាទី`, "5 minutes").
 
@@ -139,7 +146,8 @@ The two modes were compared on 161 labels from `tests/i18n/fixtures/km/*.mmd`
 and `km-en/*.mmd`. They were wrapped at the default maximum width (22
 average characters, 191.4px at 16px in the default theme font). The two
 modes give different opportunity lists for 89 labels. The wrapped lines
-differ for these 10:
+differ for these 10 (the Dictionary column is what the shipped build
+draws, Khmer rules included, re-checked in task 13's fix round):
 
 | Fixture | Dictionary | LSTM |
 | --- | --- | --- |
@@ -155,7 +163,7 @@ differ for these 10:
 | `km-en/sequence.mmd` | token នឹងផុតកំណត់ \| ក្នុងរយៈពេល ២៤ ម៉ោង | token នឹងផុតកំណត់ក្នុង \| រយៈពេល ២៤ ម៉ោង |
 
 Neither mode is always right. The dictionary splits `តាម` ("by") as `តា|ម`
-(the Khmer finals rule above now keeps it whole; this table predates it).
+(still so in the shipped build: see Khmer finals above).
 LSTM splits `ធនាគារ` ("bank"), `អ៊ីនធឺណិត` ("internet") and `ត្រីមាស`
 ("quarter") inside the word, and leaves a lone `រ` on a line.
 

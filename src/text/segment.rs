@@ -76,32 +76,24 @@ pub(crate) fn line_break_opportunities(text: &str) -> Vec<usize> {
     );
     breaks.sort_unstable();
     breaks.dedup();
-    let ends: Vec<usize> = breaks.clone();
-    breaks
-        .into_iter()
-        .zip(ends.iter().skip(1).copied().chain([text.len()]))
-        .filter(|&(offset, next)| {
+    let after = |i: usize| breaks.get(i).copied().unwrap_or(text.len());
+    (0..breaks.len())
+        .filter(|&i| {
+            let offset = breaks[i];
             offset == text.len()
                 || text[..offset].ends_with('\u{200B}')
-                || !khmer_keeps_together(text, offset, next)
+                || !khmer_keeps_together(text, offset, after(i + 1), after(i + 2))
         })
-        .map(|(offset, _)| offset)
+        .map(|i| breaks[i])
         .collect()
 }
 
-/// U+17A2 KHMER LETTER QA (អ): it carries a word-initial vowel and never
-/// closes a syllable.
+/// U+17A2 KHMER LETTER QA (អ): it carries a word-initial vowel.
 const KHMER_A: char = '\u{17A2}';
 
 /// U+1780–U+17A2: the Khmer consonants.
 fn is_khmer_consonant(c: char) -> bool {
     ('\u{1780}'..='\u{17A2}').contains(&c)
-}
-
-/// U+17B6–U+17D1, U+17D3, U+17DD: Khmer dependent vowels and signs (not
-/// the coeng).
-fn is_khmer_vowel_or_sign(c: char) -> bool {
-    ('\u{17B6}'..='\u{17D1}').contains(&c) || c == '\u{17D3}' || c == '\u{17DD}'
 }
 
 /// U+1780–U+17B3: Khmer consonants and independent vowels.
@@ -114,41 +106,43 @@ fn is_khmer_digit(c: char) -> bool {
     ('\u{17E0}'..='\u{17E9}').contains(&c)
 }
 
-/// Whether `cluster` is Khmer consonants only, with no vowel or sign: a
-/// consonant, then any coeng + consonant pairs (`ម`, `ព្ទ`).
-fn is_bare_consonant_cluster(cluster: &str) -> bool {
-    let mut chars = cluster.chars();
-    if !chars.next().is_some_and(is_khmer_consonant) {
-        return false;
-    }
-    loop {
-        match chars.next() {
-            None => return true,
-            Some(KHMER_COENG) if chars.next().is_some_and(is_khmer_consonant) => {}
-            Some(_) => return false,
-        }
-    }
-}
-
 /// Whether a line must not start at `offset` of `text`, a cluster boundary,
 /// where the piece that would start the line runs to `end` (the next break
-/// opportunity, or the end of an overlong segment). Khmer only:
+/// opportunity, or the end of an overlong segment) and the dictionary may
+/// look as far as `window_end` (the opportunity after that, or `end`).
+/// Khmer only:
 ///
-/// * a final consonant stays with its syllable. ICU's dictionary sometimes
-///   breaks a syllable's final off (`…តា | មទូ…` for `តាម ទូរស័ព្ទ`), which
-///   a Khmer reader sees as a misspelling. A cluster of bare consonants (no
-///   vowel or sign: `ម`, `ព្ទ`) never starts a line when it is the whole
-///   piece, nor a lone bare consonant after a vowel or sign and before
-///   another consonant: there it can only be the previous syllable's final;
-/// * a bare `អ` (no vowel or sign) never ends a line: it carries the vowel
-///   of the syllable after it and is never a final, so the dictionary's
-///   `ពីអ | តិថិជន` (for `ពី អតិថិជន`) is wrong;
+/// * a piece that is one lone consonant with no vowel or sign (`ម`) never
+///   starts a line: it is the final of the syllable before it;
+/// * a bare `អ` (no vowel or sign) ends a line only when the dictionary
+///   agrees locally: the text from the `អ` to `window_end` is segmented
+///   again with the same segmenter, and if that joins the `អ` to what
+///   follows, the break is dropped. `អ` carries the vowel of the syllable
+///   after it, so the dictionary's `ពីអ | តិថិជន` (for `ពី អតិថិជន`, where
+///   `អតិថិជន` on its own is one word) is refused;
 /// * a number in Khmer digits stays with the word after it (`៥ នាទី`).
-pub(crate) fn khmer_keeps_together(text: &str, offset: usize, end: usize) -> bool {
+///
+/// Breaks the dictionary puts between words are otherwise kept, even where
+/// it misreads a final as the next word's first letter (`…ជនតា | មទូ…`):
+/// whether a bare consonant after a vowel is a final or an onset
+/// (`នៅ | ធនាគារ`) is a question only the dictionary can answer.
+pub(crate) fn khmer_keeps_together(
+    text: &str,
+    offset: usize,
+    end: usize,
+    window_end: usize,
+) -> bool {
     let (before, after) = text.split_at(offset);
-    // The last cluster before the break is a bare អ.
+    // The last cluster before the break is a bare អ that the dictionary,
+    // segmenting from it, joins to the word after it.
+    let a_start = offset.saturating_sub(KHMER_A.len_utf8());
     let last_cluster_start = cluster_boundaries(before).iter().rev().nth(1).copied();
-    if before.ends_with(KHMER_A) && last_cluster_start == Some(offset - KHMER_A.len_utf8()) {
+    if before.ends_with(KHMER_A)
+        && last_cluster_start == Some(a_start)
+        && !LINE_SEGMENTER
+            .segment_str(&text[a_start..window_end.max(offset).min(text.len())])
+            .any(|at| at == KHMER_A.len_utf8())
+    {
         return true;
     }
     if before
@@ -160,26 +154,9 @@ pub(crate) fn khmer_keeps_together(text: &str, offset: usize, end: usize) -> boo
     {
         return true;
     }
-    let clusters = cluster_boundaries(after);
-    let Some(&first_end) = clusters.get(1) else {
-        return false;
-    };
-    let first = &after[..first_end];
-    if !is_bare_consonant_cluster(first) {
-        return false;
-    }
-    if text[offset..end.max(offset)].trim_end() == first {
-        return true;
-    }
-    first.chars().count() == 1
-        && before
-            .chars()
-            .next_back()
-            .is_some_and(is_khmer_vowel_or_sign)
-        && after[first_end..]
-            .chars()
-            .next()
-            .is_some_and(is_khmer_consonant)
+    let piece = text[offset..end.max(offset)].trim_end();
+    let mut chars = piece.chars();
+    chars.next().is_some_and(is_khmer_consonant) && chars.next().is_none()
 }
 
 /// Whether a line of `text[start..end]`, a segment too wide to fit on a
@@ -191,12 +168,12 @@ pub(crate) fn khmer_keeps_together(text: &str, offset: usize, end: usize) -> boo
 /// one, each next to an ideograph (class ID, which allows a break next to a
 /// letter, digit or ideograph). So `か？` stays whole, as do `ちょ` (strict
 /// small kana) and `「明`, while a long Khmer or Latin word may be split
-/// between any two clusters, except where [`khmer_keeps_together`] keeps a
-/// Khmer final with its syllable.
+/// between any two clusters, except where [`khmer_keeps_together`] forbids
+/// it (a lone final consonant never starts a line).
 pub(crate) fn may_split_overlong(text: &str, start: usize, offset: usize, end: usize) -> bool {
     breaks_between(&text[start..offset], PROBE)
         && breaks_between(PROBE, &text[offset..end])
-        && !khmer_keeps_together(text, offset, end)
+        && !khmer_keeps_together(text, offset, end, end)
 }
 
 /// An ideograph, line break class ID.
@@ -315,36 +292,27 @@ mod tests {
     }
 
     #[test]
-    fn a_khmer_final_consonant_never_starts_a_line() {
-        // In this context ICU's dictionary breaks `តា|មទូ|រស័|ព្ទ`: each
-        // break leaves a final consonant (ម, រ) or a final cluster (ព្ទ) at
-        // the start of a line.
-        let text = "ទទួលការបញ្ជាទិញពីអតិថិជនតាមទូរស័ព្ទ";
-        let breaks = line_break_opportunities(text);
-        let word = text.find("តាមទូរស័ព្ទ").unwrap();
-        for before in ["តា", "តាមទូ", "តាមទូរស័"] {
-            let offset = word + before.len();
-            assert!(
-                !breaks.contains(&offset),
-                "break after {before}: {:?}",
-                segments(text)
-            );
-        }
-        assert!(
-            segments(text).iter().any(|s| s.ends_with("តាមទូរស័ព្ទ")),
-            "{:?}",
-            segments(text)
-        );
-        // Standalone, the dictionary already keeps the words whole.
+    fn a_lone_khmer_consonant_never_starts_a_line() {
+        // Out of context the dictionary leaves `រ` alone at the end of
+        // `ក្សាតម្រូវការ`: a piece that is one bare consonant is a final.
+        let text = "ក្សាតម្រូវការ";
+        let raw: Vec<usize> = LINE_SEGMENTER.segment_str(text).collect();
+        let last = text.len() - "រ".len();
+        assert!(raw.contains(&last), "{raw:?}");
+        assert!(!line_break_opportunities(text).contains(&last));
+        // Standalone, the dictionary already keeps `តាម` whole.
         assert_eq!(segments("តាមទូរស័ព្ទ"), ["តាម", "ទូរស័ព្ទ"]);
-        // A lone consonant segment is never a line of its own.
-        assert!(!segments(text).iter().any(|s| cluster_count(s.trim()) == 1));
+        // Words that start with a bare consonant keep the break before
+        // them, after a vowel (`នៅ | ធនាគារ`) or a final (`បាន | ល្អ`).
+        assert_eq!(segments("នៅធនាគារ"), ["នៅ", "ធនាគារ"]);
+        assert_eq!(segments("ឱ្យបានល្អ"), ["ឱ្យ", "បាន", "ល្អ"]);
+        assert_eq!(segments("សិក្សាតម្រូវការ"), ["សិក្សា", "តម្រូវការ"]);
     }
 
     #[test]
-    fn a_bare_khmer_a_never_ends_a_line() {
-        // អ carries an initial vowel and never closes a syllable, so the
-        // dictionary's `ពីអ | តិថិជន` (for `ពី អតិថិជន`) is wrong.
+    fn a_bare_khmer_a_the_dictionary_joins_forward_never_ends_a_line() {
+        // អ carries an initial vowel: from the អ on, the dictionary reads
+        // `អតិថិជន` as one word, so its `ពីអ | តិថិជន` is refused.
         let text = "ទទួលការបញ្ជាទិញពីអតិថិជនតាមទូរស័ព្ទ";
         let after_a = text.find("អតិថិ").unwrap() + "អ".len();
         assert!(
@@ -354,7 +322,12 @@ mod tests {
         );
         assert!(!may_split_overlong(text, 0, after_a, text.len()));
         // A cluster with អ and a vowel is a syllable of its own: `អា|...`.
-        assert!(!khmer_keeps_together("អាការ", "អា".len(), "អាការ".len()));
+        assert!(!khmer_keeps_together(
+            "អាការ",
+            "អា".len(),
+            "អាការ".len(),
+            "អាការ".len()
+        ));
     }
 
     #[test]
@@ -372,15 +345,55 @@ mod tests {
     }
 
     #[test]
-    fn overlong_splits_keep_khmer_finals() {
-        let text = "តាមទូរស័ព្ទ";
-        let split = |offset: usize| may_split_overlong(text, 0, offset, text.len());
-        // Not before ម (after តា), ព្ទ (after ស័) or រ (after ទូ).
-        assert!(!split("តា".len()));
-        assert!(!split("តាមទូ".len()));
-        assert!(!split("តាមទូរស័".len()));
-        // Between words, or between onset clusters, it may.
-        assert!(split("តាម".len()));
-        assert!(split("តាមទូរ".len()));
+    fn overlong_splits_keep_a_lone_final() {
+        // `តាម` alone too wide for its line: never `តា | ម`.
+        assert!(!may_split_overlong("តាម", 0, "តា".len(), "តាម".len()));
+        assert!(may_split_overlong("តាម", 0, "ត".len(), "តាម".len()));
+        // Inside a long segment, the split after a vowel stays allowed:
+        // `ធនាគារជាតិនៃ | កម្ពុជា` (ICU reads the whole as one segment).
+        let text = "ធនាគារជាតិនៃកម្ពុជា";
+        assert!(may_split_overlong(
+            text,
+            0,
+            text.find("កម្ពុជា").unwrap(),
+            text.len()
+        ));
+    }
+
+    /// On the Khmer fixtures, the Khmer rules drop only the breaks they are
+    /// for: a number from its unit, and the dictionary's `ពីអ | តិថិជន`.
+    /// No break between two words is lost.
+    #[test]
+    fn khmer_rules_drop_no_word_boundary_in_the_fixtures() {
+        let mut dropped = Vec::new();
+        for dir in ["km", "km-en"] {
+            let dir = crate::text::test_support::repo_path(&format!("tests/i18n/fixtures/{dir}"));
+            let mut files: Vec<_> = std::fs::read_dir(dir)
+                .unwrap()
+                .map(|e| e.unwrap().path())
+                .collect();
+            files.sort();
+            for file in files {
+                for line in std::fs::read_to_string(file).unwrap().lines() {
+                    let kept = line_break_opportunities(line);
+                    for offset in LINE_SEGMENTER.segment_str(line).filter(|&o| o > 0) {
+                        if !kept.contains(&offset) {
+                            let before = line[..offset].trim_end().chars().rev().take(3);
+                            let before: String =
+                                before.collect::<Vec<_>>().into_iter().rev().collect();
+                            let after: String = line[offset..].chars().take(3).collect();
+                            dropped.push(format!("{before}|{after}"));
+                        }
+                    }
+                }
+            }
+        }
+        dropped.sort();
+        dropped.dedup();
+        assert_eq!(
+            dropped,
+            [" ១២|មុខ", " ២៤|ម៉ោ", " ៣០|នាទ", "ន ៣|មុខ", "ពីអ|តិថ", "ល ៥|នាទ"],
+            "{dropped:?}"
+        );
     }
 }

@@ -794,6 +794,54 @@ Part D runs after Part A's exit gate (tag `m25-split`) and before Part B. It mus
 
 Each D task follows SP-1…SP-4 where applicable (SP-3's `check_split` only for D1) and records the golden files in SP-1.
 
+# Part E – Break up every remaining function over 200 lines (output-neutral, added 2026-11-29 at the owner's request)
+
+Goal: clean code and deep modules, not just short files. Part A moves whole functions, so after it the giant functions still exist in their own files. After Part D, 33 functions are still over 200 lines (measured at c6d71ce with `check_split.py --list`; line counts include doc comments):
+
+| Function | File (pre-split path) | Lines |
+|---|---|---|
+| build_routed_edges | `src/layout/flowchart/edge_pipeline.rs` | 890 |
+| validate_layout_invariants | `src/layout/invariants.rs` | 635 |
+| route_edge_with_avoidance | `src/layout/routing.rs` | 598 |
+| compute_sequence_layout | `src/layout/sequence.rs` | 577 |
+| compute_sankey_layout | `src/layout/sankey.rs` | 536 |
+| assign_positions_manual | `src/layout/flowchart/manual_layout.rs` | 518 |
+| compute_gitgraph_layout | `src/layout/gitgraph.rs` | 511 |
+| resolve_center_labels | `src/layout/label_placement.rs` | 504 |
+| deoverlap_flowchart_center_labels | `src/layout/label_placement.rs` | 444 |
+| parse_state_diagram | `src/parser/state.rs` | 427 |
+| shape_svg | `src/render/shapes.rs` | 374 |
+| compute_flowchart_layout | `src/layout/mod.rs` | 369 |
+| compute_architecture_layout | `src/layout/architecture.rs` | 335 |
+| apply_subgraph_bands | `src/layout/subgraphs.rs` | 312 |
+| parse_sequence_diagram | `src/parser/sequence.rs` | 301 |
+| compute_journey_layout | `src/layout/journey.rs` | 295 |
+| compute_timeline_layout | `src/layout/timeline.rs` | 293 |
+| render_pie | `src/render/pie.rs` | 287 |
+| render_gitgraph | `src/render/gitgraph.rs` | 281 |
+| compute_gantt_layout | `src/layout/gantt.rs` | 268 |
+| process_c4_line | `src/parser/c4.rs` | 262 |
+| gitgraph_arrow_path | `src/layout/gitgraph.rs` | 260 |
+| compute_mindmap_layout | `src/layout/mindmap.rs` | 245 |
+| render_er_node | `src/render/er.rs` | 243 |
+| render_gantt | `src/render/gantt.rs` | 237 |
+| tighten_center_label_gaps | `src/layout/label_placement.rs` | 237 |
+| compute_pie_layout | `src/layout/pie.rs` | 229 |
+| refine_flowchart_ports_with_route_candidates | `src/layout/flowchart/edge_pipeline.rs` | 222 |
+| render_requirement | `src/render/requirement.rs` | 221 |
+| compute_xychart_layout | `src/layout/xychart.rs` | 219 |
+| render_sankey | `src/render/sankey.rs` | 218 |
+| finalize_sequence_layout_bounds | `src/layout/sequence.rs` | 209 |
+| compute_c4_layout | `src/layout/c4.rs` | 205 |
+
+Rules (same proof standard as Part D):
+- Runs after Part D and **before Part B**, because the routing functions Part B optimises are easier to change safely once decomposed. Re-measure the list at the start (`scripts/check_split.py --list` over `src/**/*.rs`); paths will have moved in Part A.
+- Target: no function over 200 lines anywhere in `src/` (tests excluded); functions over 120 lines get a one-line justification in the task report if left. Each extracted helper has one job and a name that says it; prefer passing a small context struct over long parameter lists, and remove the `#[allow(clippy::too_many_arguments)]` suppressions where the context struct makes them unnecessary.
+- Extraction is cut-and-paste of contiguous statement blocks in their original order; no reordering of side effects, no merging of similar blocks, no float-expression rewrites (bit-identical results). Iteration order over hash maps must stay as it was.
+- Proof per task: `compare_renders --base <task base>` → 293 fixtures, 0 differences; snapshots untouched; `tests/i18n_suite.rs` green; full test suite green in debug and `--no-default-features`; instruction budget green. For layout functions also run `scripts/dense_outputs.py check` once Task B1 exists — until then, record the B1 generator's dense outputs at the Part E base with the same script logic (or the plan's Rust generator) and compare.
+- One task per function or per tightly coupled group in one module (about 10–15 tasks); smallest-risk first, the routing core (`build_routed_edges`, `route_edge_with_avoidance`) last.
+- A new `scripts/check_fn_sizes.py` (added in the first Part E task, run in CI like `check_file_sizes.py`) enforces the 200-line cap with a shrink-only exceptions list that Part E empties.
+
 # Part B – Routing speed
 
 ### Task B1: Dense baselines (output bytes, timing, Criterion, profile) – output-neutral

@@ -594,6 +594,7 @@ Each milestone ends green, merged and shippable.
   speed up dense-graph routing (about 68 s for 80 nodes / 320 edges at M1);
   any snapshot change from that work is listed and reviewed, never accepted in
   bulk.
+- **M3 step 0 – Narrow and type the public API (before the first crates.io release).** Added 2026-11-29 at the owner's request. Expose only the entry points and their types (`render`, `render_with_options`, `render_with_warnings`, `render_strict`, `measure`, `render_scene` and `Scene*`, `RenderOptions`, `Theme`, `Config`/`LayoutConfig`/`RenderConfig` as needed by `RenderOptions`, `text::FontSet` and friends, `ParseError`, `RenderWarning`, `MissingGlyphsError`); everything else (`layout`, `parser`, `ir`, `validator`, `layout_dump`, `render` internals) becomes `pub(crate)` or moves behind a `#[doc(hidden)] pub mod __internal` used only by `mmdr`. Replace `anyhow::Result` in public signatures with a typed `mermaidrs::Error` (`thiserror`), keeping `ParseError` matchable. Audit the ~50 `unwrap`/`expect` in library code: each is either justified with a comment stating the invariant or replaced by an error. This must precede the first publish, because every later change to it would be a breaking change for Codimate and other users.
 - **M3 – Addressable elements, ready for Codimate.** Edge-ID parsing, `<g>`
   tagging in all 23 renderers, `docs/elements.md`, `SceneElement` (spans,
   centerlines, text runs), `serde` feature, invariants green on every fixture.

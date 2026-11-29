@@ -18,6 +18,7 @@ exclude = [
     "tests/i18n/",
     "tests/snapshots/",
     "tests/i18n_fixture_suite.rs",
+    "tests/i18n_suite.rs",
     "tests/i18n_fonts_suite.rs",
     "tests/font_set_suite.rs",
     "tests/snapshot_suite.rs",

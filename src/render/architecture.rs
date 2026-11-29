@@ -194,7 +194,7 @@ fn architecture_icon_svg(icon_type: Option<&str>, w: f32, h: f32, fill: &str) ->
 pub(super) fn render_architecture(
     layout: &Layout,
     theme: &Theme,
-    _config: &LayoutConfig,
+    config: &LayoutConfig,
     color_ids: &HashMap<String, usize>,
 ) -> String {
     const ICON_FILL: &str = "#087ebf";
@@ -324,7 +324,7 @@ pub(super) fn render_architecture(
             normalize_font_family(&theme.font_family),
             theme.font_size,
             escape_xml(&theme.primary_text_color),
-            text_content_svg(&label_text, &theme.font_family, TextAt { x: node.width / 2.0, anchor: "middle", font_size: theme.font_size, weight: NORMAL_WEIGHT })
+            service_label_svg(node, &label_text, theme, config)
         ));
         svg.push_str("</g>");
     }
@@ -384,4 +384,35 @@ pub(super) fn render_architecture(
     svg.push_str("</g>");
 
     svg
+}
+
+/// The content of a service's label `<text>`: an ASCII label's first
+/// non-empty line (`first`), as always; every line of any other label, one
+/// line height apart (layout wrapped it to fit its grid cell).
+fn service_label_svg(
+    node: &crate::layout::NodeLayout,
+    first: &str,
+    theme: &Theme,
+    config: &LayoutConfig,
+) -> String {
+    let at = TextAt {
+        x: node.width / 2.0,
+        anchor: "middle",
+        font_size: theme.font_size,
+        weight: NORMAL_WEIGHT,
+    };
+    let lines = &node.label.lines;
+    if lines.iter().all(|line| line.is_ascii()) {
+        return text_content_svg(first, &theme.font_family, at);
+    }
+    let pitch = theme.font_size * config.label_line_height;
+    lines
+        .iter()
+        .enumerate()
+        .map(|(idx, line)| {
+            let dy = if idx == 0 { 0.0 } else { pitch };
+            let content = text_content_svg(line, &theme.font_family, at);
+            format!("<tspan x=\"{:.3}\" dy=\"{dy:.2}\">{content}</tspan>", at.x)
+        })
+        .collect()
 }

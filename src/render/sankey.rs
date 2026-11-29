@@ -2,7 +2,7 @@ use super::util::{TextAt, escape_xml, text_content_svg};
 use crate::config::LayoutConfig;
 use crate::layout::SankeyLayout;
 use crate::text::extent::{line_ink, line_vertical_extent};
-use crate::text::measure::NORMAL_WEIGHT;
+use crate::text::measure::{NORMAL_WEIGHT, measure_line};
 use crate::text::scope::current_font_set;
 use crate::theme::Theme;
 
@@ -19,6 +19,45 @@ fn value_offset_em(label: &str, value: &str, font_size: f32, font_family: &str) 
     };
     let room = ink.below + line_ink(value, font_size, font_family, NORMAL_WEIGHT).above + 1.0;
     LATIN_EM.max((room / font_size * 100.0).ceil() / 100.0)
+}
+
+/// The node label font size, in px.
+const LABEL_FONT_SIZE: f32 = 14.0;
+
+/// Where to draw node `idx`'s label instead, anchored `start` right of its
+/// node, when it is a non-ASCII label of a middle rank that, drawn `end` at
+/// `end_x` (left of its node), would reach into the previous rank's column:
+/// its node, and for rank 1 the rank-0 labels drawn right of their nodes
+/// (they end at `rank0_label_right`). Only when the label then fits before
+/// the next rank's nodes; `None` keeps the label where it was.
+fn flipped_label_x(
+    layout: &SankeyLayout,
+    rank_min_x: &[f32],
+    rank0_label_right: f32,
+    idx: usize,
+    end_x: f32,
+    font_family: &str,
+) -> Option<f32> {
+    let node = &layout.nodes[idx];
+    let max_rank = rank_min_x.len().saturating_sub(1);
+    if node.label.is_ascii() || node.rank == 0 || node.rank >= max_rank {
+        return None;
+    }
+    let width = measure_line(
+        &current_font_set(),
+        &node.label,
+        LABEL_FONT_SIZE,
+        font_family,
+        NORMAL_WEIGHT,
+        false,
+    );
+    let mut left_limit = rank_min_x[node.rank - 1] + layout.node_width + 6.0;
+    if node.rank == 1 {
+        left_limit = left_limit.max(rank0_label_right + 6.0);
+    }
+    let start = node.x + layout.node_width + 6.0;
+    let fits_right = start + width + 6.0 <= rank_min_x[node.rank + 1];
+    (end_x - width < left_limit && fits_right).then_some(start)
 }
 
 fn format_sankey_value(value: f32) -> String {
@@ -41,7 +80,7 @@ pub(super) fn render_sankey(
 ) -> String {
     let mut svg = String::new();
     let max_rank = layout.nodes.iter().map(|node| node.rank).max().unwrap_or(0);
-    let label_font_size = 14.0f32;
+    let label_font_size = LABEL_FONT_SIZE;
 
     svg.push_str("<g class=\"nodes\">");
     for (idx, node) in layout.nodes.iter().enumerate() {
@@ -151,6 +190,23 @@ pub(super) fn render_sankey(
         "<g class=\"node-labels\" font-size=\"{}\" fill=\"{}\">",
         label_font_size, theme.primary_text_color
     ));
+    // Where the rank-0 labels (drawn right of their nodes) end.
+    let rank0_label_right = layout
+        .nodes
+        .iter()
+        .filter(|node| node.rank == 0)
+        .map(|node| {
+            let width = measure_line(
+                &current_font_set(),
+                &node.label,
+                LABEL_FONT_SIZE,
+                &theme.font_family,
+                NORMAL_WEIGHT,
+                false,
+            );
+            node.x + layout.node_width + 6.0 + width
+        })
+        .fold(f32::MIN, f32::max);
     for (idx, node) in layout.nodes.iter().enumerate() {
         let align_left_of_node = node.rank > 0;
         let text_anchor = if align_left_of_node { "end" } else { "start" };
@@ -164,6 +220,17 @@ pub(super) fn render_sankey(
             node.x - inward_offset
         } else {
             node.x + layout.node_width + 6.0
+        };
+        let (x, text_anchor) = match flipped_label_x(
+            layout,
+            &rank_min_x,
+            rank0_label_right,
+            idx,
+            x,
+            &theme.font_family,
+        ) {
+            Some(start) => (start, "start"),
+            None => (x, text_anchor),
         };
         let y = label_y[idx];
         // No font-family on the element: it draws with the default family,
@@ -272,5 +339,46 @@ mod tests {
             found.iter().all(|(_, _, dy)| *dy == 1.15 * 14.0),
             "{found:?}"
         );
+    }
+
+    /// `(label, left, right, top, bottom)` of every node label's text block:
+    /// its label line and value line, measured as drawn.
+    fn label_boxes(svg: &str) -> Vec<(String, f32, f32, f32, f32)> {
+        let re = regex::Regex::new(
+            r#"<text x="([0-9.-]+)" y="([0-9.-]+)" dy="0em" text-anchor="(start|end)"[^>]*><tspan x="[^"]+" dy="0em">(.*?)</tspan><tspan x="[^"]+" dy="([0-9.]+)em">"#,
+        )
+        .unwrap();
+        let tags = regex::Regex::new(r"<[^>]+>").unwrap();
+        let family = crate::Theme::modern().font_family;
+        let fonts = test_font_set();
+        re.captures_iter(svg)
+            .map(|c| {
+                let x: f32 = c[1].parse().unwrap();
+                let y: f32 = c[2].parse().unwrap();
+                let label = tags.replace_all(&c[4], "").to_string();
+                let width = crate::text::measure_line(&fonts, &label, 14.0, &family, 400, false);
+                let (left, right) = if &c[3] == "end" {
+                    (x - width, x)
+                } else {
+                    (x, x + width)
+                };
+                let dy: f32 = c[5].parse::<f32>().unwrap() * 14.0;
+                (label, left, right, y - 14.0, y + dy + 4.0)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn khmer_node_labels_do_not_overlap() {
+        let options = RenderOptions::default().with_fonts(test_font_set());
+        let svg = crate::render_with_options(&i18n_fixture("km/sankey.mmd"), options).unwrap();
+        let boxes = label_boxes(&svg);
+        assert_eq!(boxes.len(), 7);
+        for (i, a) in boxes.iter().enumerate() {
+            for b in &boxes[i + 1..] {
+                let apart = a.2 <= b.1 || b.2 <= a.1 || a.4 <= b.3 || b.4 <= a.3;
+                assert!(apart, "{a:?} overlaps {b:?}");
+            }
+        }
     }
 }

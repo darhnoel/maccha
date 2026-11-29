@@ -7,7 +7,10 @@
 //!   combining mark or ends with a Khmer coeng;
 //! * Japanese kinsoku and Khmer word breaks;
 //! * every line's measured width equal to its drawn width within 1px;
-//! * every non-ASCII run drawn by the face layout resolved for it.
+//! * every non-ASCII run drawn by the face layout resolved for it;
+//! * every non-ASCII line's ink inside the shapes it touches, clear of other
+//!   text, and on the canvas (the ink gate, with its helpers in
+//!   `tests/i18n/ink.rs`).
 //!
 //! The emitter draws each run of a non-ASCII line (one face) as a text chunk
 //! of its own, at an absolute `x`. So a *run* is one `TextChunk` of a usvg
@@ -19,12 +22,15 @@
 #![cfg(feature = "png")]
 
 mod common;
+#[path = "i18n/ink.rs"]
+mod ink;
 
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
 use icu_segmenter::options::LineBreakOptions;
 use icu_segmenter::{GraphemeClusterSegmenter, LineSegmenter};
+use ink::{Ink, collect_shapes, is_rotated, map_box, outline_box};
 use mermaidrs::text::{FontSet, measure_line};
 use mermaidrs::{MissingGlyphsError, RenderOptions, RenderWarning, Theme, render_with_warnings};
 use usvg::fontdb::{Database, ID};
@@ -125,11 +131,13 @@ fn fixtures() -> Vec<Fixture> {
         .collect()
 }
 
-/// One drawn glyph: its pen x in user space and its advance in px.
+/// One drawn glyph: its pen x in user space, its advance in px, and the
+/// bounding box of its outline on the canvas (none for a blank glyph).
 #[derive(Clone, Debug)]
 struct DrawnGlyph {
     x: f32,
     advance: f32,
+    ink: Option<Ink>,
 }
 
 /// One run of a line: a `TextChunk`, which the emitter makes of each run
@@ -171,6 +179,15 @@ impl Line {
             .flat_map(|run| run.glyphs.iter().cloned())
             .collect();
         drawn_width(&glyphs)
+    }
+
+    /// The union of the line's glyph ink boxes; `None` for a blank line.
+    fn ink(&self) -> Option<Ink> {
+        self.runs
+            .iter()
+            .flat_map(|run| &run.glyphs)
+            .filter_map(|glyph| glyph.ink)
+            .reduce(Ink::union)
     }
 
     /// The family list layout measured the line with: the element's own,
@@ -260,6 +277,12 @@ struct Rendered {
     source: String,
     warnings: Vec<RenderWarning>,
     labels: Vec<Label>,
+    /// The canvas size in px.
+    canvas: (f32, f32),
+    /// The canvas boxes of the drawn shapes text may sit in or beside: every
+    /// visible filled path and every closed stroked one (boxes, circles), not
+    /// edges, and none smaller than [`MIN_SHAPE_AREA`].
+    shapes: Vec<Ink>,
     /// Glyph id 0 drawn anywhere, as `"<cluster text>"`.
     notdef: Vec<String>,
     /// Non-ASCII text drawn by a face other than the one layout resolved.
@@ -283,6 +306,8 @@ fn render_fixture(fixture: &Fixture) -> Rendered {
         source: fixture.source.clone(),
         warnings: output.warnings,
         labels: Vec::new(),
+        canvas: (0.0, 0.0),
+        shapes: Vec::new(),
         notdef: Vec::new(),
         misdrawn_runs: Vec::new(),
         unreadable: Vec::new(),
@@ -305,6 +330,8 @@ fn render_fixture(fixture: &Fixture) -> Rendered {
             return rendered;
         }
     };
+    rendered.canvas = (tree.size().width(), tree.size().height());
+    collect_shapes(tree.root(), &mut rendered.shapes);
     let mut db = Arc::clone(tree.fontdb());
     walk(tree.root(), &mut |text| {
         read_text(&fixture.name, text, &usvg_options, &mut db, &mut rendered)
@@ -366,9 +393,16 @@ fn read_text(
                 }
                 let ts = glyph.transform();
                 baselines.push((ts.ty * 10.0).round() as i64);
+                let ts_abs = text.abs_transform().pre_concat(glyph.outline_transform());
+                // An axis-aligned box of rotated ink (gitgraph's commit
+                // labels) is not its ink: rotated glyphs have none.
+                let ink = outline_box(db, glyph.font, glyph.id.0)
+                    .filter(|_| !is_rotated(ts_abs))
+                    .map(|b| map_box(ts_abs, b));
                 glyphs.push(DrawnGlyph {
                     x: ts.tx,
                     advance: advance(db, glyph.font, glyph.id.0, span.font_size.get()),
+                    ink,
                 });
             }
             if !chunk.text().starts_with(&drawn) {
@@ -824,4 +858,76 @@ fn withheld_fonts_warn_and_strict_errors() {
             .unwrap_or_else(|| panic!("{name}: {err}"));
         assert_eq!(err.warnings, output.warnings, "{name}");
     }
+}
+
+/// Overlap or overflow under this many px is not a failure: antialiasing,
+/// and a 1.5 em line pitch that leaves Khmer ink (about 1.52 em) touching.
+const INK_TOLERANCE: f32 = 1.0;
+
+/// The ink-box gate. For every non-ASCII line of every fixture, the union of
+/// its glyph outline boxes (usvg's layouted glyphs, mapped to the canvas):
+///
+/// * lies inside every shape it overlaps: a label inside its node, note,
+///   bar or cell is fine, a label running over a box edge (a kanban card, a
+///   group box, the pie) is not. Shapes are the boxes of filled paths and
+///   closed outlines; edges (open strokes) and shapes under 150 px²
+///   (arrowheads, dots) are not shapes;
+/// * overlaps no other line's ink box, in its own label or another;
+/// * stays on the canvas.
+///
+/// Which shape a label belongs to is not known across 23 renderers, so "the
+/// shape it labels" is every shape its ink touches. Rotated text and
+/// rotated shapes (gitgraph's commit labels) are skipped: their axis-aligned
+/// boxes are not their ink.
+#[test]
+fn non_ascii_ink_stays_inside_its_shapes_and_clear_of_other_text() {
+    let mut failures = Vec::new();
+    let mut checked = 0;
+    for r in RENDERED.iter() {
+        let lines: Vec<(&Line, Ink)> = r
+            .labels
+            .iter()
+            .flat_map(|label| &label.lines)
+            .filter_map(|line| line.ink().map(|ink| (line, ink)))
+            .collect();
+        let (width, height) = r.canvas;
+        for (i, (line, ink)) in lines.iter().enumerate() {
+            if line.text.is_ascii() {
+                continue;
+            }
+            checked += 1;
+            let t = INK_TOLERANCE;
+            if ink.x0 < -t || ink.y0 < -t || ink.x1 > width + t || ink.y1 > height + t {
+                failures.push(format!(
+                    "{}: {:?} ink {ink:?} leaves the {width}x{height} canvas",
+                    r.name, line.text
+                ));
+            }
+            for shape in &r.shapes {
+                let (dx, dy) = ink.overlap(*shape);
+                let crosses = dx > t && dy > t && !ink.inside(*shape, t) && !shape.inside(*ink, t);
+                if crosses {
+                    failures.push(format!(
+                        "{}: {:?} ink {ink:?} crosses the edge of a shape {shape:?}",
+                        r.name, line.text
+                    ));
+                }
+            }
+            for (j, (other, other_ink)) in lines.iter().enumerate() {
+                if i == j || (j < i && !other.text.is_ascii()) {
+                    continue;
+                }
+                let (dx, dy) = ink.overlap(*other_ink);
+                if dx > t && dy > t {
+                    failures.push(format!(
+                        "{}: {:?} and {:?} overlap by {dx:.1}x{dy:.1}px",
+                        r.name, line.text, other.text
+                    ));
+                }
+            }
+        }
+    }
+    println!("{checked} non-ASCII lines checked for ink overlap");
+    assert!(checked >= 300, "only {checked} non-ASCII lines checked");
+    assert_no_failures("ink boxes", failures);
 }

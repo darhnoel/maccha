@@ -1,5 +1,7 @@
 use super::*;
 use crate::ir::ArchDir;
+use crate::text::extent::label_extent;
+use crate::text::measure::NORMAL_WEIGHT;
 use std::collections::VecDeque;
 
 const MARGIN: f32 = 24.0;
@@ -18,6 +20,11 @@ const GROUP_PAD_BOTTOM: f32 = 44.0;
 const GROUP_GAP_Y: f32 = 48.0;
 /// Space consumed by the text label below a service icon.
 const LABEL_SPACE: f32 = 24.0;
+/// A non-ASCII service label is wrapped to this width, so neighbouring
+/// labels one grid column apart keep 16px between them.
+const LABEL_MAX_WIDTH: f32 = CELL_W - 16.0;
+/// Room between a non-ASCII label's edge and its group box's side.
+const LABEL_PAD_X: f32 = 8.0;
 const GROUP_STROKE: &str = "hsl(240, 60%, 86.2745098039%)";
 const ICON_FILL: &str = "#087ebf";
 
@@ -222,7 +229,7 @@ pub(super) fn compute_architecture_layout(
     for node in graph.nodes.values() {
         let is_junction = node.icon.as_deref() == Some("junction")
             || (node.shape == crate::ir::NodeShape::Circle && node.label.trim().is_empty());
-        let label = measure_label(&node.label, theme, config);
+        let label = service_label(&node.label, theme, config);
         let mut style = resolve_node_style(node.id.as_str(), graph);
         if style.fill.is_none() {
             style.fill = Some(if is_junction {
@@ -385,7 +392,14 @@ pub(super) fn compute_architecture_layout(
     // ── Grid -> pixel placement ──────────────────────────────────────
     // The spatial map is y-up (mermaid convention); flip to screen rows.
     // Disconnected components stack vertically.
-    let origin_x = MARGIN + GROUP_PAD_X;
+    // A wide non-ASCII label may hang past its icon by more than a group's
+    // side padding: move the grid right so the label and its box fit.
+    let overhang = nodes
+        .values()
+        .filter(|node| !is_ascii_label(node))
+        .map(|node| (node.label.width - node.width) / 2.0 + LABEL_PAD_X)
+        .fold(GROUP_PAD_X, f32::max);
+    let origin_x = MARGIN + overhang;
     let mut current_top = MARGIN;
     for component in &components {
         let min_x = component.iter().map(|(_, c)| c.0).min().unwrap_or(0);
@@ -398,7 +412,8 @@ pub(super) fn compute_architecture_layout(
             if let Some(node) = nodes.get_mut(id) {
                 node.x = origin_x + col * CELL_W + (SERVICE_SIZE - node.width) / 2.0;
                 node.y = base_y + row * CELL_H + (SERVICE_SIZE - node.height) / 2.0;
-                comp_bottom = comp_bottom.max(node.y + node.height + LABEL_SPACE);
+                comp_bottom =
+                    comp_bottom.max(node.y + node.height + label_space(node, theme, config));
             }
         }
         current_top = comp_bottom + GROUP_PAD_BOTTOM + GROUP_GAP_Y;
@@ -423,8 +438,17 @@ pub(super) fn compute_architecture_layout(
             .fold(f32::MIN, f32::max);
         let max_y = members
             .iter()
-            .map(|n| n.y + n.height + LABEL_SPACE)
+            .map(|n| n.y + n.height + label_space(n, theme, config))
             .fold(f32::MIN, f32::max);
+        // Non-ASCII labels wider than their group's side padding widen it.
+        let (label_left, label_right) = label_span(&members);
+        let (x, width) = if label_left > label_right {
+            (min_x - GROUP_PAD_X, max_x - min_x + GROUP_PAD_X * 2.0)
+        } else {
+            let left = (min_x - GROUP_PAD_X).min(label_left - LABEL_PAD_X);
+            let right = (max_x + GROUP_PAD_X).max(label_right + LABEL_PAD_X);
+            (left, right - left)
+        };
 
         let label_block = measure_label(&sub.label, theme, config);
         let mut style = resolve_subgraph_style(sub, graph);
@@ -446,9 +470,9 @@ pub(super) fn compute_architecture_layout(
                 .filter(|id| nodes.contains_key(id.as_str()))
                 .cloned()
                 .collect(),
-            x: min_x - GROUP_PAD_X,
+            x,
             y: min_y - GROUP_PAD_TOP,
-            width: max_x - min_x + GROUP_PAD_X * 2.0,
+            width,
             height: max_y - min_y + GROUP_PAD_TOP + GROUP_PAD_BOTTOM,
             style,
             icon: sub.icon.clone(),
@@ -506,6 +530,15 @@ pub(super) fn compute_architecture_layout(
     }
 
     let (max_x, max_y) = bounds_with_edges(&nodes, &subgraphs, &edges);
+    // Non-ASCII labels outside any group must fit the canvas too.
+    let all: Vec<&NodeLayout> = nodes.values().collect();
+    let (_, label_right) = label_span(&all);
+    let label_bottom = all
+        .iter()
+        .filter(|node| !is_ascii_label(node))
+        .map(|node| node.y + node.height + label_space(node, theme, config))
+        .fold(f32::MIN, f32::max);
+    let (max_x, max_y) = (max_x.max(label_right), max_y.max(label_bottom));
     let width = (max_x + MARGIN).max(200.0);
     let height = (max_y + MARGIN).max(200.0);
 
@@ -519,5 +552,118 @@ pub(super) fn compute_architecture_layout(
         diagram: DiagramData::Graph {
             state_notes: Vec::new(),
         },
+    }
+}
+
+/// A service label: an ASCII label measured as it always was (one line);
+/// any other label wrapped to [`LABEL_MAX_WIDTH`] with the text wrapper.
+fn service_label(text: &str, theme: &Theme, config: &LayoutConfig) -> TextBlock {
+    if text.is_ascii() {
+        return measure_label(text, theme, config);
+    }
+    let font_size = theme.font_size.max(16.0);
+    measure_label_with_max_width(
+        text,
+        font_size,
+        LABEL_MAX_WIDTH,
+        config,
+        true,
+        theme.font_family.as_str(),
+    )
+}
+
+fn is_ascii_label(node: &NodeLayout) -> bool {
+    node.label.lines.iter().all(|line| line.is_ascii())
+}
+
+/// How far below its icon a service's label reaches: [`LABEL_SPACE`] for an
+/// ASCII label; for any other, the renderer's first baseline (`font_size +
+/// 8` below the icon), one line height per extra line, and the label's ink
+/// below its last baseline.
+fn label_space(node: &NodeLayout, theme: &Theme, config: &LayoutConfig) -> f32 {
+    if is_ascii_label(node) {
+        return LABEL_SPACE;
+    }
+    let size = theme.font_size;
+    let extra_lines = node.label.lines.len().max(1) - 1;
+    let below = label_extent(&node.label.lines, size, &theme.font_family, NORMAL_WEIGHT)
+        .map_or(0.0, |ink| ink.below);
+    let last = size + 8.0 + extra_lines as f32 * size * config.label_line_height;
+    LABEL_SPACE.max(last + below)
+}
+
+/// The leftmost and rightmost edges of the non-ASCII labels of `nodes`,
+/// centred under their icons; `(f32::MAX, f32::MIN)` (left > right) when
+/// there are none.
+fn label_span(nodes: &[&NodeLayout]) -> (f32, f32) {
+    nodes.iter().filter(|node| !is_ascii_label(node)).fold(
+        (f32::MAX, f32::MIN),
+        |(left, right), node| {
+            let mid = node.x + node.width / 2.0;
+            let half = node.label.width / 2.0;
+            (left.min(mid - half), right.max(mid + half))
+        },
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::text::test_support::{i18n_fixture, layout_with_test_fonts, test_font_set};
+
+    /// `(left, right, bottom)` of each service label as drawn: centred under
+    /// its icon, `lines × 24px` from 24px below the icon.
+    fn label_boxes(layout: &crate::Layout) -> Vec<(String, f32, f32, f32)> {
+        layout
+            .nodes
+            .values()
+            .map(|node| {
+                let mid = node.x + node.width / 2.0;
+                let half = node.label.width / 2.0;
+                let lines = node.label.lines.len() as f32;
+                let bottom = node.y + node.height + 24.0 + (lines - 1.0) * 24.0;
+                (node.id.clone(), mid - half, mid + half, bottom)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn khmer_service_labels_fit_their_cell_group_and_canvas() {
+        let layout = layout_with_test_fonts(&i18n_fixture("km/architecture.mmd"));
+        let boxes = label_boxes(&layout);
+        let db = &layout.nodes["db"];
+        assert!(db.label.lines.len() >= 2, "{:?}", db.label.lines);
+        // Neighbouring labels keep apart.
+        let (_, _, web_right, _) = boxes.iter().find(|b| b.0 == "web").unwrap();
+        let (_, db_left, _, _) = boxes.iter().find(|b| b.0 == "db").unwrap();
+        assert!(
+            web_right + 8.0 <= *db_left,
+            "web ends {web_right}, db starts {db_left}"
+        );
+        let group = &layout.subgraphs[0];
+        for (id, left, right, bottom) in &boxes {
+            assert!(
+                *left >= group.x && *right <= group.x + group.width,
+                "{id} leaves its group"
+            );
+            assert!(*bottom <= group.y + group.height, "{id} below its group");
+            assert!(
+                *left >= 0.0 && *right <= layout.width,
+                "{id} leaves the canvas"
+            );
+            assert!(*bottom <= layout.height, "{id} below the canvas");
+        }
+    }
+
+    #[test]
+    fn every_line_of_a_khmer_service_label_is_drawn() {
+        let source = i18n_fixture("km/architecture.mmd");
+        let layout = layout_with_test_fonts(&source);
+        let options = crate::RenderOptions::default().with_fonts(test_font_set());
+        let svg = crate::render_with_options(&source, options).unwrap();
+        let tags = regex::Regex::new(r"<[^>]+>").unwrap();
+        let text = tags.replace_all(&svg, "");
+        for line in &layout.nodes["db"].label.lines {
+            assert!(text.contains(line.as_str()), "{line:?} not drawn");
+        }
     }
 }

@@ -140,6 +140,19 @@ fn format_gantt_date(days: i32) -> String {
     format!("{:04}-{:02}-{:02}", year, month, day)
 }
 
+/// A task's label. ASCII labels are wrapped as they always were. A gantt row
+/// holds one line, and the renderer draws a label in its bar only when it
+/// fits on one line, so any other label is kept on one line (lines split
+/// only at explicit breaks): the label column widens to fit it instead of
+/// the row overflowing or the bar showing only its first line.
+fn task_label(text: &str, theme: &Theme, config: &LayoutConfig) -> TextBlock {
+    if text.is_ascii() {
+        return measure_label(text, theme, config);
+    }
+    let font_size = theme.font_size.max(16.0);
+    measure_label_with_font_size(text, font_size, config, false, theme.font_family.as_str())
+}
+
 pub(super) fn compute_gantt_layout(graph: &Graph, theme: &Theme, config: &LayoutConfig) -> Layout {
     let padding = theme.font_size * 1.25;
     let row_height = (theme.font_size * 1.5).max(theme.font_size + 8.0);
@@ -155,7 +168,7 @@ pub(super) fn compute_gantt_layout(graph: &Graph, theme: &Theme, config: &Layout
     let mut task_label_width = 0.0_f32;
     let mut section_label_width = 0.0_f32;
     for task in &graph.gantt_tasks {
-        let label = measure_label(&task.label, theme, config);
+        let label = task_label(&task.label, theme, config);
         task_label_width = task_label_width.max(label.width);
         if let Some(section) = task.section.as_ref() {
             let section_label = measure_label(section, theme, config);
@@ -335,7 +348,7 @@ pub(super) fn compute_gantt_layout(graph: &Graph, theme: &Theme, config: &Layout
         };
 
         tasks.push(GanttTaskLayout {
-            label: measure_label(label, theme, config),
+            label: task_label(label, theme, config),
             x: bar_x,
             y: task_y,
             width: bar_width,
@@ -510,5 +523,27 @@ mod tests {
         let ys = extract_task_ys(&graph);
         assert_ne!(ys[0], ys[1]);
         assert_ne!(ys[1], ys[2]);
+    }
+
+    #[test]
+    fn khmer_task_labels_stay_whole_and_are_drawn_whole() {
+        use crate::text::test_support::{i18n_fixture, layout_with_test_fonts, test_font_set};
+        let source = i18n_fixture("km/gantt.mmd");
+        let layout = layout_with_test_fonts(&source);
+        let DiagramData::Gantt(gantt) = &layout.diagram else {
+            panic!("not a gantt");
+        };
+        let options = crate::RenderOptions::default().with_fonts(test_font_set());
+        let svg = crate::render_with_options(&source, options).unwrap();
+        let tags = regex::Regex::new(r"<[^>]+>").unwrap();
+        let drawn = tags.replace_all(&svg, "");
+        for (task, label) in gantt.tasks.iter().zip([
+            "សិក្សាតម្រូវការរបស់អ្នកប្រើប្រាស់",
+            "រចនាផ្ទាំងអេក្រង់",
+            "សរសេរកូដនិងធ្វើតេស្តមុខងារចូលប្រព័ន្ធ",
+        ]) {
+            assert_eq!(task.label.lines, [label]);
+            assert!(drawn.contains(label), "{label} not drawn whole");
+        }
     }
 }

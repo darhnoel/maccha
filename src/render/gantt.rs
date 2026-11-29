@@ -183,7 +183,11 @@ pub(super) fn render_gantt(
                 .find(|line| !line.trim().is_empty())
                 .map(|s| s.as_str())
                 .unwrap_or("");
-            if !label_text.is_empty() {
+            // A non-ASCII label goes in its bar only when it is one line:
+            // the bar draws one line, and every line must be drawn.
+            let one_line =
+                task.label.lines.iter().all(|line| line.is_ascii()) || task.label.lines.len() == 1;
+            if !label_text.is_empty() && one_line {
                 let font_size = task_font * 0.95;
                 let text_width =
                     metrics::measure_text_width(label_text, font_size, theme.font_family.as_str())

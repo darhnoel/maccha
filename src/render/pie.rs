@@ -14,12 +14,51 @@ pub(super) fn render_pie(pie: &PieData, theme: &Theme, config: &LayoutConfig) ->
         return svg;
     }
 
-    let pie_cfg = &config.pie;
     let mut total: f32 = pie.legend.iter().map(|s| s.value.max(0.0)).sum();
     if total <= 0.0 {
         total = pie.slices.iter().map(|s| s.value.max(0.0)).sum();
     }
 
+    push_pie_slices(&mut svg, pie, theme, cx, cy, radius);
+
+    if theme.pie_outer_stroke_width > 0.0 {
+        let outer_radius = radius + theme.pie_outer_stroke_width / 2.0;
+        svg.push_str(&format!(
+            "<circle cx=\"{:.2}\" cy=\"{:.2}\" r=\"{:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.3}\"/>",
+            cx,
+            cy,
+            outer_radius,
+            escape_xml(&theme.pie_outer_stroke_color),
+            theme.pie_outer_stroke_width
+        ));
+    }
+
+    // Add labels on slices (percent inside, category outside)
+    let mut labels = collect_pie_labels(pie, theme, config, total, cx, cy, radius);
+    spread_outside_labels(&mut labels, theme, cy, radius);
+    push_pie_labels(&mut svg, labels, theme, cx, radius);
+
+    push_pie_legend(&mut svg, pie, theme, config);
+
+    if let Some(title) = &pie.title {
+        svg.push_str(&text_block_svg_with_font_size(
+            title.x,
+            title.y,
+            &title.text,
+            theme,
+            config,
+            theme.pie_title_text_size,
+            "middle",
+            Some(theme.pie_title_text_color.as_str()),
+            true,
+        ));
+    }
+
+    svg
+}
+
+/// Emits one wedge (or a full circle) per visible slice.
+fn push_pie_slices(svg: &mut String, pie: &PieData, theme: &Theme, cx: f32, cy: f32, radius: f32) {
     let slice_stroke = theme.background.as_str();
     let slice_stroke_width = theme.pie_stroke_width.max(1.2);
 
@@ -51,33 +90,32 @@ pub(super) fn render_pie(pie: &PieData, theme: &Theme, config: &LayoutConfig) ->
             theme.pie_opacity
         ));
     }
+}
 
-    if theme.pie_outer_stroke_width > 0.0 {
-        let outer_radius = radius + theme.pie_outer_stroke_width / 2.0;
-        svg.push_str(&format!(
-            "<circle cx=\"{:.2}\" cy=\"{:.2}\" r=\"{:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.3}\"/>",
-            cx,
-            cy,
-            outer_radius,
-            escape_xml(&theme.pie_outer_stroke_color),
-            theme.pie_outer_stroke_width
-        ));
-    }
+#[derive(Clone)]
+struct PieLabel {
+    text: String,
+    font_size: f32,
+    outside: bool,
+    side: i32,
+    x: f32,
+    y: f32,
+    edge_x: f32,
+    edge_y: f32,
+    line_color: String,
+}
 
-    // Add labels on slices (percent inside, category outside)
-    #[derive(Clone)]
-    struct PieLabel {
-        text: String,
-        font_size: f32,
-        outside: bool,
-        side: i32,
-        x: f32,
-        y: f32,
-        edge_x: f32,
-        edge_y: f32,
-        line_color: String,
-    }
-
+/// Builds the percent (inside) or category (outside) label for each slice.
+fn collect_pie_labels(
+    pie: &PieData,
+    theme: &Theme,
+    config: &LayoutConfig,
+    total: f32,
+    cx: f32,
+    cy: f32,
+    radius: f32,
+) -> Vec<PieLabel> {
+    let pie_cfg = &config.pie;
     let mut labels: Vec<PieLabel> = Vec::new();
     let suppress_outside_labels = pie.legend.len() >= 4;
     for slice in &pie.slices {
@@ -132,7 +170,11 @@ pub(super) fn render_pie(pie: &PieData, theme: &Theme, config: &LayoutConfig) ->
             line_color: slice.color.clone(),
         });
     }
+    labels
+}
 
+/// Spaces the outside labels on each side so they neither overlap nor leave the pie's band.
+fn spread_outside_labels(labels: &mut [PieLabel], theme: &Theme, cy: f32, radius: f32) {
     let min_y = cy - radius * 1.1;
     let max_y = cy + radius * 1.1;
     let min_gap = theme.pie_section_text_size * 1.2;
@@ -180,9 +222,12 @@ pub(super) fn render_pie(pie: &PieData, theme: &Theme, config: &LayoutConfig) ->
         }
     };
 
-    distribute(&mut left, &mut labels);
-    distribute(&mut right, &mut labels);
+    distribute(&mut left, labels);
+    distribute(&mut right, labels);
+}
 
+/// Emits each label's text, plus its leader line and backing rect when outside.
+fn push_pie_labels(svg: &mut String, labels: Vec<PieLabel>, theme: &Theme, cx: f32, radius: f32) {
     for label in labels {
         let mut anchor = "middle";
         let mut label_x = label.x;
@@ -248,7 +293,11 @@ pub(super) fn render_pie(pie: &PieData, theme: &Theme, config: &LayoutConfig) ->
             text_content_svg(&label.text, &theme.font_family, TextAt { x: label_x, anchor, font_size: label.font_size, weight: NORMAL_WEIGHT })
         ));
     }
+}
 
+/// Emits the legend swatches and their text.
+fn push_pie_legend(svg: &mut String, pie: &PieData, theme: &Theme, config: &LayoutConfig) {
+    let pie_cfg = &config.pie;
     for item in &pie.legend {
         let rect_x = item.x;
         let rect_y = item.y;
@@ -276,22 +325,6 @@ pub(super) fn render_pie(pie: &PieData, theme: &Theme, config: &LayoutConfig) ->
             true,
         ));
     }
-
-    if let Some(title) = &pie.title {
-        svg.push_str(&text_block_svg_with_font_size(
-            title.x,
-            title.y,
-            &title.text,
-            theme,
-            config,
-            theme.pie_title_text_size,
-            "middle",
-            Some(theme.pie_title_text_color.as_str()),
-            true,
-        ));
-    }
-
-    svg
 }
 
 fn pie_slice_path(cx: f32, cy: f32, radius: f32, start_angle: f32, end_angle: f32) -> String {

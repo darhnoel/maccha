@@ -1,11 +1,14 @@
 use super::graph_syntax::{
-    EdgeMeta, add_node_to_subgraphs, apply_node_classes, parse_class_def, parse_class_line,
-    parse_direction_line, parse_style_line, split_inline_classes, split_statements,
+    EdgeMeta, parse_class_def, parse_class_line, parse_direction_line, parse_style_line,
+    split_inline_classes, split_statements,
 };
 use super::{ParseOutput, preprocess_input, split_label, strip_quotes};
-use crate::ir::{DiagramKind, Graph, NodeStyle, Subgraph};
+use crate::ir::{DiagramKind, Graph};
 use anyhow::Result;
+use builder::StateBuilder;
 use std::collections::{HashMap, VecDeque};
+
+mod builder;
 
 fn parse_state_alias_line(line: &str) -> Option<(String, String, Vec<String>)> {
     let trimmed = line.trim();
@@ -331,118 +334,9 @@ pub(super) fn parse_state_diagram(input: &str) -> Result<ParseOutput> {
     graph.kind = DiagramKind::State;
     let (lines, init_config) = preprocess_input(input)?;
 
-    let mut labels: HashMap<String, String> = HashMap::new();
-    let mut descriptions: HashMap<String, Vec<String>> = HashMap::new();
-    let mut start_states: HashMap<String, String> = HashMap::new();
-    let mut end_states: HashMap<String, String> = HashMap::new();
-    let mut subgraph_stack: Vec<usize> = Vec::new();
-    let mut region_counter: usize = 0;
-
-    #[derive(Debug)]
-    struct CompositeContext {
-        subgraph_idx: usize,
-        regions: Vec<Vec<String>>,
-        current_region: usize,
-        has_separator: bool,
-    }
-
-    let mut composite_stack: Vec<CompositeContext> = Vec::new();
+    let mut st = StateBuilder::new(graph);
     let mut pending: VecDeque<String> = lines.into();
-    // Active block-form note (`note right of X` ... `end note`): position,
-    // raw target text, and collected body lines.
-    let mut pending_note: Option<(crate::ir::StateNotePosition, String, Vec<String>)> = None;
 
-    let record_region_node = |stack: &mut [CompositeContext], node_id: &str| {
-        for ctx in stack.iter_mut() {
-            if ctx
-                .regions
-                .iter()
-                .any(|region| region.iter().any(|id| id == node_id))
-            {
-                continue;
-            }
-            let region = &mut ctx.regions[ctx.current_region];
-            region.push(node_id.to_string());
-        }
-    };
-
-    let commit_state_note = |graph: &mut Graph,
-                             labels: &HashMap<String, String>,
-                             descriptions: &HashMap<String, Vec<String>>,
-                             subgraph_stack: &[usize],
-                             composite_stack: &mut [CompositeContext],
-                             position: crate::ir::StateNotePosition,
-                             target_raw: &str,
-                             label: String| {
-        let (target, classes) = parse_state_id_with_classes(target_raw);
-        if target.is_empty() || label.is_empty() {
-            return;
-        }
-        let shape = if graph.nodes.contains_key(&target) {
-            None
-        } else {
-            Some(crate::ir::NodeShape::RoundRect)
-        };
-        graph.ensure_node(
-            &target,
-            state_display_label_option(&target, labels, descriptions),
-            shape,
-        );
-        apply_node_classes(graph, &target, &classes);
-        graph.state_notes.push(crate::ir::StateNote {
-            position,
-            target: target.clone(),
-            label,
-        });
-        add_node_to_subgraphs(graph, subgraph_stack, &target);
-        record_region_node(composite_stack, &target);
-    };
-
-    let is_end_note = |line: &str| {
-        let mut words = line.split_whitespace();
-        matches!(
-            (words.next(), words.next(), words.next()),
-            (Some(end), Some(note), None)
-                if end.eq_ignore_ascii_case("end") && note.eq_ignore_ascii_case("note")
-        )
-    };
-
-    let finalize_regions =
-        |ctx: CompositeContext, graph: &mut Graph, region_counter: &mut usize| {
-            if !ctx.has_separator {
-                return;
-            }
-            let mut regions: Vec<Vec<String>> = ctx
-                .regions
-                .into_iter()
-                .filter(|region| !region.is_empty())
-                .collect();
-            if regions.len() <= 1 {
-                return;
-            }
-            for region_nodes in regions.drain(..) {
-                let id = format!("__region_{}__", *region_counter);
-                *region_counter += 1;
-                graph.subgraphs.push(Subgraph {
-                    id: Some(id.clone()),
-                    label: String::new(),
-                    nodes: region_nodes,
-                    direction: None,
-                    icon: None,
-                });
-                graph.subgraph_styles.insert(
-                    id,
-                    NodeStyle {
-                        fill: Some("none".to_string()),
-                        stroke: Some("none".to_string()),
-                        text_color: None,
-                        stroke_width: Some(0.0),
-                        stroke_dasharray: None,
-                        line_color: None,
-                    },
-                );
-            }
-        };
     while let Some(raw_line) = pending.pop_front() {
         for raw_statement in split_statements(&raw_line) {
             let raw_line = raw_statement.trim();
@@ -450,22 +344,8 @@ pub(super) fn parse_state_diagram(input: &str) -> Result<ParseOutput> {
                 continue;
             }
             // Inside a block-form note, collect raw body lines until `end note`.
-            if let Some((position, target_raw, mut note_lines)) = pending_note.take() {
-                if is_end_note(raw_line) {
-                    commit_state_note(
-                        &mut graph,
-                        &labels,
-                        &descriptions,
-                        &subgraph_stack,
-                        &mut composite_stack,
-                        position,
-                        &target_raw,
-                        note_lines.join("\n"),
-                    );
-                } else {
-                    note_lines.push(raw_line.to_string());
-                    pending_note = Some((position, target_raw, note_lines));
-                }
+            if let Some((position, target_raw, note_lines)) = st.pending_note.take() {
+                st.collect_note_line(raw_line, position, target_raw, note_lines);
                 continue;
             }
             let (line, state_shape, label_override) = parse_state_stereotype(raw_line);
@@ -479,218 +359,62 @@ pub(super) fn parse_state_diagram(input: &str) -> Result<ParseOutput> {
             }
 
             if let Some(direction) = parse_direction_line(line) {
-                graph.direction = direction;
+                st.graph.direction = direction;
                 continue;
             }
 
             if line.starts_with("classDef") {
-                parse_class_def(line, &mut graph);
+                parse_class_def(line, &mut st.graph);
                 continue;
             }
 
             if line.starts_with("class ") {
-                parse_class_line(line, &mut graph);
+                parse_class_line(line, &mut st.graph);
                 continue;
             }
 
             if line.starts_with("style ") {
-                parse_style_line(line, &mut graph);
+                parse_style_line(line, &mut st.graph);
                 continue;
             }
 
             if line == "}" {
-                if let Some(ctx) = composite_stack.pop() {
-                    if let Some(idx) = subgraph_stack.pop()
-                        && idx != ctx.subgraph_idx
-                    {
-                        subgraph_stack.push(idx);
-                    }
-                    finalize_regions(ctx, &mut graph, &mut region_counter);
-                }
+                st.close_composite();
                 continue;
             }
 
             if line == "--" {
-                if let Some(ctx) = composite_stack.last_mut() {
-                    ctx.has_separator = true;
-                    ctx.regions.push(Vec::new());
-                    ctx.current_region = ctx.regions.len().saturating_sub(1);
-                }
+                st.start_region();
                 continue;
             }
 
             if let Some((id, label, tail)) = parse_state_container_header(line) {
-                if let Some(id) = id.clone() {
-                    labels.insert(id.clone(), label.clone());
-                }
-                graph.subgraphs.push(Subgraph {
-                    id: id.clone(),
-                    label: label.clone(),
-                    nodes: Vec::new(),
-                    direction: None,
-                    icon: None,
-                });
-                subgraph_stack.push(graph.subgraphs.len() - 1);
-                composite_stack.push(CompositeContext {
-                    subgraph_idx: graph.subgraphs.len() - 1,
-                    regions: vec![Vec::new()],
-                    current_region: 0,
-                    has_separator: false,
-                });
-
-                if !tail.is_empty() {
-                    if let Some(close_idx) = tail.find('}') {
-                        let body = tail[..close_idx].trim();
-                        let after = tail[close_idx + 1..].trim();
-                        if !after.is_empty() {
-                            pending.push_front(after.to_string());
-                        }
-                        pending.push_front("}".to_string());
-                        if !body.is_empty() {
-                            pending.push_front(body.to_string());
-                        }
-                    } else {
-                        pending.push_front(tail);
-                    }
-                }
+                st.open_composite(id, label, tail, &mut pending);
                 continue;
             }
 
             if let Some((id, label, classes)) = parse_state_alias_line(line) {
-                let label = label_override.clone().unwrap_or(label);
-                labels.insert(id.clone(), label);
-                graph.ensure_node(
-                    &id,
-                    Some(state_display_label(&id, &labels, &descriptions)),
-                    state_shape.or(Some(crate::ir::NodeShape::RoundRect)),
-                );
-                apply_node_classes(&mut graph, &id, &classes);
-                add_node_to_subgraphs(&mut graph, &subgraph_stack, &id);
-                record_region_node(&mut composite_stack, &id);
+                st.add_alias_state(id, label, classes, state_shape, &label_override);
                 continue;
             }
 
             if let Some((left, meta, right, label)) = parse_state_transition(line) {
-                // Determine current scope for start/end state tracking
-                let scope = subgraph_stack
-                    .last()
-                    .and_then(|&idx| graph.subgraphs.get(idx))
-                    .and_then(|sub| sub.id.clone())
-                    .unwrap_or_else(|| "root".to_string());
-                // Concurrent regions ('--') get their own [*] scope so each
-                // region keeps an independent start/end pseudostate instead
-                // of merging into one shared fork/join node.
-                let scope = match composite_stack.last() {
-                    Some(ctx) if ctx.current_region > 0 => {
-                        format!("{}::r{}", scope, ctx.current_region)
-                    }
-                    _ => scope,
-                };
-                let (left_token, left_classes) = split_inline_classes(&left);
-                let (right_token, right_classes) = split_inline_classes(&right);
-                let (left_id, left_shape, left_label_override) = normalize_state_token(
-                    &left_token,
-                    true,
-                    &mut start_states,
-                    &mut end_states,
-                    &scope,
-                );
-                let (right_id, right_shape, right_label_override) = normalize_state_token(
-                    &right_token,
-                    false,
-                    &mut start_states,
-                    &mut end_states,
-                    &scope,
-                );
-
-                let left_label = left_label_override
-                    .or_else(|| state_display_label_option(&left_id, &labels, &descriptions));
-                let right_label = right_label_override
-                    .or_else(|| state_display_label_option(&right_id, &labels, &descriptions));
-                let left_shape = if left_shape == crate::ir::NodeShape::RoundRect
-                    && graph.nodes.contains_key(&left_id)
-                {
-                    None
-                } else {
-                    Some(left_shape)
-                };
-                let right_shape = if right_shape == crate::ir::NodeShape::RoundRect
-                    && graph.nodes.contains_key(&right_id)
-                {
-                    None
-                } else {
-                    Some(right_shape)
-                };
-                graph.ensure_node(&left_id, left_label, left_shape);
-                graph.ensure_node(&right_id, right_label, right_shape);
-                apply_node_classes(&mut graph, &left_id, &left_classes);
-                apply_node_classes(&mut graph, &right_id, &right_classes);
-                add_node_to_subgraphs(&mut graph, &subgraph_stack, &left_id);
-                add_node_to_subgraphs(&mut graph, &subgraph_stack, &right_id);
-                record_region_node(&mut composite_stack, &left_id);
-                record_region_node(&mut composite_stack, &right_id);
-                graph.edges.push(crate::ir::Edge {
-                    from: left_id,
-                    to: right_id,
-                    label,
-                    start_label: None,
-                    end_label: None,
-                    directed: meta.directed,
-                    arrow_start: meta.arrow_start,
-                    arrow_end: meta.arrow_end,
-                    arrow_start_kind: meta.arrow_start_kind,
-                    arrow_end_kind: meta.arrow_end_kind,
-                    start_decoration: meta.start_decoration,
-                    end_decoration: meta.end_decoration,
-                    style: meta.style,
-                });
+                st.add_transition(left, meta, right, label);
                 continue;
             }
 
             if let Some((id, label, classes)) = parse_state_description_line(line) {
-                let label = label_override.clone().unwrap_or(label);
-                descriptions.entry(id.clone()).or_default().push(label);
-                graph.ensure_node(
-                    &id,
-                    Some(state_display_label(&id, &labels, &descriptions)),
-                    state_shape.or(Some(crate::ir::NodeShape::RoundRect)),
-                );
-                apply_node_classes(&mut graph, &id, &classes);
-                add_node_to_subgraphs(&mut graph, &subgraph_stack, &id);
-                record_region_node(&mut composite_stack, &id);
+                st.add_description(id, label, classes, state_shape, &label_override);
                 continue;
             }
 
             if let Some((position, target_raw, label)) = parse_state_note(line) {
-                match label {
-                    Some(label) => commit_state_note(
-                        &mut graph,
-                        &labels,
-                        &descriptions,
-                        &subgraph_stack,
-                        &mut composite_stack,
-                        position,
-                        &target_raw,
-                        label,
-                    ),
-                    // Block form: collect body lines until `end note`.
-                    None => pending_note = Some((position, target_raw, Vec::new())),
-                }
+                st.add_note(position, target_raw, label);
                 continue;
             }
 
             if let Some((id, classes)) = parse_state_simple(line) {
-                if let Some(label) = label_override.clone() {
-                    labels.insert(id.clone(), label);
-                }
-                graph.ensure_node(
-                    &id,
-                    state_display_label_option(&id, &labels, &descriptions),
-                    state_shape.or(Some(crate::ir::NodeShape::RoundRect)),
-                );
-                apply_node_classes(&mut graph, &id, &classes);
-                add_node_to_subgraphs(&mut graph, &subgraph_stack, &id);
-                record_region_node(&mut composite_stack, &id);
+                st.add_simple_state(id, classes, state_shape, &label_override);
                 continue;
             }
         }
@@ -698,60 +422,15 @@ pub(super) fn parse_state_diagram(input: &str) -> Result<ParseOutput> {
 
     // Unterminated block note at end of input: keep the collected text rather
     // than dropping it silently.
-    if let Some((position, target_raw, note_lines)) = pending_note.take() {
-        commit_state_note(
-            &mut graph,
-            &labels,
-            &descriptions,
-            &subgraph_stack,
-            &mut composite_stack,
-            position,
-            &target_raw,
-            note_lines.join("\n"),
-        );
-    }
+    st.flush_pending_note();
 
     // Convert scoped [*] fan-out/fan-in nodes into fork/join bars.
-    let mut outgoing_counts: HashMap<&str, usize> = HashMap::new();
-    let mut incoming_counts: HashMap<&str, usize> = HashMap::new();
-    for edge in &graph.edges {
-        *outgoing_counts.entry(edge.from.as_str()).or_insert(0) += 1;
-        *incoming_counts.entry(edge.to.as_str()).or_insert(0) += 1;
-    }
-    let fork_ids: Vec<String> = start_states
-        .iter()
-        .filter_map(|(scope, id)| {
-            if scope == "root" {
-                return None;
-            }
-            if outgoing_counts.get(id.as_str()).copied().unwrap_or(0) > 1 {
-                Some(id.clone())
-            } else {
-                None
-            }
-        })
-        .collect();
-    let join_ids: Vec<String> = end_states
-        .iter()
-        .filter_map(|(scope, id)| {
-            if scope == "root" {
-                return None;
-            }
-            if incoming_counts.get(id.as_str()).copied().unwrap_or(0) > 1 {
-                Some(id.clone())
-            } else {
-                None
-            }
-        })
-        .collect();
-    for id in fork_ids.into_iter().chain(join_ids) {
-        if let Some(node) = graph.nodes.get_mut(&id) {
-            node.shape = crate::ir::NodeShape::ForkJoin;
-            node.label.clear();
-        }
-    }
+    st.mark_fork_join_nodes();
 
-    Ok(ParseOutput { graph, init_config })
+    Ok(ParseOutput {
+        graph: st.graph,
+        init_config,
+    })
 }
 
 #[cfg(test)]

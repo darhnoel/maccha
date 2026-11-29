@@ -363,67 +363,8 @@ pub(super) fn refine_flowchart_ports_with_route_candidates(
             continue;
         };
         let base_offset = predicted_lane_offsets.get(idx).copied().unwrap_or_default();
-        let from_degree = ctx.node_degrees.get(&edge.from).copied().unwrap_or(0);
-        let from_forward_branch_count = ctx
-            .node_forward_branch_counts
-            .get(&edge.from)
-            .copied()
-            .unwrap_or(0);
-        let to_degree = ctx.node_degrees.get(&edge.to).copied().unwrap_or(0);
-        let edge_role = ctx.edge_roles.get(idx).copied().unwrap_or_default();
-        let primary = edge_sides(&from, &to, ctx.graph.direction);
-        let balanced = edge_sides_balanced(
-            &edge.from,
-            &edge.to,
-            &from,
-            &to,
-            allow_low_degree_balancing_for_edge(edge, edge_role, from_degree, to_degree),
-            edge_role.is_back_edge,
-            ctx.graph.direction,
-            ctx.node_degrees,
-            ctx.side_loads,
-        );
-        let mut side_candidates = collect_routed_side_candidates(
-            &from,
-            &to,
-            from_forward_branch_count,
-            primary,
-            balanced,
-            edge_role,
-            ctx.graph.direction,
-            ctx.content_bounds,
-            ctx.profile.max_candidates,
-        );
-        // Back edges have their sides chosen deliberately so they exit into an
-        // outer routing lane instead of cutting back through the forward flow.
-        // Refinement here exists to tune the port *offset*, not to trade that
-        // outer lane for a shorter mid-diagram shortcut, so keep only the
-        // already-selected side pair for back edges.
-        if edge_role.is_back_edge {
-            side_candidates.retain(|(start_side, end_side, _)| {
-                *start_side == current.start_side && *end_side == current.end_side
-            });
-            if side_candidates.is_empty() {
-                side_candidates.push((current.start_side, current.end_side, true));
-            }
-        } else if is_branching_fan_candidate(
-            &from,
-            &to,
-            ctx.graph.direction,
-            from_forward_branch_count,
-            current.start_side,
-            current.end_side,
-        ) {
-            // Once route scoring selects a fan-out port pair, refinement should
-            // tune the route around those semantic ports instead of collapsing
-            // the branch back onto the main-axis apex.
-            side_candidates.retain(|(start_side, end_side, _)| {
-                *start_side == current.start_side && *end_side == current.end_side
-            });
-            if side_candidates.is_empty() {
-                side_candidates.push((current.start_side, current.end_side, false));
-            }
-        }
+        let (from_forward_branch_count, side_candidates) =
+            refinement_side_candidates(&ctx, idx, edge, &from, &to, current);
         let existing_segments = if ctx.profile.use_existing_segments {
             collect_port_choice_segments(ctx.graph, ctx.nodes, ctx.subgraphs, edge_ports, idx)
         } else {
@@ -440,63 +381,151 @@ pub(super) fn refine_flowchart_ports_with_route_candidates(
             config: ctx.config,
             profile: ctx.profile,
         };
+        let search = PortCandidateSearch {
+            ctx: &ctx,
+            route_ctx: &route_candidate_ctx,
+            edge_ports,
+            existing_segments: &existing_segments,
+            idx,
+            current,
+            base_offset,
+            offset_limit,
+            from_forward_branch_count,
+        };
+        let best_port = search.best_port(side_candidates);
+
+        if let Some(port) = edge_ports.get_mut(idx) {
+            *port = best_port;
+        }
+        refined_edges += 1;
+    }
+}
+
+/// The side pairs to try for one edge, and the source node's forward branch
+/// count. Back edges and branching fans keep only their current side pair.
+fn refinement_side_candidates(
+    ctx: &PortRefinementContext<'_>,
+    idx: usize,
+    edge: &crate::ir::Edge,
+    from: &NodeLayout,
+    to: &NodeLayout,
+    current: EdgePortInfo,
+) -> (usize, Vec<(EdgeSide, EdgeSide, bool)>) {
+    let from_degree = ctx.node_degrees.get(&edge.from).copied().unwrap_or(0);
+    let from_forward_branch_count = ctx
+        .node_forward_branch_counts
+        .get(&edge.from)
+        .copied()
+        .unwrap_or(0);
+    let to_degree = ctx.node_degrees.get(&edge.to).copied().unwrap_or(0);
+    let edge_role = ctx.edge_roles.get(idx).copied().unwrap_or_default();
+    let primary = edge_sides(from, to, ctx.graph.direction);
+    let balanced = edge_sides_balanced(
+        &edge.from,
+        &edge.to,
+        from,
+        to,
+        allow_low_degree_balancing_for_edge(edge, edge_role, from_degree, to_degree),
+        edge_role.is_back_edge,
+        ctx.graph.direction,
+        ctx.node_degrees,
+        ctx.side_loads,
+    );
+    let mut side_candidates = collect_routed_side_candidates(
+        from,
+        to,
+        from_forward_branch_count,
+        primary,
+        balanced,
+        edge_role,
+        ctx.graph.direction,
+        ctx.content_bounds,
+        ctx.profile.max_candidates,
+    );
+    // Back edges have their sides chosen deliberately so they exit into an
+    // outer routing lane instead of cutting back through the forward flow.
+    // Refinement here exists to tune the port *offset*, not to trade that
+    // outer lane for a shorter mid-diagram shortcut, so keep only the
+    // already-selected side pair for back edges.
+    if edge_role.is_back_edge {
+        side_candidates.retain(|(start_side, end_side, _)| {
+            *start_side == current.start_side && *end_side == current.end_side
+        });
+        if side_candidates.is_empty() {
+            side_candidates.push((current.start_side, current.end_side, true));
+        }
+    } else if is_branching_fan_candidate(
+        from,
+        to,
+        ctx.graph.direction,
+        from_forward_branch_count,
+        current.start_side,
+        current.end_side,
+    ) {
+        // Once route scoring selects a fan-out port pair, refinement should
+        // tune the route around those semantic ports instead of collapsing
+        // the branch back onto the main-axis apex.
+        side_candidates.retain(|(start_side, end_side, _)| {
+            *start_side == current.start_side && *end_side == current.end_side
+        });
+        if side_candidates.is_empty() {
+            side_candidates.push((current.start_side, current.end_side, false));
+        }
+    }
+    (from_forward_branch_count, side_candidates)
+}
+
+/// Per-edge state of the port offset search.
+struct PortCandidateSearch<'a> {
+    ctx: &'a PortRefinementContext<'a>,
+    route_ctx: &'a PortRouteCandidateContext<'a>,
+    edge_ports: &'a [EdgePortInfo],
+    existing_segments: &'a [Segment],
+    idx: usize,
+    current: EdgePortInfo,
+    base_offset: f32,
+    offset_limit: usize,
+    from_forward_branch_count: usize,
+}
+
+impl PortCandidateSearch<'_> {
+    /// Scores the current port, then every side pair and offset pair in order,
+    /// and returns the first best-scoring port (the current one unless a
+    /// candidate beats it).
+    fn best_port(&self, side_candidates: Vec<(EdgeSide, EdgeSide, bool)>) -> EdgePortInfo {
+        let ctx = self.ctx;
+        let edge = self.route_ctx.edge;
+        let from = self.route_ctx.from;
+        let to = self.route_ctx.to;
+        let current = self.current;
         let baseline_points =
-            route_points_for_port_candidate(&route_candidate_ctx, current, base_offset);
-        let baseline_collisions =
-            port_collision_count(ctx.graph, ctx.nodes, edge_ports, idx, current, ctx.config);
+            route_points_for_port_candidate(self.route_ctx, current, self.base_offset);
+        let baseline_collisions = port_collision_count(
+            ctx.graph,
+            ctx.nodes,
+            self.edge_ports,
+            self.idx,
+            current,
+            ctx.config,
+        );
         let mut best_score = score_port_route_candidate(
             &baseline_points,
             edge,
             ctx.nodes,
             ctx.obstacles,
             ctx.label_obstacles,
-            &existing_segments,
+            self.existing_segments,
             current,
             current,
             baseline_collisions,
         );
         let mut best_port = current;
-        let remote_to = node_center(&to);
-        let remote_from = node_center(&from);
+        let remote_to = node_center(to);
+        let remote_from = node_center(from);
 
         for (start_side, end_side, _) in side_candidates {
-            let start_current = if start_side == current.start_side {
-                current.start_offset
-            } else {
-                ideal_offset_for_side(remote_to, &from, start_side)
-            };
-            let end_current = if end_side == current.end_side {
-                current.end_offset
-            } else {
-                ideal_offset_for_side(remote_from, &to, end_side)
-            };
-            let start_offsets = if is_branching_fan_candidate(
-                &from,
-                &to,
-                ctx.graph.direction,
-                from_forward_branch_count,
-                start_side,
-                end_side,
-            ) {
-                vec![0.0]
-            } else {
-                port_offset_candidates(
-                    &from,
-                    start_side,
-                    start_current,
-                    remote_to,
-                    ctx.config,
-                    offset_limit,
-                )
-            };
-            let end_offsets = port_offset_candidates(
-                &to,
-                end_side,
-                end_current,
-                remote_from,
-                ctx.config,
-                offset_limit,
-            );
+            let (start_offsets, end_offsets) =
+                self.side_pair_offsets(start_side, end_side, remote_to, remote_from);
             for start_offset in &start_offsets {
                 for end_offset in &end_offsets {
                     let candidate_port = EdgePortInfo {
@@ -505,30 +534,7 @@ pub(super) fn refine_flowchart_ports_with_route_candidates(
                         start_offset: *start_offset,
                         end_offset: *end_offset,
                     };
-                    let points = route_points_for_port_candidate(
-                        &route_candidate_ctx,
-                        candidate_port,
-                        base_offset,
-                    );
-                    let collisions = port_collision_count(
-                        ctx.graph,
-                        ctx.nodes,
-                        edge_ports,
-                        idx,
-                        candidate_port,
-                        ctx.config,
-                    );
-                    let score = score_port_route_candidate(
-                        &points,
-                        edge,
-                        ctx.nodes,
-                        ctx.obstacles,
-                        ctx.label_obstacles,
-                        &existing_segments,
-                        current,
-                        candidate_port,
-                        collisions,
-                    );
+                    let score = self.score_candidate(candidate_port);
                     if best_score.hard == 0 && score.hard > 0 {
                         continue;
                     }
@@ -548,10 +554,85 @@ pub(super) fn refine_flowchart_ports_with_route_candidates(
                 }
             }
         }
+        best_port
+    }
 
-        if let Some(port) = edge_ports.get_mut(idx) {
-            *port = best_port;
-        }
-        refined_edges += 1;
+    /// The start and end offsets to try for one side pair. A branching fan
+    /// keeps its start port centred.
+    fn side_pair_offsets(
+        &self,
+        start_side: EdgeSide,
+        end_side: EdgeSide,
+        remote_to: (f32, f32),
+        remote_from: (f32, f32),
+    ) -> (Vec<f32>, Vec<f32>) {
+        let ctx = self.ctx;
+        let from = self.route_ctx.from;
+        let to = self.route_ctx.to;
+        let current = self.current;
+        let start_current = if start_side == current.start_side {
+            current.start_offset
+        } else {
+            ideal_offset_for_side(remote_to, from, start_side)
+        };
+        let end_current = if end_side == current.end_side {
+            current.end_offset
+        } else {
+            ideal_offset_for_side(remote_from, to, end_side)
+        };
+        let start_offsets = if is_branching_fan_candidate(
+            from,
+            to,
+            ctx.graph.direction,
+            self.from_forward_branch_count,
+            start_side,
+            end_side,
+        ) {
+            vec![0.0]
+        } else {
+            port_offset_candidates(
+                from,
+                start_side,
+                start_current,
+                remote_to,
+                ctx.config,
+                self.offset_limit,
+            )
+        };
+        let end_offsets = port_offset_candidates(
+            to,
+            end_side,
+            end_current,
+            remote_from,
+            ctx.config,
+            self.offset_limit,
+        );
+        (start_offsets, end_offsets)
+    }
+
+    /// Routes and scores one candidate port against the current one.
+    fn score_candidate(&self, candidate_port: EdgePortInfo) -> PortRouteScore {
+        let ctx = self.ctx;
+        let points =
+            route_points_for_port_candidate(self.route_ctx, candidate_port, self.base_offset);
+        let collisions = port_collision_count(
+            ctx.graph,
+            ctx.nodes,
+            self.edge_ports,
+            self.idx,
+            candidate_port,
+            ctx.config,
+        );
+        score_port_route_candidate(
+            &points,
+            self.route_ctx.edge,
+            ctx.nodes,
+            ctx.obstacles,
+            ctx.label_obstacles,
+            self.existing_segments,
+            self.current,
+            candidate_port,
+            collisions,
+        )
     }
 }

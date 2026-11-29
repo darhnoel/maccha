@@ -139,6 +139,7 @@ def check_workflows(errors: list[str]) -> None:
     release = read(".github/workflows/release.yml")
     required_ci = [
         "python3 scripts/check_repo.py",
+        "python3 scripts/check_fn_sizes.py",
         "python3 scripts/check_layout_imports.py",
         "docker://rhysd/actionlint:1.7.12",
         "shellcheck scripts/remote-cargo.sh",

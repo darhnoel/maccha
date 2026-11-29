@@ -47,6 +47,8 @@ jobs:
         run: python3 scripts/check_repo.py
       - name: Check source file sizes
         run: python3 scripts/check_file_sizes.py
+      - name: Check function sizes
+        run: python3 scripts/check_fn_sizes.py
       - name: Check layout imports
         run: python3 scripts/check_layout_imports.py
       - run: cargo fmt --all -- --check

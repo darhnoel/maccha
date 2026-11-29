@@ -294,6 +294,61 @@ pub(super) fn render_er_node(
             .max(line_height + 6.0)
     };
 
+    let grid_color = theme.cluster_border.as_str();
+
+    let x = node.x;
+    let y = node.y;
+    let w = node.width;
+    let h = node.height;
+
+    let mut svg = String::new();
+    push_er_node_frame(&mut svg, node, theme, config, &title, header_height);
+
+    if attrs.is_empty() {
+        return svg;
+    }
+
+    let columns = er_column_layout(&attrs, node, theme);
+
+    push_er_grid_lines(&mut svg, node, grid_color, header_height, &columns);
+
+    let mut row_height = line_height;
+    let body_height = (h - header_height).max(line_height);
+    if !attrs.is_empty() {
+        let needed = attrs.len() as f32 * row_height;
+        if needed > body_height {
+            row_height = body_height / attrs.len() as f32;
+        }
+    }
+    for (idx, attr) in attrs.iter().enumerate() {
+        let row_top = y + header_height + idx as f32 * row_height;
+        let row_center = row_top + row_height / 2.0;
+        if idx > 0 {
+            svg.push_str(&format!(
+                "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"1.0\" stroke-opacity=\"0.35\"/>",
+                x,
+                row_top,
+                x + w,
+                row_top,
+                grid_color
+            ));
+        }
+
+        push_er_attribute_row(&mut svg, attr, node, theme, config, &columns, row_center);
+    }
+
+    svg
+}
+
+/// Draws the entity border, header band and centred title.
+fn push_er_node_frame(
+    svg: &mut String,
+    node: &crate::layout::NodeLayout,
+    theme: &Theme,
+    config: &LayoutConfig,
+    title: &str,
+    header_height: f32,
+) {
     let border = node
         .style
         .stroke
@@ -301,10 +356,7 @@ pub(super) fn render_er_node(
         .unwrap_or(&theme.primary_border_color);
     let body_fill = node.style.fill.as_ref().unwrap_or(&theme.background);
     let header_fill = theme.cluster_background.as_str();
-    let grid_color = theme.cluster_border.as_str();
     let header_text_color = theme.primary_text_color.as_str();
-    let name_text_color = theme.primary_text_color.as_str();
-    let type_text_color = theme.line_color.as_str();
 
     let x = node.x;
     let y = node.y;
@@ -312,7 +364,6 @@ pub(super) fn render_er_node(
     let h = node.height;
     let radius = 6.0;
 
-    let mut svg = String::new();
     svg.push_str(&format!(
         "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"{:.2}\" ry=\"{:.2}\" fill=\"{}\" stroke=\"{}\" stroke-width=\"{}\"/>",
         x,
@@ -338,7 +389,7 @@ pub(super) fn render_er_node(
     ));
 
     let header_label = TextBlock {
-        lines: vec![title.clone()],
+        lines: vec![title.to_string()],
         width: 0.0,
         height: 0.0,
     };
@@ -352,16 +403,29 @@ pub(super) fn render_er_node(
         "middle",
         Some(header_text_color),
     ));
+}
 
-    if attrs.is_empty() {
-        return svg;
-    }
+/// Horizontal geometry of an entity body: padding and the optional type column.
+struct ErColumns {
+    pad_x: f32,
+    col_x: f32,
+    show_type_col: bool,
+}
 
+/// Measures the attributes and decides where the type column sits.
+fn er_column_layout(
+    attrs: &[ErAttribute],
+    node: &crate::layout::NodeLayout,
+    theme: &Theme,
+) -> ErColumns {
+    let font_size = theme.font_size;
+    let x = node.x;
+    let w = node.width;
     let pad_x = (font_size * 0.8).max(10.0);
     let mut max_type_width = 0.0f32;
     let mut max_name_width = 0.0f32;
     let mut max_badge_width = 0.0f32;
-    for attr in &attrs {
+    for attr in attrs {
         if !attr.data_type.is_empty()
             && let Some(width) =
                 metrics::measure_text_width(&attr.data_type, font_size, &theme.font_family)
@@ -415,6 +479,25 @@ pub(super) fn render_er_node(
     }
     let show_type_col = type_col_width > 0.0 && col_x < x + w - pad_x - 8.0;
 
+    ErColumns {
+        pad_x,
+        col_x,
+        show_type_col,
+    }
+}
+
+/// Draws the header underline and, when shown, the type column divider.
+fn push_er_grid_lines(
+    svg: &mut String,
+    node: &crate::layout::NodeLayout,
+    grid_color: &str,
+    header_height: f32,
+    columns: &ErColumns,
+) {
+    let x = node.x;
+    let y = node.y;
+    let w = node.width;
+    let h = node.height;
     svg.push_str(&format!(
         "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"1.0\" stroke-opacity=\"0.6\"/>",
         x,
@@ -424,102 +507,96 @@ pub(super) fn render_er_node(
         grid_color
     ));
 
-    if show_type_col {
+    if columns.show_type_col {
         svg.push_str(&format!(
             "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"1.0\" stroke-opacity=\"0.45\"/>",
-            col_x,
+            columns.col_x,
             y + header_height,
-            col_x,
+            columns.col_x,
             y + h,
             grid_color
         ));
     }
+}
 
-    let mut row_height = line_height;
-    let body_height = (h - header_height).max(line_height);
-    if !attrs.is_empty() {
-        let needed = attrs.len() as f32 * row_height;
-        if needed > body_height {
-            row_height = body_height / attrs.len() as f32;
-        }
-    }
-    for (idx, attr) in attrs.iter().enumerate() {
-        let row_top = y + header_height + idx as f32 * row_height;
-        let row_center = row_top + row_height / 2.0;
-        if idx > 0 {
-            svg.push_str(&format!(
-                "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"1.0\" stroke-opacity=\"0.35\"/>",
-                x,
-                row_top,
-                x + w,
-                row_top,
-                grid_color
-            ));
-        }
+/// Draws the key badges, name and type of one attribute row.
+fn push_er_attribute_row(
+    svg: &mut String,
+    attr: &ErAttribute,
+    node: &crate::layout::NodeLayout,
+    theme: &Theme,
+    config: &LayoutConfig,
+    columns: &ErColumns,
+    row_center: f32,
+) {
+    let font_size = theme.font_size;
+    let x = node.x;
+    let w = node.width;
+    let pad_x = columns.pad_x;
+    let show_type_col = columns.show_type_col;
+    let name_text_color = theme.primary_text_color.as_str();
+    let type_text_color = theme.line_color.as_str();
 
-        let mut cursor_x = x + pad_x;
-        for key in attr.keys.iter().take(2) {
-            let fill = match key.as_str() {
-                "PK" => "#1D4ED8",
-                "FK" => "#0F766E",
-                "UK" => "#7C3AED",
-                _ => "#475569",
-            };
-            let (badge_svg, badge_width) = er_badge_svg(
-                cursor_x,
-                row_center,
-                key,
-                font_size,
-                fill,
-                "#FFFFFF",
-                &theme.font_family,
-            );
-            svg.push_str(&badge_svg);
-            cursor_x += badge_width + font_size * 0.4;
-        }
-
-        // Narrow entities may not have enough room for a dedicated type column.
-        // Keep the type inline with the attribute name in that case instead of
-        // silently dropping source content from the rendered SVG.
-        let rendered_name = if show_type_col || attr.data_type.is_empty() {
-            attr.name.clone()
-        } else {
-            format!("{} {}", attr.data_type, attr.name)
+    let mut cursor_x = x + pad_x;
+    for key in attr.keys.iter().take(2) {
+        let fill = match key.as_str() {
+            "PK" => "#1D4ED8",
+            "FK" => "#0F766E",
+            "UK" => "#7C3AED",
+            _ => "#475569",
         };
-        let name_label = TextBlock {
-            lines: vec![rendered_name],
+        let (badge_svg, badge_width) = er_badge_svg(
+            cursor_x,
+            row_center,
+            key,
+            font_size,
+            fill,
+            "#FFFFFF",
+            &theme.font_family,
+        );
+        svg.push_str(&badge_svg);
+        cursor_x += badge_width + font_size * 0.4;
+    }
+
+    // Narrow entities may not have enough room for a dedicated type column.
+    // Keep the type inline with the attribute name in that case instead of
+    // silently dropping source content from the rendered SVG.
+    let rendered_name = if show_type_col || attr.data_type.is_empty() {
+        attr.name.clone()
+    } else {
+        format!("{} {}", attr.data_type, attr.name)
+    };
+    let name_label = TextBlock {
+        lines: vec![rendered_name],
+        width: 0.0,
+        height: 0.0,
+    };
+    svg.push_str(&text_block_svg_anchor(
+        cursor_x,
+        row_center,
+        &name_label,
+        theme,
+        config,
+        "start",
+        Some(name_text_color),
+    ));
+
+    if show_type_col && !attr.data_type.is_empty() {
+        let type_label = TextBlock {
+            lines: vec![attr.data_type.clone()],
             width: 0.0,
             height: 0.0,
         };
         svg.push_str(&text_block_svg_anchor(
-            cursor_x,
+            x + w - pad_x,
             row_center,
-            &name_label,
+            &type_label,
             theme,
             config,
-            "start",
-            Some(name_text_color),
+            "end",
+            Some(type_text_color),
         ));
-
-        if show_type_col && !attr.data_type.is_empty() {
-            let type_label = TextBlock {
-                lines: vec![attr.data_type.clone()],
-                width: 0.0,
-                height: 0.0,
-            };
-            svg.push_str(&text_block_svg_anchor(
-                x + w - pad_x,
-                row_center,
-                &type_label,
-                theme,
-                config,
-                "end",
-                Some(type_text_color),
-            ));
-        }
     }
-
-    svg
 }
 
 #[cfg(test)]

@@ -1,6 +1,4 @@
 {
-  "exceptions": {
-    "src/render/graph.rs": 1601
-  },
+  "exceptions": {},
   "limit": 1000
 }

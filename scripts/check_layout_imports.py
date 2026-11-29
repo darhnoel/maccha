@@ -4,25 +4,35 @@
   check_layout_imports.py [--root DIR]
       Print every violation, then `<N> violations`. Exit 1 if N > 0.
   check_layout_imports.py [--root DIR] --bindings
-      Print one sorted row per (file, homonym it calls):
-      `<file>: <name> -> <defining file>|local|glob:<file>`.
+      Print one sorted row per (file, homonym it uses, binding):
+      `<file>: <name> -> <defining file>|local|glob:<file>|cfg-gated`.
 
 Two rules:
   * A column-0 glob `use` is allowed only in a file of GLOB_ALLOWED (`X/mod.rs`
     matches an entry `X.rs`), a `tests.rs` file, a file under a `tests/`
     directory, or indented inside a module (a test module).
   * A *homonym* is a module-level (column-0) `fn`, `const` or `static` name
-    defined in two or more non-test `src/layout/**/*.rs` files. A file that
-    calls one must define it at column 0 or import it by name, and the named
-    import must not reach it through a glob-importing module (for example
-    `use super::NAME` where the parent has `use child::*`). A path-qualified
-    call (`super::NAME(...)`) that resolves through a glob is also reported.
+    defined in two or more non-test `src/layout/**/*.rs` files. Every use of
+    one must be covered by a definition or a named import in its scope, and
+    the named import must not reach it through a glob-importing module (for
+    example `use super::NAME` where the parent has `use child::*`). A
+    path-qualified use (`super::NAME`, `alias::NAME`) that resolves through a
+    glob is also reported.
 
-A call is `NAME(` (or the bare name, for an all-caps const or static) not
-preceded by `.`, `::` or `fn `; comments, literals and `use` statements are
-not scanned. Resolution follows named `use` re-exports up to depth 5 and
-honours item visibility, so a private item is not seen through a parent's
-glob of its module. Stdlib only.
+A use is the bare name (a call `NAME(`, `NAME::<T>(`, or a value such as
+`.any(NAME)`) not preceded by `.`, `::` or a binding keyword (`fn`, `let`,
+`mut`, `const`, `static`) and not followed by `!`, `::name` or a single `:`.
+Comments, literals and `use` statements are not scanned.
+
+Scope: a block-local item or `use` covers uses in its block; an import inside
+an inline module (`mod tests { }`) covers uses in that module; a column-0
+definition or import covers the whole file. A `#[cfg(...)]`-gated definition
+or import covers only uses under the same cfg (a `cfg(X)` / `cfg(not(X))`
+pair of definitions counts as unconditional).
+
+Resolution follows named `use` re-exports up to depth 5 and honours item
+visibility, so a private item is not seen through a parent's glob of its
+module. Stdlib only.
 
 Exit codes: 0 no violation, 1 violations, 2 tool error.
 """
@@ -66,8 +76,13 @@ _DEF = re.compile(
 )
 _INLINE_MOD = re.compile(r"\bmod\s+(\w+)\s*\{")
 _TOKEN = re.compile(r"\w+|::|[{},*]")
+_CFG = re.compile(r"#\s*\[\s*cfg\s*\(")
 _HOMONYM_KINDS = {"fn", "const", "static"}
-_CAPS = re.compile(r"[A-Z][A-Z0-9_]*$")
+# After a use of NAME: not part of a longer identifier, a macro, a path into NAME, or `NAME: T`.
+_USE_TAIL = r"(?!\w)(?!\s*!)(?!\s*::\s*[A-Za-z_])(?!\s*:(?!:))"
+_BINDING_KEYWORD = re.compile(r"(?<!\w)(?:fn|let|mut|const|static|struct|enum|union|trait|type|mod)$")
+_PATH_BEFORE = re.compile(r"(?<![\w:])((?:\w+\s*::\s*)+)$")
+_WINDOW = 256
 
 
 @dataclass
@@ -77,19 +92,46 @@ class Use:
     vis: str  # "" for private
     name: str | None  # None for a glob
     path: list  # segments, normalised to the file's module scope
+    scope: list  # inline modules the `use` sits in, outermost first
+    block: tuple | None  # (open, close) of the enclosing non-module block, None at module level
+    gate: tuple  # cfg attributes on the `use`
+
+    @property
+    def file_level(self):
+        return self.block is None and not self.scope
 
 
 @dataclass
 class FileInfo:
     rel: str
     module: list
+    text: str
     mask: str
-    defs: dict = field(default_factory=dict)  # column-0 name -> (kind, vis)
+    defs: dict = field(default_factory=dict)  # column-0 name -> (kind, vis), first definition
+    def_gates: dict = field(default_factory=dict)  # column-0 name -> [cfg gate of each definition]
     uses: list = field(default_factory=list)
     inline_mods: list = field(default_factory=list)  # (open, close, name)
+    _local_spans: dict = field(default_factory=dict)
+    _site_gates: dict = field(default_factory=dict)
 
     def inline_scope(self, offset):
         return [name for a, b, name in self.inline_mods if a < offset < b]
+
+    def local_spans(self, name):
+        if name not in self._local_spans:
+            self._local_spans[name] = _block_local_spans(self.mask, name)
+        return self._local_spans[name]
+
+    def site_gates(self, offset):
+        """cfg attributes on every item or block enclosing `offset`."""
+        if offset not in self._site_gates:
+            gates = set()
+            pos = offset
+            while (open_ := _enclosing_open(self.mask, pos)) is not None:
+                gates.update(_gates(self.text, self.mask, _header_start(self.mask, open_), open_))
+                pos = open_
+            self._site_gates[offset] = gates
+        return self._site_gates[offset]
 
 
 def module_path(rel):
@@ -183,37 +225,88 @@ def _normalise(segs, scope):
     return ["self"] + scope[: depth - k] + segs[k:]
 
 
+def _close(mask, open_):
+    """Offset of the bracket closing `mask[open_]`, or None."""
+    depth = 0
+    for j in range(open_, len(mask)):
+        if mask[j] in "([{":
+            depth += 1
+        elif mask[j] in ")]}":
+            depth -= 1
+            if depth == 0:
+                return j
+    return None
+
+
+def _enclosing_open(mask, pos):
+    """Offset of the innermost unclosed `{` before `pos`, or None at top level."""
+    depth = 0
+    for j in range(pos - 1, -1, -1):
+        if mask[j] == "}":
+            depth += 1
+        elif mask[j] == "{":
+            if depth == 0:
+                return j
+            depth -= 1
+    return None
+
+
+def _header_start(mask, pos):
+    """Start of the statement or item header that ends at `pos` (after the last `;`, `{` or `}`)."""
+    return max(mask.rfind(ch, 0, pos) for ch in ";{}") + 1
+
+
+def _gates(text, mask, start, end):
+    """The `#[cfg(...)]` attributes in `text[start:end]`, whitespace removed, sorted."""
+    out = []
+    for m in _CFG.finditer(mask, start, end):
+        close = _close(mask, mask.index("[", m.start()))
+        if close is not None:
+            out.append("".join(text[m.start():close + 1].split()))
+    return tuple(sorted(out))
+
+
+def _gate_ok(gate, site):
+    return set(gate) <= site
+
+
+def _complementary(gates):
+    """True when definitions under `cfg(X)` and `cfg(not(X))` together cover every build."""
+    preds = {g[0][len("#[cfg("):-len(")]")] for g in gates if len(g) == 1}
+    return any(f"not({p})" in preds for p in preds)
+
+
 def parse_file(rel, text):
     try:
         mask = ri.code_mask(text)
     except ValueError as exc:
         raise ValueError(f"{rel}: {exc}") from None
-    info = FileInfo(rel, module_path(rel), mask)
+    info = FileInfo(rel, module_path(rel), text, mask)
     for m in _INLINE_MOD.finditer(mask):
-        open_ = m.end() - 1
-        depth = 0
-        for j in range(open_, len(mask)):
-            if mask[j] == "{":
-                depth += 1
-            elif mask[j] == "}":
-                depth -= 1
-                if depth == 0:
-                    info.inline_mods.append((open_, j, m.group(1)))
-                    break
+        close = _close(mask, m.end() - 1)
+        if close is not None:
+            info.inline_mods.append((m.end() - 1, close, m.group(1)))
+    mod_opens = {a for a, _, _ in info.inline_mods}
     for m in _DEF.finditer(mask):
         info.defs.setdefault(m.group(3), (m.group(2), _vis(m.group(1))))
+        gate = _gates(text, mask, _header_start(mask, m.start()), m.start())
+        info.def_gates.setdefault(m.group(3), []).append(gate)
     for m in _USE.finditer(mask):
         semi = mask.find(";", m.end())
-        if semi < 0:
-            raise ValueError(f"{rel}: line {mask.count(chr(10), 0, m.start()) + 1}: unterminated use")
         line = mask.count("\n", 0, m.start()) + 1
+        if semi < 0:
+            raise ValueError(f"{rel}: line {line}: unterminated use")
         scope = info.inline_scope(m.start())
+        open_ = _enclosing_open(mask, m.start())
+        block = None if open_ is None or open_ in mod_opens else (open_, _close(mask, open_))
+        gate = _gates(text, mask, _header_start(mask, m.start()), m.start())
         try:
             leaves = _parse_tree(_TOKEN.findall(mask[m.end():semi]))
         except ValueError as exc:
             raise ValueError(f"{rel}: line {line}: {exc}") from None
         for name, segs in leaves:
-            info.uses.append(Use(line, not m.group(1), _vis(m.group(2)), name, _normalise(segs, scope)))
+            info.uses.append(Use(line, not m.group(1), _vis(m.group(2)), name,
+                                 _normalise(segs, scope), scope, block, gate))
     return info
 
 
@@ -294,7 +387,7 @@ class Tree:
         name = segs[-1]
         if name in info.defs:
             return rel
-        named = [u for u in info.uses if u.column0 and u.name == name]
+        named = [u for u in info.uses if u.file_level and u.name == name]
         if named:
             if depth >= MAX_DEPTH:
                 return None
@@ -309,15 +402,15 @@ class Tree:
             return False
         if name in info.defs:
             return self.visible(info.defs[name][1], info.module, importer)
-        named = [u for u in info.uses if u.column0 and u.name == name]
+        named = [u for u in info.uses if u.file_level and u.name == name]
         if named:
             return self.visible(named[0].vis, info.module, importer)
         return self.through_globs(info, name, importer, depth, seen)
 
     def through_globs(self, info, name, importer, depth, seen):
-        """Does a column-0 glob of `info`, visible to `importer`, bring `name` into its module?"""
+        """Does a file-level glob of `info`, visible to `importer`, bring `name` into its module?"""
         for u in info.uses:
-            if not u.column0 or u.name is not None or not self.visible(u.vis, info.module, importer):
+            if not u.file_level or u.name is not None or not self.visible(u.vis, info.module, importer):
                 continue
             mod = self.absolute(info.module, u.path)
             rel = self.module_file(mod) if mod is not None else None
@@ -337,53 +430,97 @@ class Tree:
                     found.setdefault(name, []).append(rel)
         return {k: v for k, v in sorted(found.items()) if len(v) > 1}
 
+    def lookup(self, info, ident, offset):
+        """What `ident` binds to at `offset`: ("local"|"path"|"gated"|"none", path or None).
+
+        Innermost scope first: block-local items and imports, then imports of
+        each enclosing inline module (reached from the inner one through its
+        `use super::*`), then column-0 definitions and imports.
+        """
+        site = info.site_gates(offset)
+        gated = False
+        if any(a < offset < b for a, b in info.local_spans(ident)):
+            return "local", None
+        block_uses = [u for u in info.uses if u.name == ident and u.block and u.block[0] < offset < u.block[1]]
+        for u in sorted(block_uses, key=lambda u: u.block[0], reverse=True):
+            if _gate_ok(u.gate, site):
+                return "path", u.path
+            gated = True
+        scope = info.inline_scope(offset)
+        for k in range(len(scope), -1, -1):
+            if k == 0 and ident in info.def_gates:
+                gates = info.def_gates[ident]
+                if any(_gate_ok(g, site) for g in gates) or _complementary(gates):
+                    return "local", None
+                gated = True
+            for u in info.uses:
+                if u.name == ident and u.block is None and u.scope == scope[:k]:
+                    if _gate_ok(u.gate, site):
+                        return "path", u.path
+                    gated = True
+        return ("gated" if gated else "none"), None
+
     def scan(self):
         """(violations, bindings rows) for the whole tree."""
         homonyms = self.homonyms()
-        violations, rows = [], []
+        violations, rows = {}, set()
         for rel in self.layout_files():
             info = self.info(rel)
             if not _glob_allowed(rel):
                 for line in sorted({u.line for u in info.uses if u.column0 and u.name is None}):
-                    violations.append(f"{rel}:{line}: glob import outside a test module")
+                    violations[f"{rel}:{line}: glob import outside a test module"] = None
             code = _blank_uses(info.mask)
-            named = {}
-            for u in info.uses:
-                if u.name is not None:
-                    named.setdefault(u.name, u.path)
             for name in homonyms:
-                caps = bool(_CAPS.match(name))
-                tail = r"(?!\w)" if caps else r"\s*\("
-                lead = r"(?<![\w.:])(?<!fn )(?<!const )(?<!static )(?<!mut )"
-                calls = [m.start() for m in re.finditer(lead + re.escape(name) + tail, code)]
-                if calls:
-                    spans = [] if name in info.defs else _block_local_spans(info.mask, name)
-                    if name in info.defs or all(any(a < c < b for a, b in spans) for c in calls):
-                        rows.append(f"{rel}: {name} -> local")
-                    elif name in named:
-                        got = self.resolve(rel, named[name])
-                        rows.append(f"{rel}: {name} -> {got or 'unresolved'}")
-                        if got is None:
-                            violations.append(f"{rel}: imports homonym `{name}` from "
-                                              f"`{'::'.join(named[name])}`, which does not resolve")
-                        elif got.startswith("glob:"):
-                            violations.append(f"{rel}: imports homonym `{name}` through glob-importing "
-                                              f"{got[5:]}; import it from its defining module")
-                    else:
-                        got = self.resolve(rel, ["self", name])
-                        rows.append(f"{rel}: {name} -> {got or 'unresolved'}")
-                        violations.append(f"{rel}: calls homonym `{name}` with no local definition "
-                                          f"and no named import")
-                qualified = re.compile(r"(?<![\w:])((?:\w+\s*::\s*)+)" + re.escape(name) + tail)
-                for m in qualified.finditer(code):
-                    segs = re.findall(r"\w+", m.group(1)) + [name]
-                    got = self.resolve(rel, _normalise(segs, info.inline_scope(m.start())))
-                    if got and got.startswith("glob:"):
-                        msg = (f"{rel}: calls homonym `{name}` through glob-importing {got[5:]}; "
-                               f"import it from its defining module")
-                        if msg not in violations:
-                            violations.append(msg)
-        return violations, sorted(rows)
+                for m in re.finditer(r"(?<![\w'])" + re.escape(name) + _USE_TAIL, code):
+                    window = code[max(0, m.start() - _WINDOW):m.start()]
+                    before = window.rstrip()
+                    if before.endswith(".") or _BINDING_KEYWORD.search(before):
+                        continue
+                    path = _PATH_BEFORE.search(window) if before.endswith("::") else None
+                    if before.endswith("::"):
+                        if path:
+                            self._qualified(info, name, re.findall(r"\w+", path.group(1)), m.start(), violations)
+                        continue
+                    self._unqualified(info, name, m.start(), violations, rows)
+        return list(violations), sorted(rows)
+
+    def _unqualified(self, info, name, offset, violations, rows):
+        rel = info.rel
+        kind, path = self.lookup(info, name, offset)
+        if kind == "local":
+            rows.add(f"{rel}: {name} -> local")
+        elif kind == "path":
+            got = self.resolve(rel, path)
+            # An import of the file's own definition (a test module's `use super::NAME`) is local.
+            rows.add(f"{rel}: {name} -> {'local' if got == rel else got or 'unresolved'}")
+            if got is None:
+                violations[f"{rel}: imports homonym `{name}` from `{'::'.join(path)}`, which does not resolve"] = None
+            elif got.startswith("glob:"):
+                violations[f"{rel}: imports homonym `{name}` through glob-importing {got[5:]}; "
+                           f"import it from its defining module"] = None
+        elif kind == "gated":
+            rows.add(f"{rel}: {name} -> cfg-gated")
+            violations[f"{rel}: calls homonym `{name}` where its only definition or named import "
+                       f"is cfg-gated"] = None
+        else:
+            got = self.resolve(rel, ["self", name])
+            rows.add(f"{rel}: {name} -> {got or 'unresolved'}")
+            violations[f"{rel}: calls homonym `{name}` with no local definition and no named import"] = None
+
+    def _qualified(self, info, name, prefix, offset, violations):
+        """`prefix::name`: resolve the first segment through the imports in scope, then the path."""
+        if prefix[0] not in ("self", "super", "crate"):
+            kind, path = self.lookup(info, prefix[0], offset)
+            if kind == "path":
+                segs = path + prefix[1:] + [name]
+            else:
+                segs = prefix + [name]
+        else:
+            segs = _normalise(prefix + [name], info.inline_scope(offset))
+        got = self.resolve(info.rel, segs)
+        if got and got.startswith("glob:"):
+            violations[f"{info.rel}: calls homonym `{name}` through glob-importing {got[5:]}; "
+                       f"import it from its defining module"] = None
 
 
 def _block_local_spans(mask, name):
@@ -391,29 +528,14 @@ def _block_local_spans(mask, name):
     spans = []
     pattern = rf"^[ \t]+(?:{_VIS})?(?:(?:const|async|unsafe|extern)\s+)*(?:fn|const|static)\s+(?:mut\s+)?{re.escape(name)}\b"
     for m in re.finditer(pattern, mask, re.M):
-        depth, open_ = 0, None
-        for j in range(m.start() - 1, -1, -1):
-            if mask[j] == "}":
-                depth += 1
-            elif mask[j] == "{":
-                if depth == 0:
-                    open_ = j
-                    break
-                depth -= 1
+        open_ = _enclosing_open(mask, m.start())
         if open_ is None:
             continue
-        head_start = max(mask.rfind(ch, 0, open_) for ch in ";{}") + 1
-        if re.search(r"\b(?:impl|trait)\b", mask[head_start:open_]):
+        if re.search(r"\b(?:impl|trait)\b", mask[_header_start(mask, open_):open_]):
             continue
-        depth = 0
-        for j in range(open_, len(mask)):
-            if mask[j] == "{":
-                depth += 1
-            elif mask[j] == "}":
-                depth -= 1
-                if depth == 0:
-                    spans.append((open_, j))
-                    break
+        close = _close(mask, open_)
+        if close is not None:
+            spans.append((open_, close))
     return spans
 
 

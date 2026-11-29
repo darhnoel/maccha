@@ -160,6 +160,91 @@ class ViolationsTest(TreeTest):
         self.assertEqual(cli.homonyms(root), {"seg": ["src/layout/a.rs", "src/layout/b/mod.rs"]})
 
 
+CALL_VIA_GLOB = "src/layout/sequence.rs: calls homonym `seg` with no local definition and no named import"
+
+
+class ScopeTest(TreeTest):
+    """Fix round 1: imports and definitions cover only the uses in their scope."""
+
+    GLOB_CHILD = {"mod.rs": "mod a;\nmod b;\nmod sequence;\nuse a::*;\n", "a.rs": "pub(super) fn seg() {}\n",
+                  "b.rs": "pub(super) fn seg() {}\n"}
+
+    def child(self, text):
+        return self.tree({**self.GLOB_CHILD, "sequence.rs": "use super::*;\n" + text})
+
+    def test_test_module_import_does_not_cover_a_non_test_call(self):  # F1
+        root = self.child("fn x() { seg() }\n#[cfg(test)]\nmod tests {\n    use super::super::b::seg;\n"
+                          "    fn t() { seg() }\n}\n")
+        self.assertEqual(cli.violations(root), [CALL_VIA_GLOB])
+        self.assertEqual(cli.bindings(root), ["src/layout/sequence.rs: seg -> glob:src/layout/sequence.rs",
+                                              "src/layout/sequence.rs: seg -> src/layout/b.rs"])
+
+    def test_function_local_import_covers_its_block_only(self):  # F1
+        root = self.child("fn x() {\n    use super::b::seg;\n    seg();\n}\nfn y() { seg() }\n")
+        self.assertEqual(cli.violations(root), [CALL_VIA_GLOB])
+        root = self.child("fn x() {\n    use super::b::seg;\n    seg();\n}\n")
+        self.assertEqual(cli.violations(root), [])
+        self.assertEqual(cli.bindings(root), ["src/layout/sequence.rs: seg -> src/layout/b.rs"])
+
+    def test_cfg_gated_import_does_not_cover_an_unconditional_call(self):  # F1
+        gated = "src/layout/sequence.rs: calls homonym `seg` where its only definition or named import is cfg-gated"
+        for cfg in ("test", "debug_assertions"):
+            root = self.child(f"#[cfg({cfg})]\nuse super::b::seg;\nfn x() {{ seg() }}\n")
+            self.assertEqual(cli.violations(root), [gated], cfg)
+            self.assertEqual(cli.bindings(root), ["src/layout/sequence.rs: seg -> cfg-gated"])
+
+    def test_cfg_gated_import_covers_a_call_under_the_same_cfg(self):  # F1
+        root = self.child("#[cfg(test)]\nuse super::b::seg;\n#[cfg(test)]\nmod tests {\n    use super::*;\n"
+                          "    fn t() { seg() }\n}\n")
+        self.assertEqual(cli.violations(root), [])
+        self.assertEqual(cli.bindings(root), ["src/layout/sequence.rs: seg -> src/layout/b.rs"])
+
+    def test_cfg_gated_local_definition(self):  # F1
+        gated = "src/layout/sequence.rs: calls homonym `seg` where its only definition or named import is cfg-gated"
+        root = self.child("#[cfg(debug_assertions)]\nfn seg() {}\nfn x() { seg() }\n")
+        self.assertEqual(cli.violations(root), [gated])
+        root = self.child("#[cfg(debug_assertions)]\nfn seg() {}\n#[cfg(not(debug_assertions))]\nfn seg() {}\n"
+                          "fn x() { seg() }\n")
+        self.assertEqual(cli.violations(root), [])
+        self.assertEqual(cli.bindings(root), ["src/layout/sequence.rs: seg -> local"])
+
+    def test_test_module_import_of_own_definition_is_local(self):
+        # m2: flowchart/finalize.rs's test module has `use super::segment_intersects_rect;`.
+        root = self.child("fn seg() {}\nfn x() { seg() }\nmod tests {\n    use super::seg;\n    fn t() { seg() }\n}\n")
+        self.assertEqual(cli.violations(root), [])
+        self.assertEqual(cli.bindings(root), ["src/layout/sequence.rs: seg -> local"])
+
+    def test_turbofish_call(self):  # F2
+        root = self.child("fn x() { seg::<f32>(1.0) }\n")
+        self.assertEqual(cli.violations(root), [CALL_VIA_GLOB])
+        root = self.tree({**self.GLOB_CHILD, "sequence.rs": "fn x() { super::seg :: < Vec<f32> > (1.0) }\n"})
+        self.assertEqual(cli.violations(root), [
+            "src/layout/sequence.rs: calls homonym `seg` through glob-importing src/layout/mod.rs; "
+            "import it from its defining module"])
+
+    def test_module_alias_qualified_call(self):  # F3
+        msg = ("src/layout/sequence.rs: calls homonym `seg` through glob-importing src/layout/mod.rs; "
+               "import it from its defining module")
+        for head in ("use crate::layout;\n", "use super::super::layout as l;\n", "use super as l;\n"):
+            call = "layout" if "as l" not in head else "l"
+            root = self.tree({**self.GLOB_CHILD, "sequence.rs": f"{head}fn x() {{ {call}::seg() }}\n"})
+            self.assertEqual(cli.violations(root), [msg], head)
+        root = self.tree({**self.GLOB_CHILD, "sequence.rs": "use super::b as l;\nfn x() { l::seg() }\n"})
+        self.assertEqual(cli.violations(root), [])
+
+    def test_value_use(self):  # F4
+        for body in ("fn x(v: &[P]) -> bool { v.iter().any(seg) }\n", "fn x() { let f = seg; f() }\n"):
+            root = self.child(body)
+            self.assertEqual(cli.violations(root), [CALL_VIA_GLOB], body)
+        root = self.tree({**self.GLOB_CHILD, "sequence.rs": "fn x() { let f = super::seg; }\n"})
+        self.assertEqual(len(cli.violations(root)), 1)
+
+    def test_value_use_exclusions(self):  # F4: fields, bindings, methods and paths are not uses
+        root = self.child("struct S { seg: f32 }\nfn x(s: S, seg: u8) { let seg = s.seg; let t = S { seg: 1.0 };"
+                          " s . seg(); seg!(); seg::inner(); Foo::seg(); }\n")
+        self.assertEqual(cli.violations(root), [])
+
+
 class ResolveTest(TreeTest):
     def test_resolve_forms(self):
         root = self.tree({**GLOB_PARENT, "c.rs": ""})

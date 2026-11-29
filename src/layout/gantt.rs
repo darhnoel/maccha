@@ -153,18 +153,25 @@ fn task_label(text: &str, theme: &Theme, config: &LayoutConfig) -> TextBlock {
     measure_label_with_font_size(text, font_size, config, false, theme.font_family.as_str())
 }
 
-pub(super) fn compute_gantt_layout(graph: &Graph, theme: &Theme, config: &LayoutConfig) -> Layout {
-    let padding = theme.font_size * 1.25;
-    let row_height = (theme.font_size * 1.5).max(theme.font_size + 8.0);
-    let label_gap = theme.font_size * 1.05;
-    let default_duration = 3.0_f32;
+/// A task as laid out in time: label, start, duration, status, section.
+type ComputedGanttTask = (
+    String,
+    f32,
+    f32,
+    Option<crate::ir::GanttStatus>,
+    Option<String>,
+);
 
-    let title = graph
-        .gantt_title
-        .as_ref()
-        .map(|t| measure_label(t, theme, config));
-    let title_height = title.as_ref().map(|t| t.height + padding).unwrap_or(0.0);
+/// The tasks resolved to start/duration, with the overall time range.
+struct GanttTiming {
+    computed: Vec<ComputedGanttTask>,
+    time_start: f32,
+    time_end: f32,
+    has_dates: bool,
+}
 
+/// The widest task label and the widest section label.
+fn measure_gantt_label_widths(graph: &Graph, theme: &Theme, config: &LayoutConfig) -> (f32, f32) {
     let mut task_label_width = 0.0_f32;
     let mut section_label_width = 0.0_f32;
     for task in &graph.gantt_tasks {
@@ -176,20 +183,12 @@ pub(super) fn compute_gantt_layout(graph: &Graph, theme: &Theme, config: &Layout
         }
     }
     task_label_width = task_label_width.max(theme.font_size * 6.5);
+    (task_label_width, section_label_width)
+}
 
-    let label_x = padding;
-    let section_task_gap = if section_label_width > 0.0 {
-        theme.font_size * 0.8
-    } else {
-        0.0
-    };
-    let label_width = section_label_width + section_task_gap + task_label_width;
-    let section_label_x = label_x;
-    let task_label_x = label_x + section_label_width + section_task_gap;
-    let chart_x = padding + label_width + label_gap;
-    let chart_y = title_height + padding;
-    let chart_width = theme.font_size * 26.0;
-
+/// Resolves each task's start (explicit date, `after` dependency, or the
+/// running cursor) and duration, and the time range they span.
+fn compute_gantt_timing(graph: &Graph, default_duration: f32) -> GanttTiming {
     let mut parsed_starts: HashMap<String, f32> = HashMap::new();
     let mut origin: Option<f32> = None;
     for task in &graph.gantt_tasks {
@@ -249,9 +248,22 @@ pub(super) fn compute_gantt_layout(graph: &Graph, theme: &Theme, config: &Layout
     if (time_end - time_start).abs() < 0.01 {
         time_end = time_start + 1.0;
     }
-    let time_span = (time_end - time_start).max(1.0);
-    let time_scale = chart_width / time_span;
+    GanttTiming {
+        computed,
+        time_start,
+        time_end,
+        has_dates,
+    }
+}
 
+/// Five axis ticks from `time_start` across the time span.
+fn build_gantt_ticks(
+    time_start: f32,
+    time_span: f32,
+    chart_x: f32,
+    time_scale: f32,
+    has_dates: bool,
+) -> Vec<GanttTick> {
     let mut ticks: Vec<GanttTick> = Vec::new();
     let tick_count = 4;
     for i in 0..=tick_count {
@@ -264,13 +276,38 @@ pub(super) fn compute_gantt_layout(graph: &Graph, theme: &Theme, config: &Layout
         };
         ticks.push(GanttTick { x, label });
     }
+    ticks
+}
 
-    let compact = graph
-        .gantt_display_mode
-        .as_deref()
-        .map(|m| m.eq_ignore_ascii_case("compact"))
-        .unwrap_or(false);
+/// The layout inputs the section and task row pass reads.
+struct GanttRowCtx<'a> {
+    theme: &'a Theme,
+    config: &'a LayoutConfig,
+    row_height: f32,
+    chart_x: f32,
+    chart_y: f32,
+    time_start: f32,
+    time_scale: f32,
+    compact: bool,
+}
 
+/// Stacks section bands and task bars row by row (packing tasks into shared
+/// lanes in compact mode). Returns the sections, tasks and the final y.
+fn layout_gantt_rows(
+    graph: &Graph,
+    computed: &[ComputedGanttTask],
+    ctx: &GanttRowCtx,
+) -> (Vec<GanttSectionLayout>, Vec<GanttTaskLayout>, f32) {
+    let GanttRowCtx {
+        theme,
+        config,
+        row_height,
+        chart_x,
+        chart_y,
+        time_start,
+        time_scale,
+        compact,
+    } = *ctx;
     let palette = gantt_palette(theme);
     let section_palette = gantt_section_palette(theme, &graph.gantt_sections);
     let mut current_section: Option<String> = None;
@@ -363,9 +400,13 @@ pub(super) fn compute_gantt_layout(graph: &Graph, theme: &Theme, config: &Layout
         let height = (y - sections[prev_idx].y).max(row_height);
         sections[prev_idx].height = height;
     }
+    (sections, tasks, y)
+}
 
+/// Half the widest tick label, at the tick font size.
+fn max_gantt_tick_half_width(ticks: &[GanttTick], theme: &Theme, config: &LayoutConfig) -> f32 {
     let tick_font = theme.font_size * 0.8;
-    let max_tick_half_width = ticks
+    ticks
         .iter()
         .map(|tick| {
             measure_label_with_font_size(
@@ -378,7 +419,69 @@ pub(super) fn compute_gantt_layout(graph: &Graph, theme: &Theme, config: &Layout
             .width
                 / 2.0
         })
-        .fold(0.0_f32, f32::max);
+        .fold(0.0_f32, f32::max)
+}
+
+pub(super) fn compute_gantt_layout(graph: &Graph, theme: &Theme, config: &LayoutConfig) -> Layout {
+    let padding = theme.font_size * 1.25;
+    let row_height = (theme.font_size * 1.5).max(theme.font_size + 8.0);
+    let label_gap = theme.font_size * 1.05;
+    let default_duration = 3.0_f32;
+
+    let title = graph
+        .gantt_title
+        .as_ref()
+        .map(|t| measure_label(t, theme, config));
+    let title_height = title.as_ref().map(|t| t.height + padding).unwrap_or(0.0);
+
+    let (task_label_width, section_label_width) = measure_gantt_label_widths(graph, theme, config);
+
+    let label_x = padding;
+    let section_task_gap = if section_label_width > 0.0 {
+        theme.font_size * 0.8
+    } else {
+        0.0
+    };
+    let label_width = section_label_width + section_task_gap + task_label_width;
+    let section_label_x = label_x;
+    let task_label_x = label_x + section_label_width + section_task_gap;
+    let chart_x = padding + label_width + label_gap;
+    let chart_y = title_height + padding;
+    let chart_width = theme.font_size * 26.0;
+
+    let GanttTiming {
+        computed,
+        time_start,
+        time_end,
+        has_dates,
+    } = compute_gantt_timing(graph, default_duration);
+    let time_span = (time_end - time_start).max(1.0);
+    let time_scale = chart_width / time_span;
+
+    let ticks = build_gantt_ticks(time_start, time_span, chart_x, time_scale, has_dates);
+
+    let compact = graph
+        .gantt_display_mode
+        .as_deref()
+        .map(|m| m.eq_ignore_ascii_case("compact"))
+        .unwrap_or(false);
+
+    let (sections, tasks, y) = layout_gantt_rows(
+        graph,
+        &computed,
+        &GanttRowCtx {
+            theme,
+            config,
+            row_height,
+            chart_x,
+            chart_y,
+            time_start,
+            time_scale,
+            compact,
+        },
+    );
+
+    let max_tick_half_width = max_gantt_tick_half_width(&ticks, theme, config);
     let axis_pad = row_height * 0.9 + theme.font_size;
     let height = y + padding + axis_pad;
     let label_overflow = if compact {

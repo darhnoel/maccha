@@ -1,0 +1,170 @@
+//! Golden behaviour harness for `mermaidrs::config::load_config_with_theme`.
+//!
+//! Record the base behaviour, then check a refactor against it:
+//!
+//! ```text
+//! MERMAIDRS_CONFIG_GOLDEN=record cargo test --locked --test config_golden -- --ignored
+//! MERMAIDRS_CONFIG_GOLDEN=check  cargo test --locked --test config_golden -- --ignored
+//! ```
+//!
+//! Each input's `{:#?}` result (the `Config`, or the error chain's `Display`
+//! texts) goes to `target/m25/config-golden/<input>.txt`. The recorded files
+//! are not committed. The corpus is built by `config_golden/corpus.rs`.
+
+#[path = "config_golden/corpus.rs"]
+mod corpus;
+
+use corpus::{FileSpec, Input};
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+const ENV: &str = "MERMAIDRS_CONFIG_GOLDEN";
+
+fn golden_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("target/m25/config-golden")
+}
+
+fn scratch_dir() -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("mermaidrs-config-golden-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("create scratch dir");
+    dir
+}
+
+/// Run one input through the loader and render the outcome.
+fn evaluate(input: &Input, scratch: &Path) -> String {
+    let path = match &input.file {
+        FileSpec::NoFile => None,
+        FileSpec::Text(text) => {
+            let path = scratch.join(format!("{}.json", input.name));
+            std::fs::write(&path, text).expect("write input file");
+            Some(path)
+        }
+        FileSpec::Missing => Some(scratch.join("does-not-exist.json")),
+    };
+    let result =
+        mermaidrs::config::load_config_with_theme(path.as_deref(), input.cli_theme.as_deref())
+            .map_err(|err| err.chain().map(|e| e.to_string()).collect::<Vec<_>>());
+    let mut out = format!("{result:#?}");
+    out.push('\n');
+    out
+}
+
+fn mode() -> Option<String> {
+    std::env::var(ENV).ok()
+}
+
+#[test]
+#[ignore = "run with MERMAIDRS_CONFIG_GOLDEN=record"]
+fn config_golden_record() {
+    if mode().as_deref() != Some("record") {
+        eprintln!("skipping: set {ENV}=record");
+        return;
+    }
+    let (inputs, coverage) = corpus::build();
+    let dir = golden_dir();
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).expect("clear golden dir");
+    }
+    std::fs::create_dir_all(&dir).expect("create golden dir");
+    let scratch = scratch_dir();
+    for input in &inputs {
+        std::fs::write(
+            dir.join(format!("{}.txt", input.name)),
+            evaluate(input, &scratch),
+        )
+        .expect("write golden file");
+    }
+    let _ = std::fs::remove_dir_all(&scratch);
+
+    let mut table = format!(
+        "inputs: {}\nfield paths: {}\n\n",
+        inputs.len(),
+        coverage.len()
+    );
+    for (path, count) in &coverage {
+        table.push_str(&format!("{count:>3}  {path}\n"));
+    }
+    std::fs::write(
+        dir.parent().unwrap().join("config-golden-coverage.txt"),
+        table,
+    )
+    .expect("write coverage table");
+    eprintln!("recorded {} inputs into {}", inputs.len(), dir.display());
+}
+
+#[test]
+#[ignore = "run with MERMAIDRS_CONFIG_GOLDEN=check"]
+fn config_refactor_matches_golden() {
+    if mode().as_deref() != Some("check") {
+        eprintln!("skipping: set {ENV}=check");
+        return;
+    }
+    let (inputs, _) = corpus::build();
+    let dir = golden_dir();
+    let recorded: BTreeSet<String> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|err| panic!("cannot read {}: {err}", dir.display()))
+        .map(|entry| {
+            entry
+                .expect("dir entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    let scratch = scratch_dir();
+    let mut expected_names = BTreeSet::new();
+    let mut mismatches = Vec::new();
+    let mut missing = Vec::new();
+    for input in &inputs {
+        let file = format!("{}.txt", input.name);
+        expected_names.insert(file.clone());
+        let actual = evaluate(input, &scratch);
+        match std::fs::read_to_string(dir.join(&file)) {
+            Ok(golden) if golden == actual => {}
+            Ok(_) => mismatches.push(input.name.clone()),
+            Err(_) => missing.push(input.name.clone()),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&scratch);
+    let extra: Vec<&String> = recorded.difference(&expected_names).collect();
+    assert!(
+        mismatches.is_empty() && missing.is_empty() && extra.is_empty(),
+        "config golden check failed\nmismatching ({}): {mismatches:#?}\nmissing ({}): {missing:#?}\nextra ({}): {extra:#?}",
+        mismatches.len(),
+        missing.len(),
+        extra.len()
+    );
+    eprintln!(
+        "config golden: {} inputs, all byte-identical to {}",
+        inputs.len(),
+        dir.display()
+    );
+}
+
+/// Always-on guard: the generator must reach every `ConfigFile` struct and
+/// give every field at least the four required forms.
+#[test]
+fn corpus_covers_every_config_file_field() {
+    let structs = corpus::parse_structs();
+    let paths = corpus::field_paths(&structs);
+    let (_, coverage) = corpus::build();
+    assert_eq!(
+        structs["ConfigFile"].fields.len(),
+        12,
+        "ConfigFile field count changed; check the generator"
+    );
+    let reached: BTreeSet<&str> = std::iter::once("ConfigFile")
+        .chain(paths.iter().map(|p| p.field.ty.as_str()))
+        .collect();
+    for name in structs.keys() {
+        assert!(
+            reached.contains(name.as_str()),
+            "struct {name} is not reachable from ConfigFile"
+        );
+    }
+    let declared: usize = structs.values().map(|s| s.fields.len()).sum();
+    assert_eq!(declared, paths.len(), "every declared field has one path");
+    for (path, count) in &coverage {
+        assert!(*count >= 4, "{path} has only {count} inputs");
+    }
+}

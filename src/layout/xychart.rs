@@ -1,4 +1,5 @@
 use super::*;
+use crate::ir::XYChartData;
 
 /// Number of decimals needed so that `step`-spaced tick labels stay distinct.
 fn tick_decimals(step: f32) -> usize {
@@ -17,55 +18,9 @@ fn tick_decimals(step: f32) -> usize {
     decimals
 }
 
-pub(super) fn compute_xychart_layout(
-    graph: &Graph,
-    theme: &Theme,
-    config: &LayoutConfig,
-) -> Layout {
-    let data = &graph.xychart;
-    let padding = 40.0;
-    let y_axis_width = 60.0;
-    let category_blocks: Vec<_> = data
-        .x_axis_categories
-        .iter()
-        .map(|category| measure_label(category, theme, config))
-        .collect();
-    let x_axis_label = data
-        .x_axis_label
-        .as_ref()
-        .map(|label| measure_label(label, theme, config));
-    let category_height = category_blocks
-        .iter()
-        .map(|block| block.height)
-        .fold(0.0_f32, f32::max);
-    let x_axis_height = (category_height
-        + 16.0
-        + x_axis_label
-            .as_ref()
-            .map(|label| label.height + 10.0)
-            .unwrap_or(0.0))
-    .max(40.0);
-    let title = data.title.as_ref().map(|t| measure_label(t, theme, config));
-    // Size the title band from the measured (possibly wrapped) title so long
-    // titles do not overlap the plot area.
-    let title_height = title
-        .as_ref()
-        .map(|t| (t.height + 12.0).max(30.0))
-        .unwrap_or(0.0);
-
-    let measured_category_width = category_blocks
-        .windows(2)
-        .map(|pair| pair[0].width / 2.0 + pair[1].width / 2.0 + 12.0)
-        .fold(0.0_f32, f32::max);
-    let plot_width = 400.0_f32.max(measured_category_width * category_blocks.len().max(1) as f32);
-    let plot_height = 250.0;
-
-    let width = padding * 2.0 + y_axis_width + plot_width;
-    let height = padding * 2.0 + title_height + plot_height + x_axis_height;
-
-    let plot_x = padding + y_axis_width;
-    let plot_y = padding + title_height;
-
+/// The y-axis minimum and the (non-degenerate) span, from the explicit axis
+/// range or else the finite series values.
+fn y_axis_range(data: &XYChartData) -> (f32, f32) {
     // Find min/max values
     let all_values: Vec<f32> = data
         .series
@@ -88,32 +43,38 @@ pub(super) fn compute_xychart_layout(
     } else {
         raw_range
     };
+    (min_val, range)
+}
 
-    // Number of categories
-    let num_categories = data
-        .x_axis_categories
-        .len()
-        .max(
-            data.series
-                .iter()
-                .map(|s| s.values.len())
-                .max()
-                .unwrap_or(0),
-        )
-        .max(1);
+/// The plot rectangle, value scale and per-category bar geometry shared by
+/// the series passes.
+#[derive(Clone, Copy)]
+struct XyPlotGeometry {
+    plot_x: f32,
+    plot_y: f32,
+    plot_height: f32,
+    min_val: f32,
+    range: f32,
+    bar_group_width: f32,
+    bar_padding: f32,
+    bar_width: f32,
+}
 
-    let bar_group_width = plot_width / num_categories as f32;
-    let bar_padding = bar_group_width * 0.1;
-
-    // Count bar series for width calculation
-    let bar_count = data
-        .series
-        .iter()
-        .filter(|s| s.kind == crate::ir::XYSeriesKind::Bar)
-        .count()
-        .max(1);
-    let bar_width = (bar_group_width - bar_padding * 2.0) / bar_count as f32;
-
+/// Lays out every series as bars or a polyline, in series order.
+fn build_series_layouts(
+    data: &XYChartData,
+    geom: &XyPlotGeometry,
+) -> (Vec<XYChartBarLayout>, Vec<XYChartLineLayout>) {
+    let XyPlotGeometry {
+        plot_x,
+        plot_y,
+        plot_height,
+        min_val,
+        range,
+        bar_group_width,
+        bar_padding,
+        bar_width,
+    } = *geom;
     let colors = [
         "#4e79a7".to_string(),
         "#f28e2c".to_string(),
@@ -180,29 +141,146 @@ pub(super) fn compute_xychart_layout(
             }
         }
     }
+    (bars, lines)
+}
 
-    // X-axis categories
-    let x_axis_categories: Vec<(String, f32)> = data
-        .x_axis_categories
+/// X-axis category labels with their centre x.
+fn build_x_axis_categories(
+    data: &XYChartData,
+    plot_x: f32,
+    bar_group_width: f32,
+) -> Vec<(String, f32)> {
+    data.x_axis_categories
         .iter()
         .enumerate()
         .map(|(i, cat)| {
             let x = plot_x + i as f32 * bar_group_width + bar_group_width / 2.0;
             (cat.clone(), x)
         })
-        .collect();
+        .collect()
+}
 
-    // Y-axis ticks
+/// Five evenly spaced y-axis tick labels with their y positions.
+fn build_y_axis_ticks(
+    plot_y: f32,
+    plot_height: f32,
+    min_val: f32,
+    range: f32,
+) -> Vec<(String, f32)> {
     let num_ticks = 5;
     let tick_step = range / num_ticks as f32;
     let decimals = tick_decimals(tick_step);
-    let y_axis_ticks: Vec<(String, f32)> = (0..=num_ticks)
+    (0..=num_ticks)
         .map(|i| {
             let value = min_val + (i as f32 / num_ticks as f32) * range;
             let y = plot_y + plot_height - (i as f32 / num_ticks as f32) * plot_height;
             (format!("{:.*}", decimals, value), y)
         })
+        .collect()
+}
+
+/// Per-category group width, the padding inside a group and the width of one
+/// bar, for `plot_width` split over the categories.
+fn bar_group_geometry(data: &XYChartData, plot_width: f32) -> (f32, f32, f32) {
+    // Number of categories
+    let num_categories = data
+        .x_axis_categories
+        .len()
+        .max(
+            data.series
+                .iter()
+                .map(|s| s.values.len())
+                .max()
+                .unwrap_or(0),
+        )
+        .max(1);
+
+    let bar_group_width = plot_width / num_categories as f32;
+    let bar_padding = bar_group_width * 0.1;
+
+    // Count bar series for width calculation
+    let bar_count = data
+        .series
+        .iter()
+        .filter(|s| s.kind == crate::ir::XYSeriesKind::Bar)
+        .count()
+        .max(1);
+    let bar_width = (bar_group_width - bar_padding * 2.0) / bar_count as f32;
+    (bar_group_width, bar_padding, bar_width)
+}
+
+pub(super) fn compute_xychart_layout(
+    graph: &Graph,
+    theme: &Theme,
+    config: &LayoutConfig,
+) -> Layout {
+    let data = &graph.xychart;
+    let padding = 40.0;
+    let y_axis_width = 60.0;
+    let category_blocks: Vec<_> = data
+        .x_axis_categories
+        .iter()
+        .map(|category| measure_label(category, theme, config))
         .collect();
+    let x_axis_label = data
+        .x_axis_label
+        .as_ref()
+        .map(|label| measure_label(label, theme, config));
+    let category_height = category_blocks
+        .iter()
+        .map(|block| block.height)
+        .fold(0.0_f32, f32::max);
+    let x_axis_height = (category_height
+        + 16.0
+        + x_axis_label
+            .as_ref()
+            .map(|label| label.height + 10.0)
+            .unwrap_or(0.0))
+    .max(40.0);
+    let title = data.title.as_ref().map(|t| measure_label(t, theme, config));
+    // Size the title band from the measured (possibly wrapped) title so long
+    // titles do not overlap the plot area.
+    let title_height = title
+        .as_ref()
+        .map(|t| (t.height + 12.0).max(30.0))
+        .unwrap_or(0.0);
+
+    let measured_category_width = category_blocks
+        .windows(2)
+        .map(|pair| pair[0].width / 2.0 + pair[1].width / 2.0 + 12.0)
+        .fold(0.0_f32, f32::max);
+    let plot_width = 400.0_f32.max(measured_category_width * category_blocks.len().max(1) as f32);
+    let plot_height = 250.0;
+
+    let width = padding * 2.0 + y_axis_width + plot_width;
+    let height = padding * 2.0 + title_height + plot_height + x_axis_height;
+
+    let plot_x = padding + y_axis_width;
+    let plot_y = padding + title_height;
+
+    let (min_val, range) = y_axis_range(data);
+
+    let (bar_group_width, bar_padding, bar_width) = bar_group_geometry(data, plot_width);
+
+    let (bars, lines) = build_series_layouts(
+        data,
+        &XyPlotGeometry {
+            plot_x,
+            plot_y,
+            plot_height,
+            min_val,
+            range,
+            bar_group_width,
+            bar_padding,
+            bar_width,
+        },
+    );
+
+    // X-axis categories
+    let x_axis_categories = build_x_axis_categories(data, plot_x, bar_group_width);
+
+    // Y-axis ticks
+    let y_axis_ticks = build_y_axis_ticks(plot_y, plot_height, min_val, range);
 
     let y_axis_label = data
         .y_axis_label

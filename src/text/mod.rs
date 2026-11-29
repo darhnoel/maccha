@@ -12,12 +12,21 @@
 //!   `fast_metrics` is set.
 //! * `unicode_width`: codepoint and grapheme-cluster width classification
 //!   (narrow, wide, emoji) shared by the other two.
+//! * `script` and `resolve`: which font draws each part of a non-ASCII line
+//!   ([`resolve_fonts_for`] is the public view); `segment`: grapheme
+//!   boundaries.
 
 pub(crate) mod fonts;
 pub(crate) mod metrics;
+pub(crate) mod resolve;
 pub(crate) mod scope;
+pub(crate) mod script;
+pub(crate) mod segment;
+#[cfg(test)]
+mod test_support;
 pub(crate) mod unicode_width;
 pub(crate) mod width;
 
 pub use fonts::{FontSet, FontSetBuilder};
+pub use resolve::{TextRun, resolve_fonts_for};
 pub use scope::with_font_set;

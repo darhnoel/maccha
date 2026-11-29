@@ -1,7 +1,7 @@
 //! `FontSet` construction from the committed fonts, with system fonts off so
 //! the result does not depend on the machine.
 
-use mermaidrs::text::FontSet;
+use mermaidrs::text::{FontSet, TextRun, resolve_fonts_for};
 use std::path::PathBuf;
 
 fn repo_path(rel: &str) -> PathBuf {
@@ -70,4 +70,52 @@ fn add_font_file_registers_one_file() {
 fn debug_prints_the_face_count() {
     // NotoSans Regular + Bold, three CJK subsets, Thai, Khmer Regular + Bold.
     assert_eq!(format!("{:?}", test_set()), "FontSet { faces: 8, .. }");
+}
+
+#[test]
+fn resolve_fonts_for_resolves_each_run_by_script() {
+    let set = test_set();
+    let runs = resolve_fonts_for(&set, "ចូល login", "sans-serif");
+    let pairs: Vec<_> = runs
+        .iter()
+        .map(|run| (run.text.as_str(), run.family.as_deref()))
+        .collect();
+    assert_eq!(
+        pairs,
+        [
+            ("ចូល ", Some("Noto Sans Khmer")),
+            ("login", Some("Noto Sans")),
+        ]
+    );
+    for (text, family) in [
+        ("漢字とかな", "Noto Sans JP"),
+        ("用户名和密码", "Noto Sans SC"),
+        ("사용자", "Noto Sans KR"),
+        ("ผู้ใช้", "Noto Sans Thai"),
+    ] {
+        assert_eq!(
+            resolve_fonts_for(&set, text, "sans-serif"),
+            [TextRun {
+                text: text.to_string(),
+                family: Some(family.to_string()),
+            }],
+        );
+    }
+}
+
+#[test]
+fn resolve_fonts_for_reports_unresolved_runs() {
+    let set = FontSet::builder()
+        .system_fonts(false)
+        .bundled_fonts(false)
+        .add_font_dir(repo_path("tests/fonts/NotoSans"))
+        .build();
+    let runs = resolve_fonts_for(&set, "ចូល", "sans-serif");
+    assert_eq!(
+        runs,
+        [TextRun {
+            text: "ចូល".to_string(),
+            family: None,
+        }]
+    );
 }

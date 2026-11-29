@@ -19,6 +19,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 use ttf_parser::{Face, GlyphId};
 
+use crate::text::resolve::ResolveCache;
 use crate::text::unicode_width::{Cluster, consume_cluster, is_cjk_wide_char};
 
 /// The faces embedded by the `bundled-fonts` feature (Noto Sans Khmer, OFL).
@@ -66,6 +67,8 @@ pub struct FontSet {
     /// `measure` without the bundled faces, for the legacy measurer.
     legacy: OnceLock<Database>,
     measurer: Mutex<TextMeasurer>,
+    /// Per-grapheme font resolution results (`text::resolve`).
+    resolve_cache: ResolveCache,
 }
 
 impl fmt::Debug for FontSet {
@@ -130,6 +133,10 @@ impl FontSet {
     /// Whether `id` (from either database) is a bundled face.
     pub(crate) fn is_bundled(&self, id: ID) -> bool {
         self.bundled.contains(&id)
+    }
+
+    pub(crate) fn resolve_cache(&self) -> &ResolveCache {
+        &self.resolve_cache
     }
 
     /// The crate's original measurer, keyed per set: the first face matching
@@ -223,6 +230,13 @@ impl FontSetBuilder {
         self
     }
 
+    /// Add a face record directly, e.g. one renamed to a placeholder family.
+    #[cfg(test)]
+    pub(crate) fn add_face_info(mut self, info: fontdb::FaceInfo) -> Self {
+        self.db.push_face_info(info);
+        self
+    }
+
     /// Load every font now and build the set. Builder sets do not use the
     /// on-disk face cache.
     pub fn build(self) -> FontSet {
@@ -250,6 +264,7 @@ impl FontSetBuilder {
             draw: OnceLock::new(),
             legacy: OnceLock::new(),
             measurer: Mutex::new(TextMeasurer::new(use_disk_cache)),
+            resolve_cache: ResolveCache::default(),
         }
     }
 }
@@ -366,18 +381,9 @@ impl TextMeasurer {
             if raw.is_empty() {
                 continue;
             }
-            let lower = raw.to_ascii_lowercase();
-            match lower.as_str() {
-                "serif" => order.push(FamilyToken::Generic(Family::Serif)),
-                "sans-serif" => order.push(FamilyToken::Generic(Family::SansSerif)),
-                "monospace" => order.push(FamilyToken::Generic(Family::Monospace)),
-                "cursive" => order.push(FamilyToken::Generic(Family::Cursive)),
-                "fantasy" => order.push(FamilyToken::Generic(Family::Fantasy)),
-                "system-ui" | "-apple-system" | "ui-sans-serif" => {
-                    order.push(FamilyToken::Generic(Family::SansSerif))
-                }
-                "ui-monospace" => order.push(FamilyToken::Generic(Family::Monospace)),
-                _ => {
+            match generic_family(raw) {
+                Some(family) => order.push(FamilyToken::Generic(family)),
+                None => {
                     let idx = names.len();
                     names.push(canonical_family_name(db, raw).unwrap_or_else(|| raw.to_string()));
                     order.push(FamilyToken::Name(idx));
@@ -529,7 +535,20 @@ impl FontFace {
     }
 }
 
-fn canonical_family_name(db: &Database, raw: &str) -> Option<String> {
+/// The generic family a CSS keyword in a `font-family` list names, if any.
+pub(crate) fn generic_family(name: &str) -> Option<Family<'static>> {
+    Some(match name.to_ascii_lowercase().as_str() {
+        "serif" => Family::Serif,
+        "sans-serif" | "system-ui" | "-apple-system" | "ui-sans-serif" => Family::SansSerif,
+        "monospace" | "ui-monospace" => Family::Monospace,
+        "cursive" => Family::Cursive,
+        "fantasy" => Family::Fantasy,
+        _ => return None,
+    })
+}
+
+/// The database's spelling of `raw`, matched case-insensitively.
+pub(crate) fn canonical_family_name(db: &Database, raw: &str) -> Option<String> {
     db.faces()
         .flat_map(|face| face.families.iter().map(|(family, _)| family))
         .find(|family| family.eq_ignore_ascii_case(raw))

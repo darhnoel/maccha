@@ -2,6 +2,7 @@ use crate::text::measure::measure_line;
 use crate::text::metrics;
 use crate::text::scope::current_font_set;
 use crate::text::unicode_width::{Cluster, consume_cluster, is_cjk_wide_char};
+use crate::text::wrap::wrap;
 
 pub(crate) fn char_width_factor(ch: char) -> f32 {
     // Calibrated per-character widths against mermaid-cli output using the
@@ -75,7 +76,32 @@ pub(crate) fn char_width_factor(ch: char) -> f32 {
     }
 }
 
+/// `line` broken into lines that fit `max_width` px. ASCII lines use
+/// [`wrap_line_ascii`]; any other line uses [`wrap`] with the current
+/// scope's font set.
 pub(crate) fn wrap_line(
+    line: &str,
+    max_width: f32,
+    font_size: f32,
+    font_family: &str,
+    fast_metrics: bool,
+) -> Vec<String> {
+    if line.is_ascii() {
+        return wrap_line_ascii(line, max_width, font_size, font_family, fast_metrics);
+    }
+    wrap(
+        &current_font_set(),
+        line,
+        max_width,
+        font_size,
+        font_family,
+        fast_metrics,
+    )
+}
+
+/// The ASCII wrapper: split at whitespace, then chop an overlong word into
+/// the longest fitting `char` prefixes.
+fn wrap_line_ascii(
     line: &str,
     max_width: f32,
     font_size: f32,

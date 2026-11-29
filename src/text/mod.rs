@@ -14,10 +14,12 @@
 //!   (narrow, wide, emoji) shared by the other two.
 //! * `script` and `resolve`: which font draws each part of a non-ASCII line
 //!   ([`resolve_fonts_for`] is the public view); `segment`: grapheme
-//!   boundaries.
+//!   clusters and UAX #14 line break opportunities.
 //! * `measure` and `shape`: [`measure_line`], the width of one line. ASCII
 //!   lines measure as they always have; other lines are shaped run by run
 //!   with rustybuzz.
+//! * `wrap`: [`wrap`], line breaking for non-ASCII lines (ASCII lines keep
+//!   `width::wrap_line`'s word-then-char wrapper).
 
 pub(crate) mod fonts;
 pub(crate) mod measure;
@@ -31,8 +33,10 @@ pub(crate) mod shape;
 pub(crate) mod test_support;
 pub(crate) mod unicode_width;
 pub(crate) mod width;
+pub(crate) mod wrap;
 
 pub use fonts::{FontSet, FontSetBuilder};
 pub use measure::measure_line;
 pub use resolve::{TextRun, resolve_fonts_for};
 pub use scope::with_font_set;
+pub use wrap::wrap;

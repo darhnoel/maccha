@@ -31,6 +31,38 @@ pub(super) fn render_gantt(
         ));
     }
 
+    push_gantt_grid(&mut svg, layout, theme, chart_left, chart_right);
+
+    // Draw sections
+    let task_font = theme.font_size * 0.85;
+    push_gantt_sections(&mut svg, layout, theme, config);
+
+    push_gantt_row_lines(&mut svg, layout, full_width);
+
+    // Draw tasks as bars
+    for task in &layout.tasks {
+        let row_center = task.y + layout.row_height / 2.0;
+        let label_rendered_inside =
+            push_gantt_task_shape(&mut svg, task, theme, row_center, bar_height, task_font);
+        // Task label
+        if !label_rendered_inside {
+            push_gantt_task_label(
+                &mut svg, task, layout, theme, config, row_center, bar_height, task_font,
+            );
+        }
+    }
+
+    svg
+}
+
+/// Emits the tick grid lines and labels, the axis line and the chart's left edge.
+fn push_gantt_grid(
+    svg: &mut String,
+    layout: &crate::layout::GanttLayout,
+    theme: &Theme,
+    chart_left: f32,
+    chart_right: f32,
+) {
     // Grid/ticks
     let axis_y = layout.chart_y + layout.chart_height + layout.row_height * 0.85;
     let tick_font = theme.font_size * 0.8;
@@ -66,10 +98,16 @@ pub(super) fn render_gantt(
         chart_left,
         layout.chart_y + layout.chart_height
     ));
+}
 
-    // Draw sections
+/// Emits each section's background bands, colour tab and label.
+fn push_gantt_sections(
+    svg: &mut String,
+    layout: &crate::layout::GanttLayout,
+    theme: &Theme,
+    config: &LayoutConfig,
+) {
     let section_font = theme.font_size * 0.9;
-    let task_font = theme.font_size * 0.85;
     for section in &layout.sections {
         let label_band_width = layout.chart_x;
         svg.push_str(&format!(
@@ -110,7 +148,10 @@ pub(super) fn render_gantt(
             false,
         ));
     }
+}
 
+/// Emits the horizontal separators between rows, merging lines closer than half a pixel.
+fn push_gantt_row_lines(svg: &mut String, layout: &crate::layout::GanttLayout, full_width: f32) {
     let mut row_lines: Vec<f32> = Vec::new();
     row_lines.push(layout.chart_y);
     for section in &layout.sections {
@@ -129,116 +170,133 @@ pub(super) fn render_gantt(
             0.0, y, full_width, y
         ));
     }
+}
 
-    let gantt_label_color = |fill: &str| -> String {
-        if let Some((_, _, l)) = parse_color_to_hsl(fill) {
-            if l < 55.0 {
-                "#FFFFFF".to_string()
-            } else {
-                "#0F172A".to_string()
-            }
+/// The in-bar label colour that contrasts with the bar fill.
+fn gantt_label_color(theme: &Theme, fill: &str) -> String {
+    if let Some((_, _, l)) = parse_color_to_hsl(fill) {
+        if l < 55.0 {
+            "#FFFFFF".to_string()
         } else {
-            theme.primary_text_color.clone()
+            "#0F172A".to_string()
         }
-    };
+    } else {
+        theme.primary_text_color.clone()
+    }
+}
 
-    // Draw tasks as bars
-    for task in &layout.tasks {
-        let row_center = task.y + layout.row_height / 2.0;
-        let bar_y = row_center - bar_height / 2.0;
-        let mut label_rendered_inside = false;
-        if matches!(task.status, Some(crate::ir::GanttStatus::Milestone)) {
-            let size = bar_height * 0.6;
-            let cx = task.x;
-            let cy = row_center;
-            let points = format!(
-                "{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2}",
-                cx,
-                cy - size,
-                cx + size,
-                cy,
-                cx,
-                cy + size,
-                cx - size,
-                cy
-            );
-            svg.push_str(&format!(
-                "<polygon points=\"{}\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1\"/>",
-                points, task.color, theme.primary_border_color
-            ));
-        } else {
-            svg.push_str(&format!(
-                "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"3\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1\"/>",
-                task.x,
-                bar_y,
-                task.width,
-                bar_height,
-                task.color,
-                theme.primary_border_color
-            ));
-            let label_text = task
-                .label
-                .lines
-                .iter()
-                .find(|line| !line.trim().is_empty())
-                .map(|s| s.as_str())
-                .unwrap_or("");
-            // A non-ASCII label goes in its bar only when it is one line:
-            // the bar draws one line, and every line must be drawn.
-            let one_line =
-                task.label.lines.iter().all(|line| line.is_ascii()) || task.label.lines.len() == 1;
-            if !label_text.is_empty() && one_line {
-                let font_size = task_font * 0.95;
-                let text_width =
-                    metrics::measure_text_width(label_text, font_size, theme.font_family.as_str())
-                        .unwrap_or(
-                            crate::text::segment::label_len(label_text) as f32 * font_size * 0.55,
-                        );
-                let pad = (font_size * 0.6).max(6.0);
-                if task.width >= text_width + pad * 2.0 && bar_height >= font_size * 1.1 {
-                    let text_x = task.x + task.width / 2.0;
-                    let text_y = row_center;
-                    svg.push_str(&format!(
-                        "<text x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"{}\" font-size=\"{:.2}\" fill=\"{}\">{}</text>",
-                        text_x,
-                        text_y,
-                        normalize_font_family(&theme.font_family),
-                        font_size,
-                        escape_xml(&gantt_label_color(&task.color)),
-                        text_content_svg(label_text, &theme.font_family, TextAt { x: text_x, anchor: "middle", font_size, weight: NORMAL_WEIGHT })
-                    ));
-                    label_rendered_inside = true;
-                }
+/// Emits a task's milestone diamond or bar, plus its label when that fits inside the bar.
+/// Returns whether the label was drawn inside.
+fn push_gantt_task_shape(
+    svg: &mut String,
+    task: &crate::layout::GanttTaskLayout,
+    theme: &Theme,
+    row_center: f32,
+    bar_height: f32,
+    task_font: f32,
+) -> bool {
+    let bar_y = row_center - bar_height / 2.0;
+    let mut label_rendered_inside = false;
+    if matches!(task.status, Some(crate::ir::GanttStatus::Milestone)) {
+        let size = bar_height * 0.6;
+        let cx = task.x;
+        let cy = row_center;
+        let points = format!(
+            "{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2}",
+            cx,
+            cy - size,
+            cx + size,
+            cy,
+            cx,
+            cy + size,
+            cx - size,
+            cy
+        );
+        svg.push_str(&format!(
+            "<polygon points=\"{}\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1\"/>",
+            points, task.color, theme.primary_border_color
+        ));
+    } else {
+        svg.push_str(&format!(
+            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"3\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1\"/>",
+            task.x,
+            bar_y,
+            task.width,
+            bar_height,
+            task.color,
+            theme.primary_border_color
+        ));
+        let label_text = task
+            .label
+            .lines
+            .iter()
+            .find(|line| !line.trim().is_empty())
+            .map(|s| s.as_str())
+            .unwrap_or("");
+        // A non-ASCII label goes in its bar only when it is one line:
+        // the bar draws one line, and every line must be drawn.
+        let one_line =
+            task.label.lines.iter().all(|line| line.is_ascii()) || task.label.lines.len() == 1;
+        if !label_text.is_empty() && one_line {
+            let font_size = task_font * 0.95;
+            let text_width =
+                metrics::measure_text_width(label_text, font_size, theme.font_family.as_str())
+                    .unwrap_or(
+                        crate::text::segment::label_len(label_text) as f32 * font_size * 0.55,
+                    );
+            let pad = (font_size * 0.6).max(6.0);
+            if task.width >= text_width + pad * 2.0 && bar_height >= font_size * 1.1 {
+                let text_x = task.x + task.width / 2.0;
+                let text_y = row_center;
+                svg.push_str(&format!(
+                    "<text x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"{}\" font-size=\"{:.2}\" fill=\"{}\">{}</text>",
+                    text_x,
+                    text_y,
+                    normalize_font_family(&theme.font_family),
+                    font_size,
+                    escape_xml(&gantt_label_color(theme, &task.color)),
+                    text_content_svg(label_text, &theme.font_family, TextAt { x: text_x, anchor: "middle", font_size, weight: NORMAL_WEIGHT })
+                ));
+                label_rendered_inside = true;
             }
-        }
-        // Task label
-        if !label_rendered_inside {
-            // In compact mode, place next to the element to avoid
-            // overlapping labels when multiple tasks share a row.
-            let (label_x, anchor) = if layout.compact {
-                let gap = theme.font_size * 0.4;
-                if matches!(task.status, Some(crate::ir::GanttStatus::Milestone)) {
-                    let size = bar_height * 0.6;
-                    (task.x + size + gap, "start")
-                } else {
-                    (task.x + task.width + gap, "start")
-                }
-            } else {
-                (layout.task_label_x, "start")
-            };
-            svg.push_str(&text_block_svg_with_font_size(
-                label_x,
-                row_center,
-                &task.label,
-                theme,
-                config,
-                task_font,
-                anchor,
-                Some(theme.primary_text_color.as_str()),
-                false,
-            ));
         }
     }
+    label_rendered_inside
+}
 
-    svg
+/// Emits a task's label beside its bar or in the label column.
+fn push_gantt_task_label(
+    svg: &mut String,
+    task: &crate::layout::GanttTaskLayout,
+    layout: &crate::layout::GanttLayout,
+    theme: &Theme,
+    config: &LayoutConfig,
+    row_center: f32,
+    bar_height: f32,
+    task_font: f32,
+) {
+    // In compact mode, place next to the element to avoid
+    // overlapping labels when multiple tasks share a row.
+    let (label_x, anchor) = if layout.compact {
+        let gap = theme.font_size * 0.4;
+        if matches!(task.status, Some(crate::ir::GanttStatus::Milestone)) {
+            let size = bar_height * 0.6;
+            (task.x + size + gap, "start")
+        } else {
+            (task.x + task.width + gap, "start")
+        }
+    } else {
+        (layout.task_label_x, "start")
+    };
+    svg.push_str(&text_block_svg_with_font_size(
+        label_x,
+        row_center,
+        &task.label,
+        theme,
+        config,
+        task_font,
+        anchor,
+        Some(theme.primary_text_color.as_str()),
+        false,
+    ));
 }

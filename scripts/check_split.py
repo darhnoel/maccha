@@ -21,7 +21,13 @@
 Allowed edits: visibility on the declaration line, `use` lines, path prefixes
 (`super::`, `self::`, `crate::layout::`; not inside string literals), the
 `../` depth of `include_str!`,
-trailing whitespace, and a test module body losing its 4-space indent.
+trailing whitespace, a test module body losing its 4-space indent, and
+rustfmt re-wrapping the declaration header (from the declaration keyword or
+visibility up to the body's `{` or the terminating `;`): whitespace runs there
+collapse, whitespace next to `( ) , < >` goes, and a trailing comma at a line
+end before `)` or `>` is dropped (so `(T,)` still differs from `(T)`). A header
+holding a comment or literal is compared exactly, as are attributes, doc
+comments and the body.
 
 Exit codes: 0 no finding, 1 findings, 2 tool error.
 """
@@ -40,6 +46,9 @@ _PATH_RUN = re.compile(r"(?<![\w$])(?:(?:(?:super|self)::)+|crate::layout::)")
 _RELATIVE_RUN = re.compile(r"(?<![\w$])(?:(?:super|self)::)+")
 _INCLUDE_STR = re.compile(r'(include_str!\s*\(\s*")((?:\.\./)+)')
 _SUFFIX = re.compile(r"#\d+$")
+_WS_RUN = re.compile(r"\s+")
+_WS_AT_PUNCT = re.compile(r"\s*([(),<>])\s*")
+_TRAILING_COMMA = re.compile(r",[ \t]*\n\s*([)>])")
 
 
 def _strip_visibility(text):
@@ -70,6 +79,21 @@ def _strip_visibility(text):
     return text[:i] + text[m.end():] if m else text
 
 
+def _rewrap_header(text):
+    """Undo rustfmt re-wrapping of the declaration header (see module docstring)."""
+    span = ri.declaration_header(text)
+    if span is None:
+        return text
+    start, end = span
+    header = text[start:end]
+    if ri.code_mask(header) != header:  # a comment or literal: compare exactly
+        return text
+    header = _TRAILING_COMMA.sub(r"\1", header)
+    header = _WS_RUN.sub(" ", header)
+    header = _WS_AT_PUNCT.sub(r"\1", header).strip()
+    return text[:start] + header + " " + text[end:]
+
+
 def _sub_outside_strings(pattern, repl, text):
     """`pattern.sub(repl, text)`, skipping matches that start inside a string literal."""
     strings = [(a, b) for a, b, kind in ri.literal_spans(text) if kind == "string"]
@@ -88,7 +112,7 @@ def _finish(text):
 
 def normalized(item_text: str) -> str:
     """Item text with the allowed edits undone (see module docstring)."""
-    text = _strip_visibility(item_text)
+    text = _rewrap_header(_strip_visibility(item_text))
     text = _sub_outside_strings(_PATH_RUN, "⟨p⟩::", text)
     return _finish(text)
 
@@ -108,7 +132,7 @@ def normalized_absolute(item_text: str, module: str) -> str:
             return "⟨?⟩::"
         return "::".join(parts[:len(parts) - ups]) + "::"
 
-    text = _strip_visibility(item_text)
+    text = _rewrap_header(_strip_visibility(item_text))
     text = _sub_outside_strings(_RELATIVE_RUN, resolve, text)
     return _finish(text)
 

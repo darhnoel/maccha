@@ -141,6 +141,15 @@ class TopLevelItemsTest(unittest.TestCase):
     def test_trailing_comment_on_closing_line_belongs_to_item(self):
         self.assertEqual(spans("fn f() {\n} // done\nfn g() {}\n"), [("fn f", 1, 2), ("fn g", 3, 3)])
 
+    def test_declaration_header_span(self):
+        text = "/// d\n#[inline]\npub(super) fn a<T>(\n    x: T,\n) -> u8 {\n    1\n}\n"
+        start, end = ri.declaration_header(text)
+        self.assertEqual(text[start:end], "pub(super) fn a<T>(\n    x: T,\n) -> u8 ")
+        text = "type P<T> = (T, [u8; 2]);\n"
+        start, end = ri.declaration_header(text)
+        self.assertEqual(text[start:end], "type P<T> = (T, [u8; 2])")
+        self.assertIsNone(ri.declaration_header("thread_local! { static X: u8 = 1; }\n"))
+
     def test_unbalanced_is_an_error(self):
         with self.assertRaises(ValueError):
             ri.top_level_items("fn f() {\n")

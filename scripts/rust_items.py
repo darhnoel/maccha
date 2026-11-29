@@ -231,6 +231,30 @@ def _find_header_end(mask, i, lines):
     raise ValueError(f"line {lines.line_of(i)}: impl without a body")
 
 
+def declaration_header(text: str):
+    """(start, end) offsets of the declaration header of the item `text`, or None.
+
+    The header runs from the declaration's first token (after leading comments
+    and attributes, visibility included) up to, not including, the body's
+    opening `{` or the terminating `;` at bracket depth 0. Macro invocations and
+    unrecognised items have no header.
+    """
+    mask = code_mask(text)
+    lines = _Lines(text)
+    decl = _skip_ws(mask, 0)
+    try:
+        while mask.startswith("#", decl):
+            j = _skip_ws(mask, decl + 1)
+            if not mask.startswith("[", j):
+                return None
+            decl = _skip_ws(mask, _match_close(mask, j, lines) + 1)
+        if not _DECL.match(mask, decl):
+            return None
+        return decl, _find_header_end(mask, decl, lines)
+    except ValueError:
+        return None
+
+
 def _item_end(mask, decl, kind, lines):
     """Offset of the character that ends the item starting at `decl`."""
     depth = 0

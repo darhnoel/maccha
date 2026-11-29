@@ -166,6 +166,68 @@ class CompareTextsTest(unittest.TestCase):
         self.assertEqual(cs.compare_texts({"src/layout/geometry.rs": text}, {"src/layout/geometry.rs": text}), [])
 
 
+class HeaderRewrapTest(unittest.TestCase):
+    """rustfmt re-wraps a signature that a visibility edit pushes past 100 columns."""
+
+    ONE_LINE = "fn check(errors: &mut Vec<E>, path: &str, value: f32) {\n    body(errors, path, value);\n}\n"
+    WRAPPED = ("pub(super) fn check(\n    errors: &mut Vec<E>,\n    path: &str,\n    value: f32,\n) {\n"
+               "    body(errors, path, value);\n}\n")
+
+    def compare(self, old, new):
+        return cs.compare_texts({"src/layout/x.rs": old}, {"src/layout/x/c.rs": new})
+
+    def test_wrapped_signature_with_trailing_comma_is_ignored(self):
+        self.assertEqual(self.compare(self.ONE_LINE, self.WRAPPED), [])
+
+    def test_wrapped_generic_params_are_ignored(self):
+        old = "fn pair<T: Copy, U>(a: T, b: U) -> (T, U) where T: Clone {\n    (a, b)\n}\n"
+        new = ("pub(super) fn pair<\n    T: Copy,\n    U,\n>(\n    a: T,\n    b: U,\n) -> (T, U)\n"
+               "where T: Clone {\n    (a, b)\n}\n")
+        self.assertEqual(self.compare(old, new), [])
+
+    def test_wrapped_body_less_item_is_ignored(self):
+        old = "type Pair<T, U> = (T, U);\n"
+        new = "pub(super) type Pair<\n    T,\n    U,\n> = (T, U);\n"
+        self.assertEqual(self.compare(old, new), [])
+
+    def test_header_token_changes_are_still_reported(self):
+        wrapped_header = self.WRAPPED.split(") {")[0]
+        cases = {
+            "type": wrapped_header.replace("value: f32", "value: f64"),
+            "param order": wrapped_header.replace("    path: &str,\n    value: f32,", "    value: f32,\n    path: &str,"),
+            "extra param": wrapped_header.replace("value: f32,", "value: f32,\n    extra: u8,"),
+            "return type": wrapped_header + ") -> u8",
+            "where clause": wrapped_header + ") where E: Copy",
+        }
+        for what, header in cases.items():
+            with self.subTest(what):
+                new = header + (" {" if header.endswith(("u8", "Copy")) else ") {") + self.WRAPPED.split(") {", 1)[1]
+                self.assertEqual(self.compare(self.ONE_LINE, new), ["CHANGED fn check"])
+
+    def test_renamed_item_is_still_reported(self):
+        new = self.WRAPPED.replace("fn check(", "fn checked(")
+        self.assertEqual(sorted(self.compare(self.ONE_LINE, new)), ["ADDED fn checked", "MISSING fn check"])
+
+    def test_attribute_change_is_still_reported(self):
+        old = "#[allow(clippy::too_many_arguments)]\n" + self.ONE_LINE
+        new = "#[allow(clippy::too_many_lines)]\n" + self.WRAPPED
+        self.assertEqual(self.compare(old, new), ["CHANGED fn check"])
+
+    def test_body_whitespace_change_after_rewrap_is_still_reported(self):
+        new = self.WRAPPED.replace("body(errors, path, value)", "body(errors,  path, value)")
+        self.assertEqual(self.compare(self.ONE_LINE, new), ["CHANGED fn check"])
+        new = self.WRAPPED.replace("    body(", "  body(")
+        self.assertEqual(self.compare(self.ONE_LINE, new), ["CHANGED fn check"])
+
+    def test_one_element_tuple_comma_is_kept(self):
+        self.assertEqual(self.compare("fn a(x: (u8,)) {}\n", "fn a(x: (u8)) {}\n"), ["CHANGED fn a"])
+
+    def test_header_with_a_comment_is_compared_exactly(self):
+        old = "fn a(x: u8, // note\n    y: u8) {\n}\n"
+        new = "fn a(x: u8, // note y: u8\n) {\n}\n"
+        self.assertEqual(self.compare(old, new), ["CHANGED fn a"])
+
+
 class NormalizedTest(unittest.TestCase):
     def test_visibility_forms(self):
         for vis in ["pub ", "pub(crate) ", "pub(super) ", "pub(in crate::layout) ", "pub( in super::super ) "]:

@@ -334,6 +334,28 @@ mmdr -i diagram.mmd -o out.svg --noSystemFonts --fontDir ./fonts --strictFonts
 
 Text that no font covers is reported on stderr, once per drawn line, as `warning: missing glyphs for Khmer text "…"`, with or without `--strictFonts`.
 
+### Non-Latin text
+
+Khmer, Thai, Japanese, Chinese, Korean and mixed-language labels are measured, wrapped and drawn with the font that covers each part of the text, in SVG and in PNG.
+
+- **Fonts.** Each cluster of a label gets the first font that has all its glyphs: the theme's `font-family`, then a per-script list (for example Hiragino Sans for Japanese, PingFang SC for Chinese, Noto Sans Khmer for Khmer), then any installed font. Placeholder fonts such as macOS's `.LastResort` are never used, so PNG output has no boxes.
+- **Bundled Khmer font.** Noto Sans Khmer Regular and Bold ship in the binary (cargo feature `bundled-fonts`, on by default), so Khmer renders on a machine with no Khmer font. They are used only when no earlier choice covers the text, never for ASCII.
+- **Line breaking.** Long labels wrap at Unicode line break opportunities: between Khmer and Thai words, with Japanese kinsoku rules, and never between a Khmer consonant and its subscript. Type U+200B (zero width space) where you want a break the dictionary does not find. It is never drawn.
+- **Shaping.** Stacked Khmer vowels, coeng subscripts and Thai tone marks are measured as shaped, so glyphs do not overlap and boxes fit their text.
+- **Warnings.** Text no font covers is drawn at 1 em per character and reported on stderr; `--strictFonts` turns it into an error. In Rust, use `render_with_warnings` and `RenderOptions::with_strict_fonts`.
+- **ASCII is unchanged.** A label that is all ASCII takes the same path and gives the same bytes as before.
+
+```rust
+use mermaidrs::{render_with_warnings, RenderOptions};
+
+let out = render_with_warnings("flowchart LR; A[\"សួស្តី\"]-->B", RenderOptions::default())?;
+for warning in &out.warnings {
+    eprintln!("warning: {warning}");
+}
+```
+
+If you rasterize the SVG yourself, get your `usvg::Options` from `FontSet::usvg_options` rather than `Options::default()`. See [docs/text-pipeline.md](docs/text-pipeline.md) for the resolution rules, the segmentation decision and the library API.
+
 <details>
 <summary><strong>config.json example</strong></summary>
 

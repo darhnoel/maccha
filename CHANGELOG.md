@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Japanese, Khmer and other non-Latin text (M2)
+- Khmer, Thai, Japanese, Chinese and Korean labels now draw with a font that covers them, in SVG and PNG. Each part of a label takes the first font with all its glyphs: the theme list, then a per-script list, then any installed font. Placeholder fonts such as macOS's `.LastResort` are never chosen.
+- PNG fix: no more boxes for non-Latin text, and no overlapping glyphs. Text is measured with a real shaper (`harfrust`) at its own weight, and each run is positioned by its measured width and drawn with the font that was measured.
+- Long labels wrap at Unicode line break opportunities (`icu_segmenter`, dictionary mode): Khmer and Thai words, Japanese kinsoku, Chinese and Korean text. A Khmer consonant never separates from its coeng subscript. U+200B forces a break opportunity and is never drawn.
+- Text that no font covers is drawn at 1 em per character and reported: `warning: missing glyphs for Khmer text "..."` on stderr, and `RenderWarning` / `render_with_warnings` in the library. `--strictFonts` (`RenderOptions::with_strict_fonts`) fails instead of rendering.
+- New CLI flags: `--fontDir DIR` (repeatable) adds fonts, `--noSystemFonts` ignores installed fonts, `--strictFonts` fails on missing glyphs.
+- New library API: `text::{FontSet, FontSetBuilder, with_font_set, measure_line, wrap, resolve_fonts_for, TextRun}`, `RenderOptions::{with_fonts, with_strict_fonts}`, `render_with_warnings`, `RenderOutput`, `RenderWarning`, `MissingGlyphsError`, and `FontSet::usvg_options` for callers who rasterize the SVG themselves.
+- Noto Sans Khmer Regular and Bold are bundled (cargo feature `bundled-fonts`, on by default; SIL OFL), so Khmer renders with no Khmer font installed. They are never used for ASCII or for generic font families.
+- Output for ASCII text is byte-identical to before.
+- `usvg` and `resvg` are now 0.50 (were 0.47).
+- Docs: `docs/text-pipeline.md`; `scripts/contact_sheet.py` renders the Khmer fixtures into an HTML page for review.
+
 ## mermaidrs v0.1.0 (unreleased)
 
 - Forked from mermaid-rs-renderer v0.3.1 (https://github.com/1jehuang/mermaid-rs-renderer) and renamed to `mermaidrs`. Entries below this one are the upstream project's history.

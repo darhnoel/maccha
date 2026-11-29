@@ -26,3 +26,22 @@ SPACE: they test the line breaker's own word boundaries, not the author override
 | `zh` | Simplified Chinese with `，` `。` `？` `“”` | Drafted by Claude | Not reviewed by a native reader |
 | `ko` | Hangul with spaces between words | Drafted by Claude | Not reviewed by a native reader |
 | `th` | Thai with no spaces between words, tone marks above the base | Drafted by Claude | Not reviewed by a native reader |
+
+## Visible ASCII in the `km` set
+
+Some ASCII text is visible in the Khmer fixtures on purpose. None of it is a
+mistake.
+
+- **ER attribute types.** `string` and `date` in `er.mmd` are grammar keywords
+  of the attribute type position, so they stay ASCII. The attribute names next
+  to them are Khmer.
+- **gitGraph `main`.** The parser hard-codes the default branch name `main`,
+  so `gitgraph.mmd` shows `main` next to the Khmer branches and commits.
+- **Requirement ids.** `req1` and `req2` in `requirement.mmd` are the
+  identifiers the relationship lines refer to. The requirement text is Khmer.
+- **English chrome.** The requirement renderer draws its own English labels:
+  the `<<Requirement>>` stereotype, `ID:`, `Text:`, `Risk: High`,
+  `Verification: Test` and the `<<satisfies>>` relationship name. The C4
+  renderer draws its own English labels: the `<<person>>`, `<<system>>` and
+  `<<system_db>>` stereotypes and a `[system]` tag. These come from the
+  renderers, not from the fixture text.

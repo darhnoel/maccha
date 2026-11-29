@@ -1,5 +1,89 @@
 # Text pipeline
 
+How `mermaidrs` measures, wraps and draws text that is not plain ASCII:
+Khmer, Thai, Japanese, Chinese, Korean and any mix of them with Latin.
+
+A line that is entirely ASCII never enters this pipeline. It takes the
+original code path (width tables, `average_char_width` fallback, on-disk
+metric cache, word-then-character wrapper), so ASCII output is byte-for-byte
+what it was before. Everything below applies to lines with a non-ASCII
+character.
+
+## Font resolution
+
+Each line is split into extended grapheme clusters, and each cluster is given
+a face. Consecutive clusters with the same face form a *run*. Whitespace and
+U+200B join the run next to them. Measuring, wrapping, drawing and PNG
+rasterizing all use the same runs, so the width that layout reserves is the
+width that gets drawn.
+
+For every cluster, the first step that finds a face wins:
+
+1. **The theme's `font-family` list.** The first family in the list that has
+   a real glyph for every char of the cluster.
+2. **The script's preference list.** The first *installed* family of the list
+   below that covers the cluster.
+3. **Any face, by family name.** The first non-placeholder face in the font
+   set that covers the cluster, in family-name order.
+4. **Unresolved.** The cluster is measured as 1 em wide, nothing can draw it,
+   and a `MissingGlyphs` warning is recorded (see [Warnings](#warnings-and-strict-mode)).
+
+Placeholder faces never resolve: families named `.LastResort` or
+`LastResort` (case-insensitive), and any face whose glyph for the cluster is
+`.notdef`. This is why macOS no longer draws boxes for text a real font can
+cover.
+
+The script of a cluster comes from its first char. Han ideographs take the
+script the whole label suggests: any kana makes the label Japanese, any
+Hangul Korean, otherwise Chinese.
+
+| Script | Step 2 list, in order |
+| --- | --- |
+| Khmer | Noto Sans Khmer, Khmer OS System, Khmer OS, Khmer Sangam MN, Khmer MN, Leelawadee UI, Khmer UI |
+| Thai | Noto Sans Thai, Thonburi, Leelawadee UI, Leelawadee, Tahoma, Sukhumvit Set |
+| Japanese | Hiragino Sans, Hiragino Kaku Gothic ProN, Yu Gothic, Noto Sans CJK JP, Noto Sans JP, Source Han Sans JP, Meiryo, MS Gothic |
+| Chinese | PingFang SC, Hiragino Sans GB, Microsoft YaHei, Noto Sans CJK SC, Noto Sans SC, Source Han Sans SC, SimHei |
+| Korean | Apple SD Gothic Neo, Malgun Gothic, Noto Sans CJK KR, Noto Sans KR, Source Han Sans KR, Nanum Gothic |
+
+Other scripts have no list and go from step 1 to step 3.
+
+Text is resolved and measured at its own font weight: a bold label picks the
+Bold face of a family when it has one. Width is shaped advance width
+(`harfrust`, the shaper `usvg` uses), so Khmer coeng clusters, stacked
+vowels and Thai tone marks measure as they are drawn.
+
+### The bundled Khmer font
+
+The `bundled-fonts` cargo feature (on by default) embeds Noto Sans Khmer
+Regular and Bold (SIL OFL). Bundled faces are used only by steps 2 and 3, or
+when a `font-family` list names them. They are never used for a generic
+family such as `sans-serif` and never for ASCII text. `--noSystemFonts`
+leaves them on. A build with `--no-default-features` has no bundled face, so
+Khmer then needs a system font or `--fontDir`.
+
+### Drawing the runs
+
+Every run of a non-ASCII line is emitted as its own SVG text chunk:
+
+```xml
+<tspan x="…" text-anchor="start" font-family="Noto Sans Khmer,Inter, system-ui, sans-serif">…</tspan>
+```
+
+The run's x comes from the measured run widths, and its `font-family` is the
+resolved family followed by the theme's list. Because each run is positioned
+and named separately, a browser and `resvg` both draw it with the face that
+was measured, however the two would have chosen fallbacks themselves.
+
+## Line breaking override
+
+Line breaks come from UAX #14 (see [Segmentation](#segmentation)). Where the
+breaker is wrong, **type U+200B (ZERO WIDTH SPACE) at the place a break is
+wanted**. It is always a break opportunity, it is never drawn, and it is
+removed from every measured and emitted line. Use it between Khmer words the
+dictionary does not know, for example. The fixtures in
+`tests/i18n/fixtures/` contain no U+200B unless the owner's review added one
+(see `tests/i18n/README.md`).
+
 ## Segmentation
 
 Non-ASCII labels wrap at UAX #14 line break opportunities
@@ -58,3 +142,107 @@ output for the same input everywhere. Dictionary segmentation is exact
 table lookup. LSTM would not improve quality either: on these fixtures it
 makes more mid-word breaks than the dictionary does. The dictionary costs
 about 720 KB more than LSTM in the binary, which is acceptable.
+
+## Warnings and strict mode
+
+A cluster that reaches step 4 is a missing glyph. The render still succeeds
+and the text takes 1 em per cluster, but a warning is recorded, once per
+drawn line:
+
+```
+warning: missing glyphs for Khmer text "…"
+```
+
+* **CLI.** Warnings print on stderr as `warning: …` for every render.
+  `--strictFonts` makes any warning a failure: exit code 1, the line
+  `--strictFonts: N line(s) have missing glyphs; no output written` on
+  stderr, and no output file.
+* **Library.** `render_with_warnings(input, options)` returns a
+  `RenderOutput { svg, warnings }` where each warning is a
+  `RenderWarning::MissingGlyphs { text, script, element_id }`. `script` is the
+  name in the table above (`"Khmer"`, `"Thai"`, `"Japanese"`, `"Chinese"`,
+  `"Korean"`) or `"Unknown"`. `element_id` is always `None` for now.
+  `RenderOptions::with_strict_fonts(true)` turns warnings into a
+  `MissingGlyphsError` (also `ParseError::MissingGlyphs` from `render_strict`)
+  that carries every warning.
+
+## Choosing fonts
+
+| CLI | Library | Effect |
+| --- | --- | --- |
+| `--fontDir DIR` (repeatable) | `FontSetBuilder::add_font_dir`, `add_font_file`, `add_font_data` | Adds the fonts to the set. |
+| `--noSystemFonts` | `FontSetBuilder::system_fonts(false)` | Ignore installed fonts. Bundled fonts stay on. |
+| | `FontSetBuilder::bundled_fonts(false)` | Leave out the bundled Khmer faces. |
+
+With neither flag the CLI uses `FontSet::default_set()`: system fonts plus
+the bundled fonts, built once per process. Added fonts take part in steps 1 to
+3 like any other face. A reproducible render that does not depend on the
+machine is `--noSystemFonts --fontDir ./fonts`.
+
+For library callers:
+
+```rust
+use std::sync::Arc;
+use mermaidrs::{render_with_warnings, RenderOptions};
+use mermaidrs::text::FontSet;
+
+let fonts = Arc::new(
+    FontSet::builder()
+        .system_fonts(false)
+        .add_font_dir("./fonts")
+        .build(),
+);
+let options = RenderOptions::default().with_fonts(fonts).with_strict_fonts(true);
+let output = render_with_warnings("flowchart LR; A[\"សួស្តី\"]-->B", options)?;
+```
+
+`mermaidrs::text` also exposes `measure_line(fonts, line, size, family,
+weight, fast)`, `wrap(..)` and `resolve_fonts_for(fonts, text, family,
+weight) -> Vec<TextRun>` for tools that need the same widths and runs the
+renderer uses, and `with_font_set(fonts, f)` to run any code with a font set
+as the current one (it also returns the warnings recorded inside).
+
+## Rasterizing the SVG yourself
+
+If you render the SVG with `mermaidrs` and rasterize it with your own `usvg`
+/ `resvg` (0.50), do not use `usvg::Options::default()`: its font fallback
+takes the first face in the database that has a char, which on macOS is
+`.LastResort` (a box for every codepoint). Take the options from the font
+set that rendered the SVG instead:
+
+```rust
+let fonts: Arc<FontSet> = /* the set passed to RenderOptions::with_fonts */;
+let opt = fonts.usvg_options("Inter, system-ui, sans-serif");
+let tree = usvg::Tree::from_str(&svg, &opt)?;
+```
+
+`FontSet::usvg_options(self: &Arc<Self>, font_family)` returns options whose
+font database is the set's own, which skip placeholder faces when selecting
+a font, and which resolve a char the span's font lacks with the same steps
+layout used. Pass the same theme `font-family` list the render used.
+Fallback resolves only over the set's own faces; fonts you add to the
+returned options with `fontdb_mut` are used only where a `font-family` names
+them. Built-in PNG output (`mmdr -e png`) already does
+this.
+
+## Platforms
+
+System fonts and the on-disk metric cache are compiled out on
+`wasm32`, so there `FontSet` holds only the bundled and added fonts. Add
+fonts with `FontSetBuilder::add_font_data`.
+
+## Reviewing line breaks by eye
+
+`scripts/contact_sheet.py` renders every fixture of one language to PNG with
+`mmdr` at its default fonts, and writes `index.html` with each picture next
+to its source:
+
+```bash
+cargo build --profile release-fast -p mmdr
+python3 scripts/contact_sheet.py --lang km --out /tmp/contact-km
+```
+
+`--lang` is a directory under `tests/i18n/fixtures/` (`km`, `km-en`, `ja`,
+`zh`, `ko`, `th`). `--mmdr PATH` picks another binary. Exit code 2 means the
+binary is missing or a fixture failed to render (the fixture is named on
+stderr).

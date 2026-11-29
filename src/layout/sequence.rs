@@ -1205,7 +1205,7 @@ fn sequence_edge_overlap_penalty(
         }
         if points
             .windows(2)
-            .any(|segment| segment_intersects_rect(segment[0], segment[1], rect))
+            .any(|segment| sequence_segment_intersects_rect(segment[0], segment[1], rect))
         {
             hits += 1;
         }
@@ -1273,7 +1273,7 @@ fn point_rect_distance(point: (f32, f32), rect: Rect) -> f32 {
 }
 
 fn segment_rect_distance(a: (f32, f32), b: (f32, f32), rect: Rect) -> f32 {
-    if segment_intersects_rect(a, b, rect) {
+    if sequence_segment_intersects_rect(a, b, rect) {
         return 0.0;
     }
     let mut best = point_rect_distance(a, rect).min(point_rect_distance(b, rect));
@@ -1317,7 +1317,7 @@ fn distance(a: (f32, f32), b: (f32, f32)) -> f32 {
     (dx * dx + dy * dy).sqrt()
 }
 
-fn segment_intersects_rect(a: (f32, f32), b: (f32, f32), rect: Rect) -> bool {
+fn sequence_segment_intersects_rect(a: (f32, f32), b: (f32, f32), rect: Rect) -> bool {
     let (x, y, w, h) = rect;
     let min_x = a.0.min(b.0);
     let max_x = a.0.max(b.0);
@@ -1333,7 +1333,7 @@ fn segment_intersects_rect(a: (f32, f32), b: (f32, f32), rect: Rect) -> bool {
     for i in 0..4 {
         let c = corners[i];
         let d = corners[(i + 1) % 4];
-        if segments_intersect(a, b, c, d) {
+        if sequence_segments_intersect(a, b, c, d) {
             return true;
         }
     }
@@ -1347,7 +1347,7 @@ fn point_in_rect(point: (f32, f32), rect: Rect) -> bool {
         && point.1 <= rect.1 + rect.3
 }
 
-fn segments_intersect(a: (f32, f32), b: (f32, f32), c: (f32, f32), d: (f32, f32)) -> bool {
+fn sequence_segments_intersect(a: (f32, f32), b: (f32, f32), c: (f32, f32), d: (f32, f32)) -> bool {
     const EPS: f32 = 1e-6;
     let o1 = orient(a, b, c);
     let o2 = orient(a, b, d);
@@ -1674,5 +1674,13 @@ mod tests {
             "expected blocked fallback to stay near midpoint, got x={:.2}",
             anchor.0
         );
+    }
+
+    #[test]
+    fn sequence_segments_intersect_is_strict_on_touching_input() {
+        // orient(a, b, c) is exactly 1e-6: geometry's `<= 1e-6` counts c as touching, sequence's `< 1e-6` does not.
+        let (a, b, c, d) = ((0.0, 0.0), (1.0, 0.0), (0.5, 1e-6), (0.5, 1.0));
+        assert!(!sequence_segments_intersect(a, b, c, d));
+        assert!(crate::layout::geometry::segments_intersect(a, b, c, d));
     }
 }

@@ -166,6 +166,23 @@ table lookup. LSTM would not improve quality either: on these fixtures it
 makes more mid-word breaks than the dictionary does. The dictionary costs
 about 720 KB more than LSTM in the binary, which is acceptable.
 
+## Vertical room
+
+Multi-line labels are 1.5 em apart, which holds Khmer ink (about 0.97 em
+above the baseline and 0.55 em below it, a coeng and a below vowel stacked
+under a consonant). Some layouts reserve fixed, Latin-sized room instead.
+For a label with a non-ASCII line they use its real ink extent
+(`src/text/extent.rs`): each run is shaped with the face that draws it and
+the outline boxes of its glyphs give the ink above and below the baseline.
+ASCII labels keep the fixed numbers. The users are the kanban column title
+gap, the pie legend row pitch and title-to-pie gap, the C4 line pitch (a
+non-ASCII C4 label is drawn top-anchored at that pitch, as layout reserves
+it), the architecture service label space and the sankey value line.
+
+Inside an italic element (C4 technology lines) non-ASCII runs are drawn
+upright (`font-style="normal"`): Khmer has no italic, and a synthetic
+oblique reads as a distortion.
+
 ## Warnings and strict mode
 
 A cluster that reaches step 4 is a missing glyph. The render still succeeds

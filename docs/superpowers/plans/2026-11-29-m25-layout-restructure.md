@@ -36,7 +36,7 @@
   - `python3 scripts/compare_renders.py --base m2` printing `293 fixtures, 0 differences` (240 ASCII corpus + 53 i18n);
   - `git diff --exit-code m2 -- tests/snapshots` succeeding (no change);
   - the CI snapshot gate on ubuntu-24.04 unchanged when the owner pushes.
-- **Moved items are byte-identical apart from four allowed edits** (plus decision 3):
+- **Moved items are byte-identical apart from four allowed edits** (plus decision 3, plus whitespace-only rustfmt rewrapping of a declaration header caused by a visibility change — `check_split.py` normalises header whitespace and trailing commas; bodies stay byte-exact):
   - visibility on the item's declaration line;
   - `use` lines;
   - path prefixes (`super::…`, `self::…` or `crate::layout::…`);
@@ -98,7 +98,7 @@ python3 scripts/check_split.py --list <old>
 
 Expected: the item list matches the task's table by name (see Global Constraints on line numbers), and the test count is as the task states.
 
-**SP-2 Carve.** Run `git mv <old> <dir>/mod.rs`, then move the items into the children named in the task table, in source order within each child. Apply the task's visibility list, `mod` declarations, named re-exports and path edits. Children import every name explicitly. Do not move code between files outside this module.
+**SP-2 Carve.** Run `mkdir -p <dir> && git mv <old> <dir>/mod.rs`, then move the items into the children named in the task table, in source order within each child. Apply the task's visibility list, `mod` declarations, named re-exports and path edits. Children import every name explicitly. Do not move code between files outside this module.
 
 **SP-3 Gates.** Run, in order:
 

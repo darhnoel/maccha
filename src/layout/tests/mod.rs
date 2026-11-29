@@ -136,3 +136,40 @@ fn make_edge(from: &str, to: &str, style: crate::ir::EdgeStyle) -> crate::ir::Ed
         style,
     }
 }
+
+/// Copy of the dense-graph generator in `benches/renderer.rs`, shared by the
+/// equivalence tests of the dense routing work.
+#[cfg(test)]
+pub(in crate::layout) fn dense_flowchart_source(nodes: usize, extra_edges: usize) -> String {
+    let mut out = String::from("flowchart LR\n");
+    if nodes == 0 {
+        return out;
+    }
+    for i in 0..nodes {
+        out.push_str(&format!("  N{}[Node {}]\n", i, i));
+    }
+    for i in 0..nodes.saturating_sub(1) {
+        out.push_str(&format!("  N{} --> N{}\n", i, i + 1));
+    }
+    let mut count = 0usize;
+    for i in 0..nodes {
+        for j in (i + 2)..nodes {
+            if count >= extra_edges {
+                break;
+            }
+            out.push_str(&format!("  N{} --> N{}\n", i, j));
+            count += 1;
+        }
+        if count >= extra_edges {
+            break;
+        }
+    }
+    out
+}
+
+#[test]
+fn dense_flowchart_source_matches_bench_shape() {
+    let src = dense_flowchart_source(80, 320);
+    assert_eq!(src.matches(" --> ").count(), 399);
+    assert!(src.ends_with("  N4 --> N19\n"));
+}

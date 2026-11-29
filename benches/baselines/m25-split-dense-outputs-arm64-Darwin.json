@@ -1,0 +1,105 @@
+{
+  "name": "m25-split",
+  "ref": "7f3b7fa18282feb4d0c3220dc9a08415019bc47b",
+  "profile": "release-fast",
+  "machine": "arm64",
+  "system": "Darwin",
+  "cases": {
+    "dense_40_80": {
+      "sha256": "70dd5c6a1be461fc6d0c9b3bd1c868f8323ec9153a1fee73b5915b2a46c145c7",
+      "bytes": 75442,
+      "total_us": 6316635,
+      "layout_stage_us": {
+        "edge_routing_us": 6270404,
+        "label_placement_us": 214,
+        "layered_layout_us": 18841,
+        "port_assignment_us": 24084,
+        "total_us": 6313543
+      }
+    },
+    "dense_60_180": {
+      "sha256": "d7ca158edee3296adbb3362ab9e813a30e4ac891f9df0f815b80df3559236da7",
+      "bytes": 158963,
+      "total_us": 20498999,
+      "layout_stage_us": {
+        "edge_routing_us": 20332620,
+        "label_placement_us": 459,
+        "layered_layout_us": 93837,
+        "port_assignment_us": 69762,
+        "total_us": 20496678
+      }
+    },
+    "dense_80_320": {
+      "sha256": "724ebdd22597f2df410ff795748148398c66db3b6774f255ec2069cd76d48244",
+      "bytes": 270545,
+      "total_us": 65872715,
+      "layout_stage_us": {
+        "edge_routing_us": 65420976,
+        "label_placement_us": 922,
+        "layered_layout_us": 312596,
+        "port_assignment_us": 134906,
+        "total_us": 65869400
+      }
+    },
+    "dense_40_80_heuristic": {
+      "sha256": "991ed4ca5e9d1ff3a319ee757972f7978bf2a6fd0b890d726a37d15ff6d08616",
+      "bytes": 75164,
+      "total_us": 6254697,
+      "layout_stage_us": {
+        "edge_routing_us": 6210214,
+        "label_placement_us": 160,
+        "layered_layout_us": 18684,
+        "port_assignment_us": 24142,
+        "total_us": 6253200
+      }
+    },
+    "dense_60_180_heuristic": {
+      "sha256": "d7ca158edee3296adbb3362ab9e813a30e4ac891f9df0f815b80df3559236da7",
+      "bytes": 158963,
+      "total_us": 20062874,
+      "layout_stage_us": {
+        "edge_routing_us": 19897907,
+        "label_placement_us": 466,
+        "layered_layout_us": 91400,
+        "port_assignment_us": 70889,
+        "total_us": 20060662
+      }
+    },
+    "dense_80_320_heuristic": {
+      "sha256": "724ebdd22597f2df410ff795748148398c66db3b6774f255ec2069cd76d48244",
+      "bytes": 270545,
+      "total_us": 65572368,
+      "layout_stage_us": {
+        "edge_routing_us": 65150879,
+        "label_placement_us": 916,
+        "layered_layout_us": 288191,
+        "port_assignment_us": 129140,
+        "total_us": 65569126
+      }
+    },
+    "perf_ascii_40": {
+      "sha256": "73e69de19daecf0812564982a52ca6aa7d85aaca62b96d1107d9525e2755173e",
+      "bytes": 55357,
+      "total_us": 442047,
+      "layout_stage_us": {
+        "edge_routing_us": 283433,
+        "label_placement_us": 35273,
+        "layered_layout_us": 697,
+        "port_assignment_us": 121140,
+        "total_us": 440543
+      }
+    },
+    "perf_km_40": {
+      "sha256": "59b60ec4c61d614eeb961528d19dd788e3d6052caedbc6350b6c1fa287e57cd9",
+      "bytes": 74841,
+      "total_us": 515008,
+      "layout_stage_us": {
+        "edge_routing_us": 274940,
+        "label_placement_us": 33647,
+        "layered_layout_us": 653,
+        "port_assignment_us": 127039,
+        "total_us": 436279
+      }
+    }
+  }
+}

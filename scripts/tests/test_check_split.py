@@ -246,6 +246,37 @@ class HeaderRewrapTest(unittest.TestCase):
         self.assertEqual(self.compare(old, new), ["CHANGED fn a"])
 
 
+class TestBodyTokenwiseTest(unittest.TestCase):
+    """Dedenting a test module lets rustfmt re-flow its bodies; only whitespace may differ."""
+
+    WRAPPED = ("#[test]\nfn t() {\n    assert_eq!(\n        f(\n            &a[0],\n            &b,\n        ),\n"
+               "        0,\n        \"msg  x\"\n    );\n}\n")
+    COLLAPSED = "#[test]\nfn t() {\n    assert_eq!(f(&a[0], &b,), 0, \"msg  x\");\n}\n"
+
+    def compare(self, old_body, new_body):
+        old = {"x.rs": "#[cfg(test)]\nmod tests {\n" + "".join(("    " + l if l else l) + "\n" for l in old_body.splitlines()) + "}\n"}
+        new = {"x/mod.rs": "#[cfg(test)]\nmod tests;\n", "x/tests.rs": new_body}
+        return cs.compare_texts(old, new)
+
+    def test_wrapped_assert_equals_its_collapsed_form(self):
+        self.assertEqual(self.compare(self.WRAPPED, self.COLLAPSED), [])
+
+    def test_token_change_in_a_test_body_is_reported(self):
+        for old, new in (("&b,", "&c,"), ("0,", "1,"), ("&a[0]", "&a[1]"), ("f(", "g("), ("0,", "0 + 1,"),
+                         ("msg  x", "msg x")):
+            self.assertEqual(self.compare(self.WRAPPED, self.COLLAPSED.replace(old, new)), ["CHANGED tests::fn t"], (old, new))
+
+    def test_comma_removal_before_a_closing_bracket_is_ignored_but_not_elsewhere(self):
+        self.assertEqual(self.compare(self.WRAPPED, self.COLLAPSED.replace("&b,)", "&b)")), [])
+        self.assertEqual(self.compare(self.WRAPPED, self.COLLAPSED.replace("&b,)", "&b)").replace("&a[0], ", "&a[0] ")),
+                         ["CHANGED tests::fn t"])
+
+    def test_same_whitespace_change_in_a_non_test_function_is_reported(self):
+        wrapped = self.WRAPPED.replace("#[test]\n", "")
+        collapsed = self.COLLAPSED.replace("#[test]\n", "")
+        self.assertEqual(cs.compare_texts({"x.rs": wrapped}, {"x/mod.rs": collapsed}), ["CHANGED fn t"])
+
+
 class NormalizedTest(unittest.TestCase):
     def test_visibility_forms(self):
         for vis in ["pub ", "pub(crate) ", "pub(super) ", "pub(in crate::layout) ", "pub( in super::super ) "]:

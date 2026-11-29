@@ -27,7 +27,9 @@ visibility up to the body's `{` or the terminating `;`): whitespace runs there
 collapse, whitespace next to `( ) , < >` goes, and a trailing comma at a line
 end before the `)` of a fn parameter list or the `>` of a generic list is
 dropped (any other `)`, such as a tuple type's, keeps it, so `(T,)` still
-differs from `(T)`). A header
+differs from `(T)`). Items of a moved test module are compared token-wise
+(whitespace layout and a comma before a closing bracket ignored, comments and
+literals exact; non-test bodies stay byte-exact). A header
 holding a comment or literal is compared exactly, as are attributes, doc
 comments and the body.
 
@@ -51,6 +53,8 @@ _SUFFIX = re.compile(r"#\d+$")
 _WS_RUN = re.compile(r"\s+")
 _WS_AT_PUNCT = re.compile(r"\s*([(),<>])\s*")
 _LINE_END_COMMA = re.compile(r",[ \t]*\n\s*$")
+_WS_AT_TOKEN_PUNCT = re.compile(r"\s*([()\[\]{},;:])\s*")
+_COMMA_BEFORE_CLOSE = re.compile(r",(?=[)\]}])")
 _FN_KEYWORD = re.compile(r"(?<![\w$])fn(?![\w$])")
 
 
@@ -230,12 +234,40 @@ def compared_items(path, text):
     return out
 
 
+def tokenwise(text):
+    """`text` with whitespace layout undone, for moved test bodies.
+
+    Whitespace runs collapse, whitespace next to `( ) [ ] { } , ; :` goes, and
+    a comma right before `)`, `]` or `}` is dropped. Comments and literals are
+    kept exactly.
+    """
+    held = []
+
+    out, at = [], 0
+    for a, b, _ in sorted(ri.literal_spans(text)):
+        out.append(text[at:a])
+        held.append(text[a:b])
+        out.append(f"\ue000{len(held) - 1}\ue001")
+        at = b
+    out.append(text[at:])
+    flat = "".join(out)
+    flat = _WS_RUN.sub(" ", flat)
+    flat = _WS_AT_TOKEN_PUNCT.sub(r"\1", flat).strip()
+    flat = _COMMA_BEFORE_CLOSE.sub("", flat)
+    return re.sub("\ue000(\\d+)\ue001", lambda m: held[int(m.group(1))], flat)
+
+
 def _same(old, new):
-    """"absolute" if the items match with paths resolved, "lossy" if only under `⟨p⟩`, else None."""
-    (_, omod, oitem), (_, nmod, nitem) = old, new
-    if normalized_absolute(oitem.text, omod) == normalized_absolute(nitem.text, nmod):
+    """"absolute" if the items match with paths resolved, "lossy" if only under `⟨p⟩`, else None.
+
+    Items of a test module (key `tests::...`) are compared token-wise: moving
+    the module into its own file dedents it and rustfmt may re-flow bodies.
+    """
+    (okey, omod, oitem), (nkey, nmod, nitem) = old, new
+    fold = tokenwise if okey.startswith("tests::") and nkey.startswith("tests::") else (lambda t: t)
+    if fold(normalized_absolute(oitem.text, omod)) == fold(normalized_absolute(nitem.text, nmod)):
         return "absolute"
-    if normalized(oitem.text) == normalized(nitem.text):
+    if fold(normalized(oitem.text)) == fold(normalized(nitem.text)):
         return "lossy"
     return None
 

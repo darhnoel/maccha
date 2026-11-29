@@ -115,21 +115,44 @@ fn format_pie_value(value: f32) -> String {
     }
 }
 
-pub(super) fn compute_pie_layout(graph: &Graph, theme: &Theme, config: &LayoutConfig) -> Layout {
-    let pie_cfg = &config.pie;
-    let mut slices = Vec::new();
-    let mut legend = Vec::new();
-    let title_block = graph.pie_title.as_ref().map(|title| {
-        measure_label_with_font_size(
-            title,
-            theme.pie_title_text_size,
-            config,
-            false,
-            theme.font_family.as_str(),
-        )
-    });
+#[derive(Clone)]
+struct PieDatum {
+    index: usize,
+    label: String,
+    value: f32,
+}
 
-    let palette = pie_palette(theme);
+/// Assigns palette colours to labels in first-use order; a label keeps the
+/// colour it was first given.
+struct PieColors {
+    palette: Vec<String>,
+    color_map: HashMap<String, String>,
+    color_index: usize,
+}
+
+impl PieColors {
+    fn new(palette: Vec<String>) -> Self {
+        Self {
+            palette,
+            color_map: HashMap::new(),
+            color_index: 0,
+        }
+    }
+
+    fn resolve(&mut self, label: &str) -> String {
+        if let Some(color) = self.color_map.get(label) {
+            return color.clone();
+        }
+        let color = self.palette[self.color_index % self.palette.len()].clone();
+        self.color_index += 1;
+        self.color_map.insert(label.to_string(), color.clone());
+        color
+    }
+}
+
+/// The sum of the sanitised slice values, or the equal-slice fallback total
+/// (and `true`) when that sum is not positive.
+fn pie_total(graph: &Graph) -> (f32, bool) {
     let total: f32 = graph
         .pie_slices
         .iter()
@@ -142,14 +165,16 @@ pub(super) fn compute_pie_layout(graph: &Graph, theme: &Theme, config: &LayoutCo
     } else {
         total
     };
+    (total, use_equal_fallback)
+}
 
-    #[derive(Clone)]
-    struct PieDatum {
-        index: usize,
-        label: String,
-        value: f32,
-    }
-
+/// The slices that reach `min_percent`, largest first (ties in source order).
+fn filter_and_sort_pie_data(
+    graph: &Graph,
+    total: f32,
+    use_equal_fallback: bool,
+    min_percent: f32,
+) -> Vec<PieDatum> {
     let mut filtered: Vec<PieDatum> = Vec::new();
     for (idx, slice) in graph.pie_slices.iter().enumerate() {
         let value = if use_equal_fallback {
@@ -162,7 +187,7 @@ pub(super) fn compute_pie_layout(graph: &Graph, theme: &Theme, config: &LayoutCo
         } else {
             0.0
         };
-        if percent >= pie_cfg.min_percent {
+        if percent >= min_percent {
             filtered.push(PieDatum {
                 index: idx,
                 label: slice.label.clone(),
@@ -176,21 +201,20 @@ pub(super) fn compute_pie_layout(graph: &Graph, theme: &Theme, config: &LayoutCo
             .unwrap_or(Ordering::Equal)
             .then_with(|| a.index.cmp(&b.index))
     });
+    filtered
+}
 
-    let mut color_map: HashMap<String, String> = HashMap::new();
-    let mut color_index: usize = 0;
-    let mut resolve_color = |label: &str| -> String {
-        if let Some(color) = color_map.get(label) {
-            return color.clone();
-        }
-        let color = palette[color_index % palette.len()].clone();
-        color_index += 1;
-        color_map.insert(label.to_string(), color.clone());
-        color
-    };
-
+/// Lays the filtered data out as consecutive arcs from angle 0.
+fn build_pie_slice_layouts(
+    filtered: &[PieDatum],
+    total: f32,
+    theme: &Theme,
+    config: &LayoutConfig,
+    colors: &mut PieColors,
+) -> Vec<PieSliceLayout> {
+    let mut slices = Vec::new();
     let mut angle = 0.0_f32;
-    for datum in &filtered {
+    for datum in filtered {
         let span = datum.value / total * std::f32::consts::PI * 2.0;
         let label = measure_label_with_font_size(
             &datum.label,
@@ -199,7 +223,7 @@ pub(super) fn compute_pie_layout(graph: &Graph, theme: &Theme, config: &LayoutCo
             false,
             theme.font_family.as_str(),
         );
-        let color = resolve_color(&datum.label);
+        let color = colors.resolve(&datum.label);
         slices.push(PieSliceLayout {
             label,
             value: datum.value,
@@ -209,7 +233,17 @@ pub(super) fn compute_pie_layout(graph: &Graph, theme: &Theme, config: &LayoutCo
         });
         angle += span;
     }
+    slices
+}
 
+/// Measures every legend label (in source order) and returns the widest width
+/// with the `(label, colour)` pairs.
+fn build_pie_legend_items(
+    graph: &Graph,
+    theme: &Theme,
+    config: &LayoutConfig,
+    colors: &mut PieColors,
+) -> (f32, Vec<(TextBlock, String)>) {
     let mut legend_width: f32 = 0.0;
     let mut legend_items: Vec<(TextBlock, String)> = Vec::new();
     for slice in &graph.pie_slices {
@@ -227,9 +261,77 @@ pub(super) fn compute_pie_layout(graph: &Graph, theme: &Theme, config: &LayoutCo
             theme.font_family.as_str(),
         );
         legend_width = legend_width.max(label.width);
-        let color = resolve_color(&slice.label);
+        let color = colors.resolve(&slice.label);
         legend_items.push((label, color));
     }
+    (legend_width, legend_items)
+}
+
+/// Extents (from the pie center) of outside labels on each side, using the
+/// same formulas as the renderer so reserved space matches drawn pixels.
+/// Returns `(right, left)`.
+fn pie_outside_label_extents(
+    slices: &[PieSliceLayout],
+    total: f32,
+    radius: f32,
+    theme: &Theme,
+) -> (f32, f32) {
+    let mut right_outside_extent: f32 = 0.0;
+    let mut left_outside_extent: f32 = 0.0;
+    for slice in slices {
+        let span = (slice.end_angle - slice.start_angle).abs();
+        if span <= 0.0001 || total <= 0.0 {
+            continue;
+        }
+        let percent_text = format!("{:.0}%", slice.value / total * 100.0);
+        let percent_width = crate::text::metrics::measure_text_width(
+            percent_text.as_str(),
+            theme.pie_section_text_size,
+            theme.font_family.as_str(),
+        )
+        .unwrap_or(
+            crate::text::segment::label_len(&percent_text) as f32
+                * theme.pie_section_text_size
+                * 0.55,
+        );
+        let arc_len = radius * span;
+        let outside = pie_label_is_outside(arc_len, percent_width, span);
+        if !outside {
+            continue;
+        }
+        let extent =
+            pie_outside_label_extent(radius, theme.pie_section_text_size, slice.label.width);
+        let mid_angle = (slice.start_angle + slice.end_angle) / 2.0;
+        if mid_angle.cos() >= 0.0 {
+            right_outside_extent = right_outside_extent.max(extent);
+        } else {
+            left_outside_extent = left_outside_extent.max(extent);
+        }
+    }
+    (right_outside_extent, left_outside_extent)
+}
+
+pub(super) fn compute_pie_layout(graph: &Graph, theme: &Theme, config: &LayoutConfig) -> Layout {
+    let pie_cfg = &config.pie;
+    let mut legend = Vec::new();
+    let title_block = graph.pie_title.as_ref().map(|title| {
+        measure_label_with_font_size(
+            title,
+            theme.pie_title_text_size,
+            config,
+            false,
+            theme.font_family.as_str(),
+        )
+    });
+
+    let palette = pie_palette(theme);
+    let (total, use_equal_fallback) = pie_total(graph);
+    let filtered = filter_and_sort_pie_data(graph, total, use_equal_fallback, pie_cfg.min_percent);
+
+    let mut colors = PieColors::new(palette);
+    let slices = build_pie_slice_layouts(&filtered, total, theme, config, &mut colors);
+
+    let (legend_width, legend_items) = build_pie_legend_items(graph, theme, config, &mut colors);
 
     let legend_labels: Vec<&TextBlock> = legend_items.iter().map(|(label, _)| label).collect();
     let legend_text_height = legend_row_height(&legend_labels, theme, config);
@@ -252,42 +354,11 @@ pub(super) fn compute_pie_layout(graph: &Graph, theme: &Theme, config: &LayoutCo
     );
     let (center_y, height) = (center_y + drop, height + drop);
     let suppress_outside_labels = graph.pie_slices.len() >= 4;
-    // Extents (from the pie center) of outside labels on each side, using the
-    // same formulas as the renderer so reserved space matches drawn pixels.
-    let mut right_outside_extent: f32 = 0.0;
-    let mut left_outside_extent: f32 = 0.0;
-    if !suppress_outside_labels {
-        for slice in &slices {
-            let span = (slice.end_angle - slice.start_angle).abs();
-            if span <= 0.0001 || total <= 0.0 {
-                continue;
-            }
-            let percent_text = format!("{:.0}%", slice.value / total * 100.0);
-            let percent_width = crate::text::metrics::measure_text_width(
-                percent_text.as_str(),
-                theme.pie_section_text_size,
-                theme.font_family.as_str(),
-            )
-            .unwrap_or(
-                crate::text::segment::label_len(&percent_text) as f32
-                    * theme.pie_section_text_size
-                    * 0.55,
-            );
-            let arc_len = radius * span;
-            let outside = pie_label_is_outside(arc_len, percent_width, span);
-            if !outside {
-                continue;
-            }
-            let extent =
-                pie_outside_label_extent(radius, theme.pie_section_text_size, slice.label.width);
-            let mid_angle = (slice.start_angle + slice.end_angle) / 2.0;
-            if mid_angle.cos() >= 0.0 {
-                right_outside_extent = right_outside_extent.max(extent);
-            } else {
-                left_outside_extent = left_outside_extent.max(extent);
-            }
-        }
-    }
+    let (right_outside_extent, left_outside_extent) = if !suppress_outside_labels {
+        pie_outside_label_extents(&slices, total, radius, theme)
+    } else {
+        (0.0, 0.0)
+    };
 
     // Shift the pie right when left-side outside labels or a wide (e.g. CJK)
     // title would otherwise clip at x = 0 (issue #112).

@@ -136,6 +136,9 @@ pub fn parse_structs() -> BTreeMap<String, StructDef> {
             continue;
         }
         if let Some(rest) = line.strip_prefix("pub(super) struct ") {
+            // A `rename`/`alias` pending here belonged to the item, not a field.
+            pending_rename = None;
+            pending_aliases.clear();
             let name = rest.trim_end_matches('{').trim().to_string();
             current = Some((
                 StructDef {
@@ -147,8 +150,19 @@ pub fn parse_structs() -> BTreeMap<String, StructDef> {
             pending_camel = false;
             continue;
         }
-        if line.starts_with("pub(super) enum ") || line.starts_with("impl ") {
+        let item = line
+            .strip_prefix("pub(super) ")
+            .or_else(|| line.strip_prefix("pub(crate) "))
+            .or_else(|| line.strip_prefix("pub "))
+            .unwrap_or(line);
+        assert!(
+            !item.starts_with("struct "),
+            "config_golden: struct with unsupported visibility in file.rs: {line}"
+        );
+        if item.starts_with("enum ") || item.starts_with("impl ") || item.starts_with("impl<") {
             pending_camel = false;
+            pending_rename = None;
+            pending_aliases.clear();
             continue;
         }
         if let Some((def, camel)) = current.as_mut() {
@@ -223,7 +237,7 @@ pub fn field_paths(structs: &BTreeMap<String, StructDef>) -> Vec<FieldPath> {
 
 /// Labelled JSON values for one field: always `valid1`, `valid2`,
 /// `wrongtype` and `null`, plus type-specific extras.
-fn forms(
+pub fn forms(
     structs: &BTreeMap<String, StructDef>,
     field: &Field,
     json_key: &str,
@@ -374,7 +388,11 @@ fn text_input(name: String, json_text: String, cli: Option<&str>) -> Input {
 }
 
 /// One file setting every leaf field to its `form` value.
-fn all_fields(paths: &[FieldPath], structs: &BTreeMap<String, StructDef>, form: &str) -> String {
+pub fn all_fields(
+    paths: &[FieldPath],
+    structs: &BTreeMap<String, StructDef>,
+    form: &str,
+) -> String {
     let mut root = Map::new();
     for path in paths {
         if structs.contains_key(&path.field.ty) {

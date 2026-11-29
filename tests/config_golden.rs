@@ -49,15 +49,54 @@ fn evaluate(input: &Input, scratch: &Path) -> String {
     out
 }
 
-fn mode() -> Option<String> {
-    std::env::var(ENV).ok()
+/// The `MERMAIDRS_CONFIG_GOLDEN` mode. These tests only run with
+/// `--ignored`, so an unset or unknown value is a mistake, not a skip.
+fn mode() -> String {
+    match std::env::var(ENV) {
+        Ok(mode) if mode == "record" || mode == "check" => mode,
+        Ok(other) => panic!("{ENV}={other:?} is not a mode; use record or check"),
+        Err(_) => panic!("set {ENV}=record or {ENV}=check"),
+    }
+}
+
+/// Every generated key must change the result for at least one of its
+/// forms, compared with the `{}` file: a key that never changes anything is
+/// probably spelled wrong.
+fn assert_every_key_has_effect(outputs: &[(String, String)]) {
+    let reference = &outputs
+        .iter()
+        .find(|(name, _)| name == "real__empty_object")
+        .expect("real__empty_object input")
+        .1;
+    let mut groups: std::collections::BTreeMap<String, bool> = Default::default();
+    for (name, output) in outputs {
+        let Some(rest) = name
+            .strip_prefix("key__")
+            .or_else(|| name.strip_prefix("alias__"))
+        else {
+            continue;
+        };
+        let (key, _label) = rest.rsplit_once("__").expect("key__<path>__<form>");
+        let group = format!("{}{key}", &name[..name.len() - rest.len()]);
+        *groups.entry(group).or_default() |= output != reference;
+    }
+    let inert: Vec<&String> = groups
+        .iter()
+        .filter(|(_, changed)| !**changed)
+        .map(|(group, _)| group)
+        .collect();
+    assert!(
+        inert.is_empty(),
+        "keys whose every form matches the `{{}}` output ({}): {inert:#?}",
+        inert.len()
+    );
 }
 
 #[test]
 #[ignore = "run with MERMAIDRS_CONFIG_GOLDEN=record"]
 fn config_golden_record() {
-    if mode().as_deref() != Some("record") {
-        eprintln!("skipping: set {ENV}=record");
+    if mode() != "record" {
+        eprintln!("skipping: {ENV}=check");
         return;
     }
     let (inputs, coverage) = corpus::build();
@@ -67,14 +106,15 @@ fn config_golden_record() {
     }
     std::fs::create_dir_all(&dir).expect("create golden dir");
     let scratch = scratch_dir();
+    let mut outputs = Vec::new();
     for input in &inputs {
-        std::fs::write(
-            dir.join(format!("{}.txt", input.name)),
-            evaluate(input, &scratch),
-        )
-        .expect("write golden file");
+        let output = evaluate(input, &scratch);
+        std::fs::write(dir.join(format!("{}.txt", input.name)), &output)
+            .expect("write golden file");
+        outputs.push((input.name.clone(), output));
     }
     let _ = std::fs::remove_dir_all(&scratch);
+    assert_every_key_has_effect(&outputs);
 
     let mut table = format!(
         "inputs: {}\nfield paths: {}\n\n",
@@ -95,8 +135,8 @@ fn config_golden_record() {
 #[test]
 #[ignore = "run with MERMAIDRS_CONFIG_GOLDEN=check"]
 fn config_refactor_matches_golden() {
-    if mode().as_deref() != Some("check") {
-        eprintln!("skipping: set {ENV}=check");
+    if mode() != "check" {
+        eprintln!("skipping: {ENV}=record");
         return;
     }
     let (inputs, _) = corpus::build();
@@ -115,6 +155,7 @@ fn config_refactor_matches_golden() {
     let mut expected_names = BTreeSet::new();
     let mut mismatches = Vec::new();
     let mut missing = Vec::new();
+    let mut outputs = Vec::new();
     for input in &inputs {
         let file = format!("{}.txt", input.name);
         expected_names.insert(file.clone());
@@ -124,8 +165,10 @@ fn config_refactor_matches_golden() {
             Ok(_) => mismatches.push(input.name.clone()),
             Err(_) => missing.push(input.name.clone()),
         }
+        outputs.push((input.name.clone(), actual));
     }
     let _ = std::fs::remove_dir_all(&scratch);
+    assert_every_key_has_effect(&outputs);
     let extra: Vec<&String> = recorded.difference(&expected_names).collect();
     assert!(
         mismatches.is_empty() && missing.is_empty() && extra.is_empty(),

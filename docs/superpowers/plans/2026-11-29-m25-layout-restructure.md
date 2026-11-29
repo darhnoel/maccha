@@ -128,7 +128,7 @@ Expected:
 - the snapshots are unchanged;
 - every new file is within the task's stated size.
 
-**SP-4 Commit.** `git add -A <dir> <old> scripts/file_size_budget.json` (plus any consumer files the task lists), then `git commit -m "refactor(layout): split <name> into <dir>/" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`.
+**SP-4 Commit.** `git add -A <dir> scripts/file_size_budget.json` (omit `<old>`: `git mv` already staged its removal) (plus any consumer files the task lists), then `git commit -m "refactor(layout): split <name> into <dir>/" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`.
 
 ---
 

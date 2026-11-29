@@ -19,7 +19,10 @@ pub(super) fn apply_theme_variables(config: &mut Config, mut vars: ThemeVariable
 
 /// Fonts and base palette.
 fn apply_theme_base_colors(config: &mut Config, vars: &mut ThemeVariables) {
-    take_set!(config.theme, vars; font_family, font_size, primary_color, primary_text_color, primary_border_color, line_color, secondary_color, tertiary_color, text_color, edge_label_background);
+    take_set!(config.theme, vars;
+        font_family, font_size, primary_color, primary_text_color, primary_border_color, line_color,
+        secondary_color, tertiary_color, text_color, edge_label_background,
+    );
     if let Some(v) = vars.cluster_bkg.take() {
         config.theme.cluster_background = v;
     }

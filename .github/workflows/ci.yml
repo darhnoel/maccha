@@ -124,6 +124,24 @@ jobs:
           nix build .#packages.x86_64-linux.default --print-build-logs
           ./result/bin/mmdr --version
 
+  instruction-budget:
+    name: Instruction budget (valgrind)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      # The base ref (tag m0) is built in a temporary worktree, so it needs
+      # full history and tags.
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install valgrind
+        run: sudo apt-get install -y valgrind
+      - name: ASCII within +10% of m0, Khmer under 3x ASCII
+        run: python3 scripts/instruction_budget.py --base m0
+
   layout-quality-gate:
     runs-on: ubuntu-latest
     steps:

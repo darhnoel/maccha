@@ -53,15 +53,20 @@ def exit_code(total: int, diffs: int) -> int:
     return 1 if diffs > 0 else 0
 
 
-def build(worktree: Path, target_dir: Path) -> Path:
-    """Build mmdr (release-fast) in `worktree`; return the binary path."""
+def cargo_build(worktree: Path, target_dir: Path, *args: str) -> None:
+    """Run `cargo build --locked --profile release-fast <args>` in `worktree`."""
     env = dict(os.environ, CARGO_TARGET_DIR=str(target_dir))
     subprocess.run(
-        ["cargo", "build", "--locked", "--profile", "release-fast", "--bin", "mmdr"],
+        ["cargo", "build", "--locked", "--profile", "release-fast", *args],
         cwd=worktree,
         env=env,
         check=True,
     )
+
+
+def build(worktree: Path, target_dir: Path) -> Path:
+    """Build mmdr (release-fast) in `worktree`; return the binary path."""
+    cargo_build(worktree, target_dir, "--bin", "mmdr")
     return target_dir / "release-fast" / "mmdr"
 
 
@@ -78,6 +83,33 @@ def _git(*args: str) -> None:
     subprocess.run(["git", *args], cwd=ROOT, check=True)
 
 
+def add_worktree(ref: str) -> tuple[Path, Path]:
+    """Check `ref` out into a temporary worktree outside the repo.
+
+    Returns (tmp, tree); pass both to `remove_worktree` when done.
+    """
+    tmp = Path(tempfile.mkdtemp(prefix="mermaidrs-compare-"))
+    tree = tmp / "base"
+    try:
+        _git("worktree", "prune")
+        _git("worktree", "add", "--detach", str(tree), ref)
+    except BaseException:
+        remove_worktree(tmp, tree)
+        raise
+    return tmp, tree
+
+
+def remove_worktree(tmp: Path, tree: Path) -> None:
+    """Remove a worktree made by `add_worktree` and its temporary directory."""
+    subprocess.run(
+        ["git", "worktree", "remove", "--force", str(tree)],
+        cwd=ROOT,
+        capture_output=True,
+    )
+    shutil.rmtree(tmp, ignore_errors=True)
+    subprocess.run(["git", "worktree", "prune"], cwd=ROOT, capture_output=True)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--base", required=True, help="commit/ref to compare against")
@@ -85,12 +117,10 @@ def main() -> int:
 
     compare_dir = ROOT / "target" / "compare"
     compare_dir.mkdir(parents=True, exist_ok=True)
-    tmp = Path(tempfile.mkdtemp(prefix="mermaidrs-compare-"))
-    base_tree = tmp / "base"
+    tmp = base_tree = None
 
     try:
-        _git("worktree", "prune")
-        _git("worktree", "add", "--detach", str(base_tree), args.base)
+        tmp, base_tree = add_worktree(args.base)
         base_bin = build(base_tree, compare_dir / "target-base")
         head_bin = build(ROOT, compare_dir / "target-head")
         files = corpus(ROOT)
@@ -101,13 +131,8 @@ def main() -> int:
         print(f"error: `{cmd}` failed with exit code {e.returncode}", file=sys.stderr)
         return 2
     finally:
-        subprocess.run(
-            ["git", "worktree", "remove", "--force", str(base_tree)],
-            cwd=ROOT,
-            capture_output=True,
-        )
-        shutil.rmtree(tmp, ignore_errors=True)
-        subprocess.run(["git", "worktree", "prune"], cwd=ROOT, capture_output=True)
+        if tmp is not None and base_tree is not None:
+            remove_worktree(tmp, base_tree)
 
     if not files:
         print("error: no fixtures found", file=sys.stderr)

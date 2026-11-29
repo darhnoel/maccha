@@ -1,0 +1,101 @@
+flowchart TD
+  N0["Order 1"]
+  N1("Customer 2")
+  N2{"Payment 3"}
+  N3(["Delivery 4"])
+  N4["Product 5"]
+  N5("Warehouse 6")
+  N6{"Invoice 7"}
+  N7(["Supplier 8"])
+  N8["Report 9"]
+  N9("Account 10")
+  N10{"Order 11"}
+  N11(["Customer 12"])
+  N12["Payment 13"]
+  N13("Delivery 14")
+  N14{"Product 15"}
+  N15(["Warehouse 16"])
+  N16["Invoice 17"]
+  N17("Supplier 18")
+  N18{"Report 19"}
+  N19(["Account 20"])
+  N20["Order 21"]
+  N21("Customer 22")
+  N22{"Payment 23"}
+  N23(["Delivery 24"])
+  N24["Product 25"]
+  N25("Warehouse 26")
+  N26{"Invoice 27"}
+  N27(["Supplier 28"])
+  N28["Report 29"]
+  N29("Account 30")
+  N30{"Order 31"}
+  N31(["Customer 32"])
+  N32["Payment 33"]
+  N33("Delivery 34")
+  N34{"Product 35"}
+  N35(["Warehouse 36"])
+  N36["Invoice 37"]
+  N37("Supplier 38")
+  N38{"Report 39"}
+  N39(["Account 40"])
+  N0 --> N1
+  N1 --> N2
+  N2 -->|Pay| N3
+  N3 --> N4
+  N4 --> N5
+  N5 -->|Ship| N6
+  N6 --> N7
+  N7 --> N8
+  N8 -->|Check| N9
+  N9 --> N10
+  N10 --> N11
+  N11 -->|Send| N12
+  N12 --> N13
+  N13 --> N14
+  N14 -->|Approve| N15
+  N15 --> N16
+  N16 --> N17
+  N17 -->|Pay| N18
+  N18 --> N19
+  N19 --> N20
+  N20 -->|Ship| N21
+  N21 --> N22
+  N22 --> N23
+  N23 -->|Check| N24
+  N24 --> N25
+  N25 --> N26
+  N26 -->|Send| N27
+  N27 --> N28
+  N28 --> N29
+  N29 -->|Approve| N30
+  N30 --> N31
+  N31 --> N32
+  N32 -->|Pay| N33
+  N33 --> N34
+  N34 --> N35
+  N35 -->|Ship| N36
+  N36 --> N37
+  N37 --> N38
+  N38 -->|Check| N39
+  N0 --> N2
+  N2 --> N4
+  N4 -->|Send| N6
+  N6 --> N8
+  N8 --> N10
+  N10 -->|Approve| N12
+  N12 --> N14
+  N14 --> N16
+  N16 -->|Pay| N18
+  N18 --> N20
+  N20 --> N22
+  N22 -->|Ship| N24
+  N24 --> N26
+  N26 --> N28
+  N28 -->|Check| N30
+  N30 --> N32
+  N32 --> N34
+  N34 -->|Send| N36
+  N36 --> N38
+  N1 --> N3
+  N3 -->|Approve| N5

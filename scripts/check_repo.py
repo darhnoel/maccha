@@ -158,6 +158,7 @@ def check_workflows(errors: list[str]) -> None:
         "cargo test --locked --workspace --all-features --lib --bins --tests --examples",
         "cargo package --locked -p mermaidrs -p mmdr",
         "cargo build --locked --release --bin mmdr",
+        "python3 scripts/instruction_budget.py --base m0",
     ]
     for item in required_ci:
         if item not in ci:

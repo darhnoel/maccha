@@ -16,10 +16,12 @@ categories = ["visualization", "rendering"]
 exclude = [
     "tests/fonts/",
     "tests/i18n/",
+    "tests/perf/",
     "tests/snapshots/",
     "tests/i18n_fixture_suite.rs",
     "tests/i18n_suite.rs",
     "tests/i18n_fonts_suite.rs",
+    "tests/perf_fixtures_suite.rs",
     "tests/font_set_suite.rs",
     "tests/snapshot_suite.rs",
     "node_modules/",

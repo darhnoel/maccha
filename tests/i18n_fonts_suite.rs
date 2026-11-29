@@ -1,9 +1,13 @@
-//! The committed OFL test fonts under `tests/fonts`: they parse, ship their
-//! licenses, and together cover every character in the i18n fixtures. M2's
-//! font tests load exactly this directory with system fonts turned off.
+//! The committed OFL fonts under `tests/fonts` (test-only) and `assets/fonts`
+//! (bundled into the library): they parse, ship their licenses, and together
+//! cover every character in the i18n fixtures. M2's font tests load exactly
+//! these two directories with system fonts turned off.
 
 use std::fs;
 use std::path::{Path, PathBuf};
+
+/// Repo-relative font directories, test-only first, then bundled.
+const FONT_DIRS: [&str; 2] = ["tests/fonts", "assets/fonts"];
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -29,7 +33,9 @@ fn files_with_ext(dir: &Path, exts: &[&str], out: &mut Vec<PathBuf>) {
 
 fn font_files() -> Vec<PathBuf> {
     let mut out = Vec::new();
-    files_with_ext(&root().join("tests/fonts"), &["ttf", "otf"], &mut out);
+    for dir in FONT_DIRS {
+        files_with_ext(&root().join(dir), &["ttf", "otf"], &mut out);
+    }
     out.sort();
     out
 }
@@ -37,7 +43,7 @@ fn font_files() -> Vec<PathBuf> {
 #[test]
 fn every_test_font_parses() {
     let fonts = font_files();
-    assert!(!fonts.is_empty(), "no fonts under tests/fonts");
+    assert!(!fonts.is_empty(), "no fonts under {FONT_DIRS:?}");
     for path in fonts {
         let data = fs::read(&path).unwrap();
         assert!(
@@ -50,9 +56,14 @@ fn every_test_font_parses() {
 
 #[test]
 fn every_test_font_directory_ships_its_license() {
-    let fonts_dir = root().join("tests/fonts");
-    assert!(fonts_dir.is_dir(), "tests/fonts is missing");
-    for entry in fs::read_dir(&fonts_dir).unwrap().flatten() {
+    for fonts_dir in FONT_DIRS.map(|dir| root().join(dir)) {
+        assert!(fonts_dir.is_dir(), "{} is missing", fonts_dir.display());
+        check_font_licenses(&fonts_dir);
+    }
+}
+
+fn check_font_licenses(fonts_dir: &Path) {
+    for entry in fs::read_dir(fonts_dir).unwrap().flatten() {
         let dir = entry.path();
         if !dir.is_dir() {
             continue;

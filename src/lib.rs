@@ -79,6 +79,8 @@
 //! ## Cargo Features
 //!
 //! - **`png`** (default) - PNG output via resvg. Disable for SVG-only usage.
+//! - **`bundled-fonts`** (default) - embeds Noto Sans Khmer (OFL, ~136 KB) so
+//!   Khmer labels render without installed Khmer fonts. See [`text::FontSet`].
 //! - **`scene`** (optional) - Renderer-neutral native vector commands via SVG/usvg
 //!   normalization. Independent of `png`, with no rasterization.
 //!
@@ -99,9 +101,10 @@ pub mod parser;
 pub mod render;
 #[cfg(feature = "scene")]
 pub mod scene;
-pub(crate) mod text;
+pub mod text;
 pub mod theme;
 pub mod validator;
+mod warnings;
 
 // Re-export commonly used types at crate root for ergonomic library usage
 pub use config::{Config, FlowchartLayoutEngine, LayoutConfig, RenderConfig, merge_init_config};
@@ -126,6 +129,10 @@ pub use scene::{
     BlendMode, Color, FillRule, GradientStop, Paint, PathCommand, Scene, SceneCommand, render_scene,
 };
 pub use theme::Theme;
+pub use warnings::{MissingGlyphsError, RenderOutput, RenderWarning};
+
+use std::sync::Arc;
+use text::{FontSet, with_font_set};
 
 /// Options for the high-level `render` function.
 #[derive(Debug, Clone)]
@@ -134,6 +141,12 @@ pub struct RenderOptions {
     pub theme: Theme,
     /// Layout configuration (spacing, etc.).
     pub layout: LayoutConfig,
+    /// Fonts to measure and draw text with; `None` uses
+    /// [`FontSet::default_set`].
+    pub fonts: Option<Arc<FontSet>>,
+    /// Fail with [`MissingGlyphsError`] instead of rendering when some text
+    /// has no font that covers it.
+    pub strict_fonts: bool,
 }
 
 impl Default for RenderOptions {
@@ -141,6 +154,8 @@ impl Default for RenderOptions {
         Self {
             theme: Theme::modern(),
             layout: LayoutConfig::default(),
+            fonts: None,
+            strict_fonts: false,
         }
     }
 }
@@ -155,8 +170,20 @@ impl RenderOptions {
     pub fn mermaid_default() -> Self {
         Self {
             theme: Theme::mermaid_default(),
-            layout: LayoutConfig::default(),
+            ..Self::default()
         }
+    }
+
+    /// Measure and draw text with `fonts` instead of the default set.
+    pub fn with_fonts(mut self, fonts: Arc<FontSet>) -> Self {
+        self.fonts = Some(fonts);
+        self
+    }
+
+    /// Fail with [`MissingGlyphsError`] when some text has no covering font.
+    pub fn with_strict_fonts(mut self, strict: bool) -> Self {
+        self.strict_fonts = strict;
+        self
     }
 
     /// Set custom node spacing.
@@ -226,11 +253,49 @@ pub fn render(input: &str) -> anyhow::Result<String> {
 /// let svg = render_with_options("flowchart LR; A-->B", opts).unwrap();
 /// ```
 pub fn render_with_options(input: &str, options: RenderOptions) -> anyhow::Result<String> {
+    render_with_warnings(input, options).map(|output| output.svg)
+}
+
+/// Render a Mermaid diagram to SVG and report the [`RenderWarning`]s, such as
+/// text that no font in the set covers.
+///
+/// ```rust
+/// use mermaidrs::{render_with_warnings, RenderOptions};
+///
+/// let output = render_with_warnings("flowchart LR; A-->B", RenderOptions::default()).unwrap();
+/// assert!(output.svg.contains("<svg"));
+/// assert!(output.warnings.is_empty());
+/// ```
+pub fn render_with_warnings(input: &str, options: RenderOptions) -> anyhow::Result<RenderOutput> {
+    let (svg, warnings) = in_font_scope(options.fonts.clone(), options.strict_fonts, || {
+        render_unscoped(input, options)
+    })?;
+    Ok(RenderOutput { svg, warnings })
+}
+
+/// Parse, lay out and render with whatever font scope is current.
+pub(crate) fn render_unscoped(input: &str, options: RenderOptions) -> anyhow::Result<String> {
     let parsed = parse_mermaid_strict(input)?;
     let (theme, layout_cfg) = resolve_options(options, parsed.init_config);
     let layout = compute_layout(&parsed.graph, &theme, &layout_cfg);
     let svg = render_svg(&layout, &theme, &layout_cfg);
     Ok(svg)
+}
+
+/// Run `f` inside a font scope over `fonts` (`None`: the default set). With
+/// `strict_fonts`, any warning turns a success into [`MissingGlyphsError`].
+pub(crate) fn in_font_scope<T, E: From<MissingGlyphsError>>(
+    fonts: Option<Arc<FontSet>>,
+    strict_fonts: bool,
+    f: impl FnOnce() -> Result<T, E>,
+) -> Result<(T, Vec<RenderWarning>), E> {
+    let fonts = fonts.unwrap_or_else(FontSet::default_set);
+    let (result, warnings) = with_font_set(fonts, f);
+    let value = result?;
+    if strict_fonts && !warnings.is_empty() {
+        return Err(MissingGlyphsError { warnings }.into());
+    }
+    Ok((value, warnings))
 }
 
 /// Apply a diagram's `%%{init: ...}%%` directive (if any) on top of the
@@ -276,10 +341,13 @@ pub fn measure_with_dimensions(
     options: RenderOptions,
     dimensions: Option<(f32, f32)>,
 ) -> anyhow::Result<SvgDimensions> {
-    let parsed = parse_mermaid_strict(input)?;
-    let (theme, layout_cfg) = resolve_options(options, parsed.init_config);
-    let layout = compute_layout(&parsed.graph, &theme, &layout_cfg);
-    Ok(measure_svg_dimensions(&layout, &layout_cfg, dimensions))
+    in_font_scope(options.fonts.clone(), options.strict_fonts, || {
+        let parsed = parse_mermaid_strict(input)?;
+        let (theme, layout_cfg) = resolve_options(options, parsed.init_config);
+        let layout = compute_layout(&parsed.graph, &theme, &layout_cfg);
+        Ok(measure_svg_dimensions(&layout, &layout_cfg, dimensions))
+    })
+    .map(|(dimensions, _)| dimensions)
 }
 
 /// Parse a Mermaid diagram with typed parser diagnostics.
@@ -304,11 +372,17 @@ pub fn parse_mermaid_strict(input: &str) -> Result<ParseOutput, ParseError> {
 }
 
 /// Render a Mermaid diagram to SVG with typed parser diagnostics.
+///
+/// With `strict_fonts`, uncovered text fails with
+/// [`ParseError::MissingGlyphs`].
 pub fn render_strict(input: &str, options: RenderOptions) -> Result<String, ParseError> {
-    let parsed = parse_mermaid_strict(input)?;
-    let (theme, layout_cfg) = resolve_options(options, parsed.init_config);
-    let layout = compute_layout(&parsed.graph, &theme, &layout_cfg);
-    Ok(render_svg(&layout, &theme, &layout_cfg))
+    in_font_scope(options.fonts.clone(), options.strict_fonts, || {
+        let parsed = parse_mermaid_strict(input)?;
+        let (theme, layout_cfg) = resolve_options(options, parsed.init_config);
+        let layout = compute_layout(&parsed.graph, &theme, &layout_cfg);
+        Ok(render_svg(&layout, &theme, &layout_cfg))
+    })
+    .map(|(svg, _)| svg)
 }
 
 /// Result of rendering with timing information.
@@ -398,27 +472,31 @@ pub fn render_with_detailed_timing(
 ) -> anyhow::Result<RenderDetailedResult> {
     use std::time::Instant;
 
-    let t0 = Instant::now();
-    let parsed = parse_mermaid(input)?;
-    let parse_us = t0.elapsed().as_micros();
+    in_font_scope(options.fonts.clone(), options.strict_fonts, || {
+        let t0 = Instant::now();
+        let parsed = parse_mermaid(input)?;
+        let parse_us = t0.elapsed().as_micros();
 
-    let (theme, layout_cfg) = resolve_options(options, parsed.init_config);
+        let (theme, layout_cfg) = resolve_options(options, parsed.init_config);
 
-    let t1 = Instant::now();
-    let (layout, layout_stages) = compute_layout_with_metrics(&parsed.graph, &theme, &layout_cfg);
-    let layout_us = t1.elapsed().as_micros();
+        let t1 = Instant::now();
+        let (layout, layout_stages) =
+            compute_layout_with_metrics(&parsed.graph, &theme, &layout_cfg);
+        let layout_us = t1.elapsed().as_micros();
 
-    let t2 = Instant::now();
-    let svg = render_svg(&layout, &theme, &layout_cfg);
-    let render_us = t2.elapsed().as_micros();
+        let t2 = Instant::now();
+        let svg = render_svg(&layout, &theme, &layout_cfg);
+        let render_us = t2.elapsed().as_micros();
 
-    Ok(RenderDetailedResult {
-        svg,
-        parse_us,
-        layout_us,
-        render_us,
-        layout_stages,
+        Ok(RenderDetailedResult {
+            svg,
+            parse_us,
+            layout_us,
+            render_us,
+            layout_stages,
+        })
     })
+    .map(|(result, _)| result)
 }
 
 #[cfg(test)]
@@ -449,6 +527,77 @@ mod tests {
             return None;
         }
         Some(width / height)
+    }
+
+    fn noto_sans_only() -> Arc<FontSet> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fonts/NotoSans");
+        Arc::new(
+            FontSet::builder()
+                .system_fonts(false)
+                .bundled_fonts(false)
+                .add_font_dir(dir)
+                .sans_serif_family("Noto Sans")
+                .build(),
+        )
+    }
+
+    fn no_fonts() -> Arc<FontSet> {
+        Arc::new(
+            FontSet::builder()
+                .system_fonts(false)
+                .bundled_fonts(false)
+                .build(),
+        )
+    }
+
+    #[test]
+    fn entry_points_measure_with_the_options_font_set() {
+        let input = "flowchart LR; A[A fairly long label to measure] --> B";
+        let with = |fonts| RenderOptions::default().with_fonts(fonts);
+        let noto = measure(input, with(noto_sans_only())).unwrap();
+        let bare = measure(input, with(no_fonts())).unwrap();
+        assert_ne!(noto.width, bare.width, "the font set must reach layout");
+        assert_eq!(
+            measure(input, with(noto_sans_only())).unwrap().width,
+            noto.width,
+            "a set measures deterministically"
+        );
+        let output = render_with_warnings(input, with(noto_sans_only())).unwrap();
+        assert!(output.svg.contains("<svg") && output.warnings.is_empty());
+        let svg = render_with_options(input, with(noto_sans_only())).unwrap();
+        assert_eq!(svg, output.svg);
+        assert_eq!(render_strict(input, with(noto_sans_only())).unwrap(), svg);
+        let timed = render_with_timing(input, with(noto_sans_only())).unwrap();
+        assert_eq!(timed.svg, svg);
+    }
+
+    #[test]
+    fn strict_fonts_turns_scope_warnings_into_an_error() {
+        let warning = RenderWarning::MissingGlyphs {
+            text: "សួស្តី".into(),
+            script: "Khmer".into(),
+            element_id: None,
+        };
+        let record = || {
+            text::scope::record_warning(warning.clone());
+            Ok::<_, anyhow::Error>("svg")
+        };
+        let (value, warnings) = in_font_scope(None, false, record).unwrap();
+        assert_eq!((value, warnings), ("svg", vec![warning.clone()]));
+
+        let err = in_font_scope(None, true, record).unwrap_err();
+        let err = err.downcast::<MissingGlyphsError>().unwrap();
+        assert_eq!(err.warnings, vec![warning.clone()]);
+
+        let parse_err = in_font_scope(None, true, || {
+            text::scope::record_warning(warning.clone());
+            Ok::<_, ParseError>(())
+        })
+        .unwrap_err();
+        assert!(matches!(parse_err, ParseError::MissingGlyphs(_)));
+
+        let clean = in_font_scope(None, true, || Ok::<_, anyhow::Error>(1)).unwrap();
+        assert_eq!(clean, (1, vec![]));
     }
 
     #[test]

@@ -11,9 +11,11 @@ keywords = ["mermaid", "diagram", "svg", "cli", "png"]
 categories = ["command-line-utilities", "visualization"]
 
 [features]
-default = ["png"]
+default = ["png", "bundled-fonts"]
 # PNG output support (forwards to the mermaidrs rasterizer)
 png = ["mermaidrs/png"]
+# Embedded Noto Sans Khmer (forwards to mermaidrs)
+bundled-fonts = ["mermaidrs/bundled-fonts"]
 
 [dependencies]
 anyhow = "1.0"

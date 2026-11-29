@@ -178,8 +178,11 @@ static FONTS: LazyLock<Arc<usvg::fontdb::Database>> = LazyLock::new(|| {
 /// # Ok::<(), anyhow::Error>(())
 /// ```
 pub fn render_scene(input: &str, options: RenderOptions) -> Result<Scene> {
-    let svg = crate::render_with_options(input, options)?;
-    normalize_svg(&svg)
+    crate::in_font_scope(options.fonts.clone(), options.strict_fonts, || {
+        let svg = crate::render_unscoped(input, options)?;
+        normalize_svg(&svg)
+    })
+    .map(|(scene, _)| scene)
 }
 
 fn normalize_svg(svg: &str) -> Result<Scene> {

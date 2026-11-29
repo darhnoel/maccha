@@ -1,3 +1,4 @@
 tests/snapshots/** -text
 tests/fonts/** binary
+assets/fonts/** binary
 tests/i18n/fixtures/** text eol=lf

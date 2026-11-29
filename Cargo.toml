@@ -19,6 +19,7 @@ exclude = [
     "tests/snapshots/",
     "tests/i18n_fixture_suite.rs",
     "tests/i18n_fonts_suite.rs",
+    "tests/font_set_suite.rs",
     "tests/snapshot_suite.rs",
     "node_modules/",
     "comparison/",
@@ -48,11 +49,14 @@ exclude = [
 ]
 
 [features]
-default = ["png"]
+default = ["png", "bundled-fonts"]
 # PNG output support (adds resvg/usvg dependencies)
 png = ["dep:resvg", "dep:usvg"]
 # Renderer-neutral vector scene (no rasterizer or CLI required)
 scene = ["dep:usvg"]
+# Embed Noto Sans Khmer (Regular and Bold, OFL) so Khmer text renders without
+# installed Khmer fonts. Never used for a generic family or for ASCII text.
+bundled-fonts = []
 # Criterion microbenchmarks (kept behind a feature so normal builds and
 # `cargo test --all-targets` skip the criterion dependency stack)
 benchmark = ["dep:criterion"]

@@ -87,6 +87,14 @@ pub enum ParseError {
         /// (e.g. `"JSON parse error: expected comma at 1:42"`).
         reason: String,
     },
+
+    /// `RenderOptions::strict_fonts` was set and some text had no
+    /// covering font. Only [`render_strict`] returns this variant;
+    /// it is not a syntax error.
+    ///
+    /// [`render_strict`]: crate::render_strict
+    #[error(transparent)]
+    MissingGlyphs(#[from] crate::MissingGlyphsError),
 }
 
 /// Bridge [`ParseError`] into [`anyhow::Error`] so the legacy

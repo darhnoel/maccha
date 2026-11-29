@@ -159,7 +159,9 @@ def check_workflows(errors: list[str]) -> None:
         "cargo package --locked -p mermaidrs -p mmdr",
         "cargo build --locked --release --bin mmdr",
         "sudo apt-get update && sudo apt-get install -y valgrind",
-        "python3 scripts/instruction_budget.py --base m0",
+        "budget_base:",
+        "BUDGET_BASE: ${{ inputs.budget_base || 'm0' }}",
+        'python3 scripts/instruction_budget.py --base "$BUDGET_BASE"',
     ]
     for item in required_ci:
         if item not in ci:

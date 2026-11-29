@@ -9,6 +9,10 @@ on:
         description: Re-record SVG snapshots on the reference runner and upload them as an artifact
         type: boolean
         default: false
+      budget_base:
+        description: git ref the instruction budget compares against
+        type: string
+        default: m0
 
 jobs:
   build:
@@ -139,8 +143,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install valgrind
         run: sudo apt-get update && sudo apt-get install -y valgrind
-      - name: ASCII within +10% of m0, Khmer under 3x ASCII
-        run: python3 scripts/instruction_budget.py --base m0
+      - name: ASCII within +10% of the base, Khmer under 3x ASCII
+        env:
+          BUDGET_BASE: ${{ inputs.budget_base || 'm0' }}
+        run: python3 scripts/instruction_budget.py --base "$BUDGET_BASE"
 
   layout-quality-gate:
     runs-on: ubuntu-latest

@@ -1,4 +1,4 @@
-use super::util::{escape_xml, normalize_font_family, text_content_svg};
+use super::util::{TextAt, escape_xml, normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
 use crate::layout::GitGraphLayout;
 use crate::text::measure::NORMAL_WEIGHT;
@@ -216,7 +216,7 @@ pub(super) fn render_gitgraph(
                 normalize_font_family(&theme.font_family),
                 gg.commit_label_font_size,
                 escape_xml(&theme.git_commit_label_color),
-                text_content_svg(&label.text, &theme.font_family, NORMAL_WEIGHT)
+                text_content_svg(&label.text, &theme.font_family, TextAt { x: label.text_x, anchor: "start", font_size: gg.commit_label_font_size, weight: NORMAL_WEIGHT })
             ));
             if let Some(transform) = &label.transform {
                 svg.push_str(&format!(
@@ -262,7 +262,7 @@ pub(super) fn render_gitgraph(
                     normalize_font_family(&theme.font_family),
                     gg.tag_label_font_size,
                     escape_xml(&theme.git_tag_label_color),
-                    text_content_svg(&tag.text, &theme.font_family, NORMAL_WEIGHT)
+                    text_content_svg(&tag.text, &theme.font_family, TextAt { x: tag.text_x, anchor: "start", font_size: gg.tag_label_font_size, weight: NORMAL_WEIGHT })
                 ));
                 if let Some(transform) = &tag.transform {
                     svg.push_str(&format!(
@@ -312,7 +312,16 @@ fn render_gitgraph_multiline_text(
         let dy = if idx == 0 { 0.0 } else { line_height_px };
         out.push_str(&format!(
             "<tspan x=\"{x:.2}\" dy=\"{dy:.2}\">{}</tspan>",
-            text_content_svg(line, font_family, NORMAL_WEIGHT)
+            text_content_svg(
+                line,
+                font_family,
+                TextAt {
+                    x,
+                    anchor: "start",
+                    font_size,
+                    weight: NORMAL_WEIGHT
+                }
+            )
         ));
     }
     out.push_str("</text>");

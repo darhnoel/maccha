@@ -169,12 +169,19 @@ fn fixture(rel: &str) -> String {
     std::fs::read_to_string(repo_path("tests/i18n/fixtures").join(rel)).unwrap()
 }
 
-/// The non-ASCII text nodes of `svg`, unescaped and trimmed: the drawn lines.
+/// The non-ASCII lines of `svg`, unescaped and trimmed. A non-ASCII line is
+/// drawn as consecutive run tspans (`<tspan x=".." text-anchor="start"..>`),
+/// one per run; a line's text is theirs joined.
 fn drawn_non_ascii_lines(svg: &str) -> BTreeSet<String> {
-    svg.split('>')
-        .filter_map(|chunk| chunk.split('<').next())
-        .map(|text| {
-            text.replace("&lt;", "<")
+    let line = regex::Regex::new(r#"(?:<tspan x="[^"]*" text-anchor="start"[^>]*>[^<]*</tspan>)+"#)
+        .unwrap();
+    let run = regex::Regex::new(r#"<tspan [^>]*>([^<]*)</tspan>"#).unwrap();
+    line.find_iter(svg)
+        .map(|m| {
+            run.captures_iter(m.as_str())
+                .map(|c| c[1].to_string())
+                .collect::<String>()
+                .replace("&lt;", "<")
                 .replace("&gt;", ">")
                 .replace("&quot;", "\"")
                 .replace("&apos;", "'")

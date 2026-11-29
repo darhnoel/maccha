@@ -1,6 +1,6 @@
 use super::paths::{EdgeLabelKind, LabelRect, edge_label_background_visible, points_to_path};
 use super::text::text_block_svg;
-use super::util::{edge_dom_id, escape_xml, normalize_font_family, text_content_svg};
+use super::util::{TextAt, edge_dom_id, escape_xml, normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
 use crate::layout::Layout;
 use crate::layout::REQUIREMENT_NAME_WEIGHT;
@@ -34,7 +34,16 @@ pub(super) fn render_requirement(layout: &Layout, theme: &Theme, config: &Layout
             size = theme.font_size,
             color = color,
             weight = weight,
-            text = text_content_svg(text, &font_family, weight_value)
+            text = text_content_svg(
+                text,
+                &font_family,
+                TextAt {
+                    x,
+                    anchor: "start",
+                    font_size: theme.font_size,
+                    weight: weight_value
+                }
+            )
         )
     };
 

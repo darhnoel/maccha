@@ -1,5 +1,5 @@
-use crate::text::measure::{note_missing_glyphs, strip_zero_width_spaces};
-use crate::text::resolve::{primary_face, resolve_runs};
+use crate::text::measure::{measured_runs, normalize_non_ascii, note_missing_glyphs};
+use crate::text::resolve::primary_face;
 use crate::text::scope::current_font_set;
 
 pub(super) fn edge_dom_id(edge_idx: usize) -> String {
@@ -29,39 +29,63 @@ pub(super) fn escape_xml(input: &str) -> String {
         .replace('\'', "&apos;")
 }
 
+/// Where and how a line of text is drawn: the `x` and `text-anchor` of the
+/// element that holds it, its font size in px and its CSS font weight.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct TextAt<'a> {
+    pub x: f32,
+    pub anchor: &'a str,
+    pub font_size: f32,
+    pub weight: u16,
+}
+
 /// `line` as the content of a `<text>` or `<tspan>` whose `font-family` is
-/// `font_family` and whose CSS font weight is `weight`.
+/// `font_family`, placed as `at` says.
 ///
-/// An ASCII line is just escaped, as it always was. Otherwise U+200B is
-/// removed and the line is split into the runs layout measured with
-/// ([`resolve_runs`]). A run whose face is not the one the element's own list
-/// selects is wrapped in `<tspan font-family="{face family},{list}">`, so
-/// browsers and usvg draw it with that face; other runs, and runs no face
-/// covers, are escaped text. Missing glyphs are noted for the drawn line.
-pub(super) fn text_content_svg(line: &str, font_family: &str, weight: u16) -> String {
+/// An ASCII line is just escaped, as it always was. Otherwise the line is
+/// normalised as layout measured it (U+200B removed, whitespace collapsed)
+/// and split into the runs layout measured ([`measured_runs`]). Each run is
+/// its own text chunk:
+/// `<tspan x="{x}" text-anchor="start" font-family="{face family},{list}">`,
+/// where `x` is the line's start plus the measured widths of the runs
+/// before it, and the line's start is `at.x` for `start`, `at.x` minus half
+/// the line's width for `middle` and minus all of it for `end`. A run drawn
+/// by the face the element's own list selects, or by no face, has no
+/// `font-family`. So usvg and browsers draw every run with the face it was
+/// measured with, where it was measured, and no chunk mixes faces. Missing
+/// glyphs are noted for the drawn line.
+pub(super) fn text_content_svg(line: &str, font_family: &str, at: TextAt<'_>) -> String {
     if line.is_ascii() {
         return escape_xml(line);
     }
     let fonts = current_font_set();
-    note_missing_glyphs(&fonts, line, font_family, weight);
-    let line = strip_zero_width_spaces(line);
+    note_missing_glyphs(&fonts, line, font_family, at.weight);
+    let line = normalize_non_ascii(line);
     if line.is_ascii() {
         return escape_xml(&line);
     }
-    let primary = primary_face(&fonts, font_family, weight);
+    let primary = primary_face(&fonts, font_family, at.weight);
     let list = normalize_font_family(font_family);
-    let mut out = String::with_capacity(line.len());
-    for run in resolve_runs(&fonts, &line, font_family, weight) {
+    let runs = measured_runs(&fonts, &line, at.font_size, font_family, at.weight);
+    let width: f32 = runs.iter().fold(0.0, |sum, run| sum + run.width);
+    let mut x = match at.anchor {
+        "middle" => at.x - width / 2.0,
+        "end" => at.x - width,
+        _ => at.x,
+    };
+    let mut out = String::with_capacity(line.len() * 2);
+    for run in runs {
         let text = escape_xml(&line[run.range]);
-        match run.family {
+        let family = match run.family {
             Some(family) if run.face.is_some() && run.face != primary => {
-                out.push_str(&format!(
-                    "<tspan font-family=\"{},{list}\">{text}</tspan>",
-                    escape_xml(&family)
-                ));
+                format!(" font-family=\"{},{list}\"", escape_xml(&family))
             }
-            _ => out.push_str(&text),
-        }
+            _ => String::new(),
+        };
+        out.push_str(&format!(
+            "<tspan x=\"{x:.2}\" text-anchor=\"start\"{family}>{text}</tspan>"
+        ));
+        x += run.width;
     }
     out
 }
@@ -115,43 +139,106 @@ mod tests {
         assert_eq!(normalize_font_family("  ,  , "), "sans-serif");
     }
 
+    fn at(x: f32, anchor: &str) -> TextAt<'_> {
+        TextAt {
+            x,
+            anchor,
+            font_size: 16.0,
+            weight: 400,
+        }
+    }
+
     fn content_in_test_set(line: &str, font_family: &str) -> String {
-        let (svg, _) = with_font_set(test_font_set(), || text_content_svg(line, font_family, 400));
+        let (svg, _) = with_font_set(test_font_set(), || {
+            text_content_svg(line, font_family, at(10.0, "start"))
+        });
         svg
+    }
+
+    /// The `x` of every run tspan in `svg`.
+    fn run_xs(svg: &str) -> Vec<f32> {
+        regex::Regex::new(r#"<tspan x="([-0-9.]+)" text-anchor="start""#)
+            .unwrap()
+            .captures_iter(svg)
+            .map(|c| c[1].parse().unwrap())
+            .collect()
     }
 
     #[test]
     fn ascii_content_is_plain_escape() {
         let line = "a < b & \"c\" 'd' > e";
-        assert_eq!(text_content_svg(line, "sans-serif", 400), escape_xml(line));
+        assert_eq!(
+            text_content_svg(line, "sans-serif", at(0.0, "middle")),
+            escape_xml(line)
+        );
         assert_eq!(content_in_test_set(line, "sans-serif"), escape_xml(line));
     }
 
     #[test]
-    fn khmer_latin_content_gets_one_run_tspan() {
+    fn every_run_is_its_own_chunk() {
         assert_eq!(
             content_in_test_set("ចូល login", "sans-serif"),
-            "<tspan font-family=\"Noto Sans Khmer,sans-serif\">ចូល </tspan>login"
+            format!(
+                "<tspan x=\"10.00\" text-anchor=\"start\" font-family=\"Noto Sans Khmer,sans-serif\">ចូល </tspan>\
+                 <tspan x=\"{:.2}\" text-anchor=\"start\">login</tspan>",
+                10.0 + khmer_width("ចូល ")
+            )
         );
         assert_eq!(
             content_in_test_set("ចូល <x>", "'Trebuchet MS', sans-serif"),
-            "<tspan font-family=\"Noto Sans Khmer,Trebuchet MS,sans-serif\">ចូល </tspan>&lt;x&gt;"
+            format!(
+                "<tspan x=\"10.00\" text-anchor=\"start\" font-family=\"Noto Sans Khmer,Trebuchet MS,sans-serif\">ចូល </tspan>\
+                 <tspan x=\"{:.2}\" text-anchor=\"start\">&lt;x&gt;</tspan>",
+                10.0 + khmer_width("ចូល ")
+            )
         );
+        // A line of one run is one tspan too.
+        assert_eq!(
+            content_in_test_set("ប្រព័ន្ធ", "sans-serif"),
+            "<tspan x=\"10.00\" text-anchor=\"start\" font-family=\"Noto Sans Khmer,sans-serif\">ប្រព័ន្ធ</tspan>"
+        );
+    }
+
+    fn khmer_width(text: &str) -> f32 {
+        crate::text::measure::measure_line(&test_font_set(), text, 16.0, "sans-serif", 400, false)
+    }
+
+    #[test]
+    fn run_x_follows_the_anchor_and_measured_widths() {
+        let line = "Order ការបញ្ជាទិញ (ថ្មី)";
+        let set = test_font_set();
+        let width = crate::text::measure::measure_line(&set, line, 16.0, "sans-serif", 400, false);
+        let first =
+            crate::text::measure::measure_line(&set, "Order ", 16.0, "sans-serif", 400, false);
+        for (anchor, start) in [
+            ("start", 100.0),
+            ("middle", 100.0 - width / 2.0),
+            ("end", 100.0 - width),
+        ] {
+            let (svg, _) = with_font_set(test_font_set(), || {
+                text_content_svg(line, "sans-serif", at(100.0, anchor))
+            });
+            let xs = run_xs(&svg);
+            assert!(xs.len() >= 3, "{anchor}: {svg}");
+            assert!((xs[0] - start).abs() < 0.006, "{anchor}: {xs:?} vs {start}");
+            // The Latin run is shaped like the rest of the line, so it can
+            // differ from the ASCII advance table by kerning, never by more.
+            assert!((xs[1] - xs[0] - first).abs() < 0.5, "{anchor}: {xs:?}");
+            assert!(xs.windows(2).all(|w| w[0] < w[1]), "{anchor}: {xs:?}");
+        }
     }
 
     #[test]
     fn zwsp_is_never_emitted() {
         let khmer = content_in_test_set("ចូល\u{200B}ប្រព័ន្ធ\u{200B}login", "sans-serif");
         assert!(!khmer.contains('\u{200B}'), "{khmer}");
-        assert_eq!(
-            khmer,
-            "<tspan font-family=\"Noto Sans Khmer,sans-serif\">ចូលប្រព័ន្ធ</tspan>login"
-        );
+        assert!(khmer.contains(">ចូលប្រព័ន្ធ</tspan>"), "{khmer}");
+        assert!(khmer.contains(">login</tspan>"), "{khmer}");
         assert_eq!(content_in_test_set("ab\u{200B}cd", "sans-serif"), "abcd");
     }
 
     #[test]
-    fn unresolved_run_is_plain_escaped_text() {
+    fn unresolved_run_has_no_font_family() {
         let set = Arc::new(
             FontSet::builder()
                 .system_fonts(false)
@@ -159,9 +246,12 @@ mod tests {
                 .add_font_dir(repo_path("tests/fonts/NotoSans"))
                 .build(),
         );
-        let (svg, warnings) =
-            with_font_set(set, || text_content_svg("ចូល & login", "sans-serif", 400));
-        assert_eq!(svg, "ចូល &amp; login");
+        let (svg, warnings) = with_font_set(set, || {
+            text_content_svg("ចូល & login", "sans-serif", at(0.0, "start"))
+        });
+        assert!(svg.contains(">ចូល </tspan>"), "{svg}");
+        assert!(svg.contains(">&amp; login</tspan>"), "{svg}");
+        assert!(!svg.contains("font-family"), "{svg}");
         assert_eq!(warnings.len(), 1, "emission notes the missing glyphs");
     }
 }

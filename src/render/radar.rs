@@ -1,4 +1,4 @@
-use super::util::{escape_xml, normalize_font_family, text_content_svg};
+use super::util::{TextAt, escape_xml, normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
 use crate::layout::Layout;
 use crate::text::measure::NORMAL_WEIGHT;
@@ -92,7 +92,7 @@ pub(super) fn render_radar(layout: &Layout, theme: &Theme, _config: &LayoutConfi
             normalize_font_family(&theme.font_family),
             AXIS_LABEL_FONT_SIZE,
             escape_xml(&theme.text_color),
-            text_content_svg(axis, &theme.font_family, NORMAL_WEIGHT)
+            text_content_svg(axis, &theme.font_family, TextAt { x: lx, anchor: anchor.as_svg(), font_size: AXIS_LABEL_FONT_SIZE, weight: NORMAL_WEIGHT })
         ));
     }
 
@@ -139,7 +139,7 @@ pub(super) fn render_radar(layout: &Layout, theme: &Theme, _config: &LayoutConfi
             legend_y,
             normalize_font_family(&theme.font_family),
             escape_xml(&theme.text_color),
-            text_content_svg(&series.name, &theme.font_family, NORMAL_WEIGHT)
+            text_content_svg(&series.name, &theme.font_family, TextAt { x: legend_x + LEGEND_BOX_SIZE + LEGEND_GAP, anchor: "start", font_size: 12.0, weight: NORMAL_WEIGHT })
         ));
     }
 
@@ -153,7 +153,7 @@ pub(super) fn render_radar(layout: &Layout, theme: &Theme, _config: &LayoutConfi
             normalize_font_family(&theme.font_family),
             theme.font_size,
             escape_xml(&theme.text_color),
-            text_content_svg(title, &theme.font_family, 700)
+            text_content_svg(title, &theme.font_family, TextAt { x: 0.0, anchor: "middle", font_size: theme.font_size, weight: 700 })
         ));
     }
 

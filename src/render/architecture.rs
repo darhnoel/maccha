@@ -1,5 +1,5 @@
 use super::paths::points_to_path;
-use super::util::{escape_xml, normalize_font_family, text_content_svg};
+use super::util::{TextAt, escape_xml, normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
 use crate::layout::Layout;
 use crate::text::measure::NORMAL_WEIGHT;
@@ -324,7 +324,7 @@ pub(super) fn render_architecture(
             normalize_font_family(&theme.font_family),
             theme.font_size,
             escape_xml(&theme.primary_text_color),
-            text_content_svg(&label_text, &theme.font_family, NORMAL_WEIGHT)
+            text_content_svg(&label_text, &theme.font_family, TextAt { x: node.width / 2.0, anchor: "middle", font_size: theme.font_size, weight: NORMAL_WEIGHT })
         ));
         svg.push_str("</g>");
     }
@@ -378,7 +378,7 @@ pub(super) fn render_architecture(
             normalize_font_family(&theme.font_family),
             theme.font_size,
             escape_xml(&theme.primary_text_color),
-            text_content_svg(first_line(&subgraph.label), &theme.font_family, NORMAL_WEIGHT)
+            text_content_svg(first_line(&subgraph.label), &theme.font_family, TextAt { x: label_x, anchor: "start", font_size: theme.font_size, weight: NORMAL_WEIGHT })
         ));
     }
     svg.push_str("</g>");

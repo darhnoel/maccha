@@ -193,6 +193,57 @@ mod tests {
         )
     }
 
+    /// A Latin run then a Khmer run in one label: usvg 0.47–0.50 panics or
+    /// drops glyphs when one text chunk mixes the two faces, so each run must
+    /// be a chunk of its own. Every glyph is drawn, none is `.notdef`, and
+    /// each chunk draws with one face.
+    #[test]
+    fn latin_then_khmer_line_draws_every_glyph() {
+        let fonts = test_font_set();
+        let theme = Theme::modern();
+        let input = "flowchart LR\n  A[\"Order ការបញ្ជាទិញ\"] --> B[\"Food ម្ហូបអាហារ\"]\n";
+        let svg = crate::render_with_options(
+            input,
+            RenderOptions::default().with_fonts(Arc::clone(&fonts)),
+        )
+        .unwrap();
+        let options = fonts.usvg_options(&theme.font_family);
+        let parse = std::panic::AssertUnwindSafe(|| usvg::Tree::from_str(&svg, &options));
+        let tree = std::panic::catch_unwind(parse)
+            .expect("usvg must not panic")
+            .unwrap();
+        fn texts<'a>(group: &'a usvg::Group, out: &mut Vec<&'a usvg::Text>) {
+            for node in group.children() {
+                match node {
+                    usvg::Node::Group(g) => texts(g, out),
+                    usvg::Node::Text(text) => out.push(text),
+                    _ => {}
+                }
+            }
+        }
+        let mut found = Vec::new();
+        texts(tree.root(), &mut found);
+        let mut drawn = String::new();
+        for text in found {
+            let chunks: String = text.chunks().iter().map(|c| c.text()).collect();
+            let glyphs: Vec<_> = text
+                .layouted()
+                .iter()
+                .flat_map(|span| &span.positioned_glyphs)
+                .collect();
+            let glyph_text: String = glyphs.iter().map(|g| g.text.as_str()).collect();
+            assert_eq!(glyph_text, chunks, "every char is drawn");
+            assert!(glyphs.iter().all(|g| g.id.0 != 0), "no .notdef in {chunks}");
+            for chunk in text.chunks() {
+                let families: Vec<_> = chunk.spans().iter().map(|s| s.font().families()).collect();
+                assert!(families.windows(2).all(|w| w[0] == w[1]), "{families:?}");
+            }
+            drawn.push_str(&chunks);
+        }
+        assert!(drawn.contains("Order ការបញ្ជាទិញ"), "{drawn}");
+        assert!(drawn.contains("Food ម្ហូបអាហារ"), "{drawn}");
+    }
+
     #[test]
     fn png_khmer_has_no_notdef_glyphs() {
         let fonts = test_font_set();

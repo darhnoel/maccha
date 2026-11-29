@@ -1,4 +1,4 @@
-use super::util::{escape_xml, text_content_svg};
+use super::util::{TextAt, escape_xml, text_content_svg};
 use crate::config::LayoutConfig;
 use crate::layout::SankeyLayout;
 use crate::text::measure::NORMAL_WEIGHT;
@@ -140,7 +140,16 @@ pub(super) fn render_sankey(
         let y = label_y[idx];
         // No font-family on the element: it draws with the default family,
         // which the PNG path sets from the theme list layout measured with.
-        let label = text_content_svg(&node.label, &theme.font_family, NORMAL_WEIGHT);
+        let label = text_content_svg(
+            &node.label,
+            &theme.font_family,
+            TextAt {
+                x,
+                anchor: text_anchor,
+                font_size: label_font_size,
+                weight: NORMAL_WEIGHT,
+            },
+        );
         let value = format_sankey_value(node.total);
         let first_y = y - label_font_size * 0.4;
         svg.push_str(&format!(

@@ -1,4 +1,6 @@
-use super::util::{TextAt, escape_xml, normalize_font_family, text_content_svg};
+use super::util::{
+    TextAt, escape_xml, normalize_font_family, text_content_svg, text_content_svg_in_italic,
+};
 use crate::config::LayoutConfig;
 use crate::layout::{C4BoundaryLayout, C4Layout, C4RelLayout, C4ShapeLayout, C4TextLayout};
 use crate::text::measure::{NORMAL_WEIGHT, css_font_weight};
@@ -394,6 +396,11 @@ fn c4_text_svg(
     let lines = &text.lines;
     let line_count = lines.len() as f32;
     let ascii = lines.iter().all(|line| line.is_ascii());
+    let content = if italic {
+        text_content_svg_in_italic
+    } else {
+        text_content_svg
+    };
     for (idx, line) in lines.iter().enumerate() {
         let dy = if ascii {
             idx as f32 * font_size - font_size * (line_count - 1.0) / 2.0
@@ -407,7 +414,7 @@ fn c4_text_svg(
             escape_xml(font_weight),
             normalize_font_family(font_family),
             if italic { " font-style=\"italic\"" } else { "" },
-            text_content_svg(line, font_family, TextAt { x, anchor: "middle", font_size, weight: css_font_weight(font_weight) })
+            content(line, font_family, TextAt { x, anchor: "middle", font_size, weight: css_font_weight(font_weight) })
         ));
     }
     out
@@ -539,5 +546,41 @@ mod tests {
             line_offsets(&svg, &[">Internet<", ">Banking<", ">System<"]),
             [-16.0, 0.0, 16.0]
         );
+    }
+
+    /// The run tspans of every `<text font-style="italic">`, as
+    /// `(attributes, text)`.
+    fn italic_runs(svg: &str) -> Vec<(String, String)> {
+        let text =
+            regex::Regex::new(r#"<text [^>]*font-style="italic"[^>]*>(.*?)</text>"#).unwrap();
+        let run = regex::Regex::new(r#"<tspan x="[^"]*"([^>]*)>([^<]*)</tspan>"#).unwrap();
+        text.captures_iter(svg)
+            .flat_map(|t| {
+                run.captures_iter(&t[1])
+                    .map(|r| (r[1].to_string(), r[2].to_string()))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn khmer_runs_in_italic_text_are_upright() {
+        let source = crate::text::test_support::i18n_fixture("km/c4.mmd");
+        let options = RenderOptions::default().with_fonts(test_font_set());
+        let svg = crate::render_with_options(&source, options).unwrap();
+        let runs = italic_runs(&svg);
+        assert!(runs.iter().any(|(_, text)| !text.is_ascii()), "{runs:?}");
+        for (attrs, text) in runs {
+            let upright = attrs.contains(r#"font-style="normal""#);
+            assert_eq!(upright, !text.is_ascii(), "{text:?}: {attrs}");
+        }
+    }
+
+    #[test]
+    fn ascii_italic_text_has_no_run_tspans() {
+        let source = "C4Context\n  Person(customer, \"Customer\", \"A customer\")\n";
+        let svg = crate::render(source).unwrap();
+        assert!(!svg.contains(r#"font-style="normal""#));
+        assert!(svg.contains(r#"font-style="italic""#));
     }
 }

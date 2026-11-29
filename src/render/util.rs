@@ -55,6 +55,18 @@ pub(super) struct TextAt<'a> {
 /// measured with, where it was measured, and no chunk mixes faces. Missing
 /// glyphs are noted for the drawn line.
 pub(super) fn text_content_svg(line: &str, font_family: &str, at: TextAt<'_>) -> String {
+    runs_svg(line, font_family, at, false)
+}
+
+/// [`text_content_svg`] for an element drawn in italic: each run tspan of
+/// non-ASCII text also gets `font-style="normal"`. Khmer (like most
+/// non-Latin scripts) has no italic, and a synthetic oblique of it reads as
+/// a distortion. ASCII runs, and ASCII lines, stay italic.
+pub(super) fn text_content_svg_in_italic(line: &str, font_family: &str, at: TextAt<'_>) -> String {
+    runs_svg(line, font_family, at, true)
+}
+
+fn runs_svg(line: &str, font_family: &str, at: TextAt<'_>, upright_non_ascii: bool) -> String {
     if line.is_ascii() {
         return escape_xml(line);
     }
@@ -75,7 +87,13 @@ pub(super) fn text_content_svg(line: &str, font_family: &str, at: TextAt<'_>) ->
     };
     let mut out = String::with_capacity(line.len() * 2);
     for run in runs {
-        let text = escape_xml(&line[run.range]);
+        let raw = &line[run.range];
+        let text = escape_xml(raw);
+        let style = if upright_non_ascii && !raw.is_ascii() {
+            " font-style=\"normal\""
+        } else {
+            ""
+        };
         let family = match run.family {
             Some(family) if run.face.is_some() && run.face != primary => {
                 format!(" font-family=\"{},{list}\"", escape_xml(&family))
@@ -83,7 +101,7 @@ pub(super) fn text_content_svg(line: &str, font_family: &str, at: TextAt<'_>) ->
             _ => String::new(),
         };
         out.push_str(&format!(
-            "<tspan x=\"{x:.2}\" text-anchor=\"start\"{family}>{text}</tspan>"
+            "<tspan x=\"{x:.2}\" text-anchor=\"start\"{family}{style}>{text}</tspan>"
         ));
         x += run.width;
     }

@@ -267,19 +267,24 @@ pub fn render_with_options(input: &str, options: RenderOptions) -> anyhow::Resul
 /// assert!(output.warnings.is_empty());
 /// ```
 pub fn render_with_warnings(input: &str, options: RenderOptions) -> anyhow::Result<RenderOutput> {
-    let (svg, warnings) = in_font_scope(options.fonts.clone(), options.strict_fonts, || {
+    let ((svg, _), warnings) = in_font_scope(options.fonts.clone(), options.strict_fonts, || {
         render_unscoped(input, options)
     })?;
     Ok(RenderOutput { svg, warnings })
 }
 
-/// Parse, lay out and render with whatever font scope is current.
-pub(crate) fn render_unscoped(input: &str, options: RenderOptions) -> anyhow::Result<String> {
+/// Parse, lay out and render with whatever font scope is current. Returns
+/// the SVG and the effective theme's `font_family` (after any `%%{init}%%`
+/// directive), which drawing the SVG needs.
+pub(crate) fn render_unscoped(
+    input: &str,
+    options: RenderOptions,
+) -> anyhow::Result<(String, String)> {
     let parsed = parse_mermaid_strict(input)?;
     let (theme, layout_cfg) = resolve_options(options, parsed.init_config);
     let layout = compute_layout(&parsed.graph, &theme, &layout_cfg);
     let svg = render_svg(&layout, &theme, &layout_cfg);
-    Ok(svg)
+    Ok((svg, theme.font_family))
 }
 
 /// Run `f` inside a font scope over `fonts` (`None`: the default set). With

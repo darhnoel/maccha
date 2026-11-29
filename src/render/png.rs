@@ -1,4 +1,6 @@
 use crate::config::RenderConfig;
+#[cfg(feature = "png")]
+use crate::text::scope::current_font_set;
 use crate::theme::Theme;
 use anyhow::Result;
 use std::path::Path;
@@ -10,14 +12,11 @@ pub fn write_output_png(
     render_cfg: &RenderConfig,
     theme: &Theme,
 ) -> Result<()> {
-    let mut opt = usvg::Options {
-        font_family: primary_font(&theme.font_family),
+    let opt = usvg::Options {
         default_size: usvg::Size::from_wh(render_cfg.width, render_cfg.height)
             .unwrap_or(usvg::Size::from_wh(800.0, 600.0).unwrap()),
-        ..Default::default()
+        ..current_font_set().usvg_options(&theme.font_family)
     };
-
-    opt.fontdb_mut().load_system_fonts();
 
     let tree = usvg::Tree::from_str(svg, &opt)?;
     let size = tree.size().to_int_size();
@@ -67,16 +66,6 @@ fn parse_hex_color(input: &str) -> Option<resvg::tiny_skia::Color> {
         _ => return None,
     };
     Some(resvg::tiny_skia::Color::from_rgba8(r, g, b, a))
-}
-
-#[cfg(feature = "png")]
-fn primary_font(fonts: &str) -> String {
-    fonts
-        .split(',')
-        .map(|s| s.trim().trim_matches('"'))
-        .find(|s| !s.is_empty())
-        .unwrap_or("Inter")
-        .to_string()
 }
 
 #[cfg(test)]

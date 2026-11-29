@@ -3,14 +3,17 @@
 //! The current implementation reuses the existing layout and SVG emitter, then
 //! normalizes that SVG with usvg. This is an SVG intermediary, **not** a direct
 //! layout backend. No image buffers, rasterization, or renderer handles are used.
-//! Text is shaped by usvg using installed system fonts and converted to outlines.
+//! Text is shaped by usvg with the render's font set (system, bundled and
+//! supplied fonts) and converted to outlines.
 //! All coordinates are canvas-local logical pixels, including viewBox transforms.
 
 use anyhow::{Context, Result, bail, ensure};
-use std::sync::{Arc, LazyLock};
+#[cfg(all(test, feature = "png"))]
+use std::sync::Arc;
 use usvg::tiny_skia_path::{Path, PathSegment, PathStroker, Point, Transform};
 
 use crate::RenderOptions;
+use crate::text::scope::current_font_set;
 
 /// A vector display list in paint order. Consumers should clip to its canvas.
 #[derive(Debug, Clone, PartialEq)]
@@ -110,52 +113,10 @@ pub enum Paint {
     },
 }
 
-static FONTS: LazyLock<Arc<usvg::fontdb::Database>> = LazyLock::new(|| {
-    let mut db = usvg::fontdb::Database::new();
-    db.load_system_fonts();
-    // Minimal Linux installations can have fonts but no fontconfig aliases,
-    // leaving fontdb's default Arial/Times New Roman families unresolved.
-    let fallback = [
-        "Arial",
-        "Helvetica",
-        "Noto Sans",
-        "DejaVu Sans",
-        "Liberation Sans",
-        "Adwaita Sans",
-    ]
-    .into_iter()
-    .find(|name| {
-        db.query(&usvg::fontdb::Query {
-            families: &[usvg::fontdb::Family::Name(name)],
-            ..Default::default()
-        })
-        .is_some()
-    })
-    .map(str::to_owned)
-    .or_else(|| {
-        db.faces()
-            .find(|f| !f.monospaced)
-            .or_else(|| db.faces().next())
-            .map(|f| f.families[0].0.clone())
-    });
-    if let Some(fallback) = fallback {
-        for family in [usvg::fontdb::Family::SansSerif, usvg::fontdb::Family::Serif] {
-            if db
-                .query(&usvg::fontdb::Query {
-                    families: &[family],
-                    ..Default::default()
-                })
-                .is_none()
-            {
-                match family {
-                    usvg::fontdb::Family::SansSerif => db.set_sans_serif_family(fallback.clone()),
-                    _ => db.set_serif_family(fallback.clone()),
-                }
-            }
-        }
-    }
-    Arc::new(db)
-});
+/// The default set's draw database, for the replay test's rasterizer.
+#[cfg(all(test, feature = "png"))]
+static FONTS: std::sync::LazyLock<Arc<usvg::fontdb::Database>> =
+    std::sync::LazyLock::new(|| crate::FontSet::default_set().draw_db());
 
 /// Render any supported Mermaid diagram to native vector commands.
 ///
@@ -163,7 +124,8 @@ static FONTS: LazyLock<Arc<usvg::fontdb::Database>> = LazyLock::new(|| {
 /// [`crate::render_with_options`]. The existing SVG output is normalized by
 /// usvg internally. Text becomes shaped glyph outlines, strokes become filled
 /// paths (including dashes, caps and joins), and transforms are baked in.
-/// System fonts must be installed for labels to resolve.
+/// Labels draw with `options.fonts` (default: [`crate::FontSet::default_set`]),
+/// the same faces layout measured them with.
 ///
 /// Returns an error for invalid Mermaid or unsupported vector effects rather
 /// than silently rasterizing. Embedded images (including bitmap-only glyphs),
@@ -179,27 +141,32 @@ static FONTS: LazyLock<Arc<usvg::fontdb::Database>> = LazyLock::new(|| {
 /// ```
 pub fn render_scene(input: &str, options: RenderOptions) -> Result<Scene> {
     crate::in_font_scope(options.fonts.clone(), options.strict_fonts, || {
-        let svg = crate::render_unscoped(input, options)?;
-        normalize_svg(&svg)
+        let (svg, font_family) = crate::render_unscoped(input, options)?;
+        normalize_svg_with(&svg, &font_family)
     })
     .map(|(scene, _)| scene)
 }
 
+/// [`normalize_svg_with`] for SVG drawn with the modern theme's fonts.
+#[cfg(test)]
 fn normalize_svg(svg: &str) -> Result<Scene> {
+    normalize_svg_with(svg, &crate::Theme::modern().font_family)
+}
+
+/// Convert `svg` with the current font set; `font_family` is the theme list
+/// it was rendered with.
+fn normalize_svg_with(svg: &str, font_family: &str) -> Result<Scene> {
     // usvg may discard unavailable images. Reject them before parsing so an
     // unsupported image node cannot quietly become a successful empty scene.
     ensure!(
         !svg.contains("<image"),
         "vector scene does not support embedded images"
     );
+    let options = current_font_set().usvg_options(font_family);
     ensure!(
-        !svg.contains("<text") || FONTS.faces().next().is_some(),
-        "vector scene labels require installed system fonts"
+        !svg.contains("<text") || options.fontdb.faces().next().is_some(),
+        "vector scene labels require installed or supplied fonts"
     );
-    let options = usvg::Options {
-        fontdb: Arc::clone(&FONTS),
-        ..Default::default()
-    };
     let tree = usvg::Tree::from_str(svg, &options).context("normalizing vector scene SVG")?;
     let mut scene = Scene {
         width: tree.size().width(),

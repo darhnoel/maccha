@@ -32,6 +32,8 @@ pub(crate) mod shape;
 #[cfg(test)]
 pub(crate) mod test_support;
 pub(crate) mod unicode_width;
+#[cfg(any(feature = "png", feature = "scene"))]
+pub(crate) mod usvg_fonts;
 pub(crate) mod width;
 pub(crate) mod wrap;
 

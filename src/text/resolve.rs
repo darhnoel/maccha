@@ -78,7 +78,7 @@ pub(crate) fn resolve_runs(fonts: &FontSet, line: &str, font_family: &str) -> Ve
             continue;
         }
         let script = script_of(grapheme, hint);
-        let face = resolve_grapheme(fonts, &db, grapheme, font_family, script);
+        let face = resolve_grapheme(fonts, grapheme, font_family, script);
         match runs.last_mut() {
             Some(run) if run.face == face => run.range.end = end,
             _ => runs.push(ResolvedRun {
@@ -134,7 +134,6 @@ pub fn resolve_fonts_for(fonts: &FontSet, text: &str, font_family: &str) -> Vec<
 /// [`find_face`] with no exclusions, cached per set.
 fn resolve_grapheme(
     fonts: &FontSet,
-    db: &Database,
     grapheme: &str,
     font_family: &str,
     script: Script,
@@ -146,23 +145,24 @@ fn resolve_grapheme(
         return face;
     }
     // Resolve without the lock: the steps read the set's lazy databases.
-    let face = find_face(fonts, db, grapheme, font_family, script, &[]);
+    let face = find_face(fonts, grapheme, font_family, script, &[]);
     if let Ok(mut map) = cache.lock() {
         map.insert(key, face);
     }
     face
 }
 
-/// Resolution steps 1–3 for one grapheme in `db` (the set's draw database),
-/// never returning a placeholder or an `exclude`d face.
+/// Resolution steps 1–3 for one grapheme in the set's draw database, never
+/// returning a placeholder or an `exclude`d face.
 pub(crate) fn find_face(
     fonts: &FontSet,
-    db: &Database,
     grapheme: &str,
     font_family: &str,
     script: Script,
     exclude: &[ID],
 ) -> Option<ID> {
+    let draw = fonts.draw_db();
+    let db: &Database = &draw;
     let usable =
         |id: ID| !exclude.contains(&id) && !is_placeholder_face(db, id) && covers(db, id, grapheme);
     // 1. The font-family list. Bundled faces never answer for a generic.
@@ -183,10 +183,7 @@ pub(crate) fn find_face(
         return Some(id);
     }
     // 3. Any face, by family name.
-    by_family_name(fonts, db)
-        .iter()
-        .copied()
-        .find(|&id| usable(id))
+    by_family_name(fonts).iter().copied().find(|&id| usable(id))
 }
 
 /// Whitespace and U+200B take the font of the run next to them.
@@ -219,7 +216,7 @@ fn covers(db: &Database, id: ID, grapheme: &str) -> bool {
     .unwrap_or(false)
 }
 
-fn is_placeholder_face(db: &Database, id: ID) -> bool {
+pub(crate) fn is_placeholder_face(db: &Database, id: ID) -> bool {
     db.face(id).is_none_or(|face| {
         face.families
             .iter()
@@ -246,10 +243,13 @@ fn query_normal(db: &Database, family: Family<'_>) -> Option<ID> {
     })
 }
 
-/// Step 3's order: family name, then upright, normal-weight, normal-width
-/// faces first, then database order. Placeholders are left out.
-fn by_family_name<'a>(fonts: &'a FontSet, db: &Database) -> &'a [ID] {
+/// Step 3's order over the draw database: family name, then upright,
+/// normal-weight, normal-width faces first, then database order. Placeholders
+/// are left out.
+fn by_family_name(fonts: &FontSet) -> &[ID] {
     fonts.resolve_cache().by_family_name.get_or_init(|| {
+        let draw = fonts.draw_db();
+        let db: &Database = &draw;
         let mut faces: Vec<_> = db
             .faces()
             .filter(|face| !is_placeholder_face(db, face.id))

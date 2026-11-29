@@ -20,9 +20,9 @@ SPACE: they test the line breaker's own word boundaries, not the author override
 | Set | What it exercises | Source | Review |
 |---|---|---|---|
 | `ja` | Kinsoku: `？` placed where a per-character wrap would start a line with it, `。` `、` `「」`, small kana (`ッ`, `ャ`), long vowel `ー` | Drafted by Claude | Not reviewed by a native reader |
-| `km` | Coeng subscript clusters (U+17D2), vowels above and below the base (`ិ ី ុ ូ ើ ៀ`), Khmer digits (`២ ៣ ៤ ៥`), long labels with no spaces between words | Drafted by Claude | Reviewed by owner 2026-11-28 |
-| `km` (all 23 types) | The same Khmer features in the other 17 diagram types: entity and attribute names, journey steps, timeline periods in Khmer digits (`២០២៤`), gantt tasks, requirement text, commit ids and branch names, C4 elements, sankey nodes, quadrant and radar axes, kanban cards, architecture services, treemap and xychart labels | Drafted by Claude | Pending owner review (M2 contact sheet) |
-| `km-en` | Khmer and English mixed in one label (font fallback per run) | Drafted by Claude | Reviewed by owner 2026-11-28 |
+| `km` | Coeng subscript clusters (U+17D2), vowels above and below the base (`ិ ី ុ ូ ើ ៀ`), Khmer digits (`២ ៣ ៤ ៥`), long labels with no spaces between words | Drafted by Claude | Reviewed by owner 2026-11-29 |
+| `km` (all 23 types) | The same Khmer features in the other 17 diagram types: entity and attribute names, journey steps, timeline periods in Khmer digits (`២០២៤`), gantt tasks, requirement text, commit ids and branch names, C4 elements, sankey nodes, quadrant and radar axes, kanban cards, architecture services, treemap and xychart labels | Drafted by Claude | Reviewed by owner 2026-11-29 |
+| `km-en` | Khmer and English mixed in one label (font fallback per run) | Drafted by Claude | Reviewed by owner 2026-11-29 |
 | `zh` | Simplified Chinese with `，` `。` `？` `“”` | Drafted by Claude | Not reviewed by a native reader |
 | `ko` | Hangul with spaces between words | Drafted by Claude | Not reviewed by a native reader |
 | `th` | Thai with no spaces between words, tone marks above the base | Drafted by Claude | Not reviewed by a native reader |
@@ -45,3 +45,11 @@ mistake.
   renderer draws its own English labels: the `<<person>>`, `<<system>>` and
   `<<system_db>>` stereotypes and a `[system]` tag. These come from the
   renderers, not from the fixture text.
+
+## Known segmentation limits
+
+ICU's Khmer dictionary breaks `តាមទូរស័ព្ទ` inside `តាម` in `km/block.mmd`: the
+label wraps as `…អតិថិជនតា / មទូរស័ព្ទ`. The owner reviewed the Khmer contact
+sheets on 2026-11-29 and accepted this. An author who wants the intended break
+(`…អតិថិជន / តាមទូរស័ព្ទ`) can force it by typing U+200B ZERO WIDTH SPACE before
+`តាម`. No custom dictionary is maintained, by design.

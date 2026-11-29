@@ -87,7 +87,10 @@ Line breaks come from UAX #14 (see [Segmentation](#segmentation)). Where the
 breaker is wrong, **type U+200B (ZERO WIDTH SPACE) at the place a break is
 wanted**. It is always a break opportunity, it is never drawn, and it is
 removed from every measured and emitted line. Use it between Khmer words the
-dictionary does not know, for example. The fixtures in
+dictionary does not know, for example. A worked case: ICU breaks
+`…អតិថិជនតាមទូរស័ព្ទ` inside `តាម` (`…អតិថិជនតា | មទូរស័ព្ទ`, as in
+`km/block.mmd`); typing U+200B between `អតិថិជន` and `តាមទូរស័ព្ទ` gives the
+intended `…អតិថិជន | តាមទូរស័ព្ទ`. The fixtures in
 `tests/i18n/fixtures/` contain no U+200B unless the owner's review added one
 (see `tests/i18n/README.md`).
 

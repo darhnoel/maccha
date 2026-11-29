@@ -167,9 +167,12 @@ fn map_font_file(db: &fontdb::Database, id: ID) -> Option<Source> {
     let mut scratch = fontdb::Database::new();
     let scratch_id = scratch.push_face_info(db.face(id)?.clone());
     // SAFETY: the mapping is read-only and lives as long as the FontSet.
-    // As fontdb documents, a font file changed on disk while mapped may
-    // show the change or fault; usvg's own `File` sources map files the
-    // same way to read them.
+    // Unlike fontdb's transient per-call mapping, this one is persistent for
+    // the FontSet's lifetime, so truncating or rewriting a font file while a
+    // FontSet is alive can fault (SIGBUS). As fontdb documents, a font file
+    // changed on disk while mapped may show the change or fault. This risk is
+    // accepted, as with any memory-mapped font; usvg's own `File` sources map
+    // files the same way to read them.
     unsafe { scratch.make_shared_face_data(scratch_id) }?;
     scratch.face_source(scratch_id).map(|(source, _)| source)
 }

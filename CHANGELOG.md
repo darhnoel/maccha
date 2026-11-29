@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Japanese, Khmer and other non-Latin text
-- Khmer, Thai, Japanese, Chinese and Korean labels now draw with a font that covers them, in SVG and PNG. Each part of a label takes the first font with all its glyphs: the theme list, then a per-script list, then any installed font. Placeholder fonts such as macOS's `.LastResort` are never chosen.
+- Khmer, Thai, Japanese, Chinese and Korean labels are now measured with a font that covers them. PNG and scene output always draw with those measured fonts; SVG names them, so browsers use them when installed. Each part of a label takes the first font with all its glyphs: the theme list, then a per-script list, then any installed font. Placeholder fonts such as macOS's `.LastResort` are never chosen.
 - PNG fix: no more boxes for non-Latin text, and no overlapping glyphs. Text is measured with a real shaper (`harfrust`) at its own weight, and each run is positioned by its measured width and drawn with the font that was measured.
 - Long labels wrap at Unicode line break opportunities (`icu_segmenter`, dictionary mode): Khmer and Thai words, Japanese kinsoku, Chinese and Korean text. A Khmer consonant never separates from its coeng subscript. U+200B forces a break opportunity and is never drawn.
 - Text that no font covers is drawn at 1 em per character and reported: `warning: missing glyphs for Khmer text "..."` on stderr, and `RenderWarning` / `render_with_warnings` in the library. `--strictFonts` (`RenderOptions::with_strict_fonts`) fails instead of rendering.

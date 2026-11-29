@@ -19,7 +19,7 @@ on:
         options:
           - release-fast
           - release
-        default: release-fast
+        default: release
 
 jobs:
   build:
@@ -153,7 +153,7 @@ jobs:
       - name: ASCII within +10% of the base, Khmer under 3x ASCII
         env:
           BUDGET_BASE: ${{ inputs.budget_base || 'm0' }}
-          BUDGET_PROFILE: ${{ inputs.budget_profile || 'release-fast' }}
+          BUDGET_PROFILE: ${{ inputs.budget_profile || 'release' }}
         run: python3 scripts/instruction_budget.py --base "$BUDGET_BASE" --profile "$BUDGET_PROFILE"
 
   layout-quality-gate:

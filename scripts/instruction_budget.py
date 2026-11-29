@@ -3,7 +3,8 @@
 
 Wall-clock timings are too noisy, so this counts executed instructions. It
 builds `scripts/perf_probe.rs` as an example, with the cargo profile chosen by
---profile (default release-fast; `release` is the shipped profile), at --base
+--profile (default release-fast for quick local runs; CI passes `release`, the
+shipped profile, which is what the budget is about), at --base
 REF (in a temporary git worktree outside the repo) and at the current checkout,
 and runs
 it under cachegrind with 0, 1 and 11 renders. Two different numbers come out:

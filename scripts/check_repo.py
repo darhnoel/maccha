@@ -162,7 +162,7 @@ def check_workflows(errors: list[str]) -> None:
         "budget_base:",
         "BUDGET_BASE: ${{ inputs.budget_base || 'm0' }}",
         "budget_profile:",
-        "BUDGET_PROFILE: ${{ inputs.budget_profile || 'release-fast' }}",
+        "BUDGET_PROFILE: ${{ inputs.budget_profile || 'release' }}",
         'python3 scripts/instruction_budget.py --base "$BUDGET_BASE" --profile "$BUDGET_PROFILE"',
         "timeout-minutes: 90",
     ]

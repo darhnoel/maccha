@@ -10,7 +10,6 @@
     "src/layout/label_placement.rs": 4530,
     "src/layout/mindmap.rs": 1214,
     "src/layout/mod.rs": 3096,
-    "src/layout/ranking.rs": 1109,
     "src/layout/routing.rs": 3002,
     "src/layout/sequence.rs": 1678,
     "src/layout/subgraphs.rs": 1892,

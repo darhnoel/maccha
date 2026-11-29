@@ -1599,7 +1599,7 @@ fn requirement_edge_label_text(label: &str, config: &LayoutConfig) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{geometry::segments_intersect, routing::segment_intersects_rect, *};
     use crate::ir::{Direction, Graph, NodeShape};
     use crate::layout::ranking::rank_edges_for_manual_layout;
     use crate::parser::parse_mermaid;

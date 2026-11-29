@@ -5,11 +5,12 @@ use crate::config::LayoutConfig;
 use crate::ir::{DiagramKind, Graph};
 use crate::theme::Theme;
 
+use super::super::subgraphs::is_region_subgraph;
 use super::super::{
     DUAL_ENDPOINT_EXTRA_PAD_SCALE, EDGE_LABEL_PAD_SCALE, EDGE_RELAX_GAP_TOLERANCE,
     EDGE_RELAX_STEP_MIN, ENDPOINT_LABEL_PAD_SCALE, MAX_MAIN_GAP_FACTOR, NodeLayout,
     OVERLAP_CENTER_THRESHOLD, OVERLAP_MIN_GAP_FLOOR, OVERLAP_MIN_GAP_RATIO, OVERLAP_RESOLVE_PASSES,
-    TextBlock, is_horizontal, is_region_subgraph, measure_label, top_level_subgraph_indices,
+    TextBlock, is_horizontal, measure_label, top_level_subgraph_indices,
 };
 
 pub(in crate::layout) fn apply_visual_objectives(

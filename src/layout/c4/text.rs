@@ -1,6 +1,6 @@
 //! C4 text: line height, wrapping and width estimates for C4 labels.
 
-use super::*;
+use super::super::{C4TextLayout, char_width_factor, metrics, split_lines};
 use crate::text::extent::label_extent;
 
 /// Room between two lines' ink, in px.

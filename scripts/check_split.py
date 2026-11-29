@@ -28,8 +28,9 @@ collapse, whitespace next to `( ) , < >` goes, and a trailing comma at a line
 end before the `)` of a fn parameter list or the `>` of a generic list is
 dropped (any other `)`, such as a tuple type's, keeps it, so `(T,)` still
 differs from `(T)`). Items of a moved test module are compared token-wise
-(whitespace layout and a comma before a closing bracket ignored, comments and
-literals exact; non-test bodies stay byte-exact). A header
+(whitespace layout and a line-end trailing comma before a closing bracket
+ignored; a mid-line `(a,)` stays distinct from `(a)`; comments and literals
+exact, a `//` comment's line break kept; non-test bodies stay byte-exact). A header
 holding a comment or literal is compared exactly, as are attributes, doc
 comments and the body.
 
@@ -54,7 +55,7 @@ _WS_RUN = re.compile(r"\s+")
 _WS_AT_PUNCT = re.compile(r"\s*([(),<>])\s*")
 _LINE_END_COMMA = re.compile(r",[ \t]*\n\s*$")
 _WS_AT_TOKEN_PUNCT = re.compile(r"\s*([()\[\]{},;:])\s*")
-_COMMA_BEFORE_CLOSE = re.compile(r",(?=[)\]}])")
+_LINE_END_COMMA_BEFORE_CLOSE = re.compile(r",[ \t]*\n\s*(?=[)\]}])")
 _FN_KEYWORD = re.compile(r"(?<![\w$])fn(?![\w$])")
 
 
@@ -234,26 +235,28 @@ def compared_items(path, text):
     return out
 
 
-def tokenwise(text):
+def tokenwise(text, drop_line_end_commas=True):
     """`text` with whitespace layout undone, for moved test bodies.
 
-    Whitespace runs collapse, whitespace next to `( ) [ ] { } , ; :` goes, and
-    a comma right before `)`, `]` or `}` is dropped. Comments and literals are
-    kept exactly.
+    Whitespace runs collapse and whitespace next to `( ) [ ] { } , ; :` goes.
+    A comma that ends a line before `)`, `]` or `}` (rustfmt's trailing comma)
+    is dropped unless `drop_line_end_commas` is false; a comma elsewhere is
+    kept, so `(a,)` still differs from `(a)`. Comments and literals are kept
+    exactly, and the line break ending a `//` comment stays a token.
     """
     held = []
-
     out, at = [], 0
     for a, b, _ in sorted(ri.literal_spans(text)):
         out.append(text[at:a])
         held.append(text[a:b])
-        out.append(f"\ue000{len(held) - 1}\ue001")
+        out.append(f"\ue000{len(held) - 1}\ue001" + ("\ue002" if text.startswith("//", a) else ""))
         at = b
     out.append(text[at:])
     flat = "".join(out)
+    if drop_line_end_commas:
+        flat = _LINE_END_COMMA_BEFORE_CLOSE.sub("", flat)
     flat = _WS_RUN.sub(" ", flat)
     flat = _WS_AT_TOKEN_PUNCT.sub(r"\1", flat).strip()
-    flat = _COMMA_BEFORE_CLOSE.sub("", flat)
     return re.sub("\ue000(\\d+)\ue001", lambda m: held[int(m.group(1))], flat)
 
 
@@ -262,13 +265,20 @@ def _same(old, new):
 
     Items of a test module (key `tests::...`) are compared token-wise: moving
     the module into its own file dedents it and rustfmt may re-flow bodies.
+    Two readings of rustfmt's line-end trailing comma are tried: dropped
+    (the collapsed call lost it) or kept (a macro call kept it).
     """
     (okey, omod, oitem), (nkey, nmod, nitem) = old, new
-    fold = tokenwise if okey.startswith("tests::") and nkey.startswith("tests::") else (lambda t: t)
-    if fold(normalized_absolute(oitem.text, omod)) == fold(normalized_absolute(nitem.text, nmod)):
-        return "absolute"
-    if fold(normalized(oitem.text)) == fold(normalized(nitem.text)):
-        return "lossy"
+    if okey.startswith("tests::") and nkey.startswith("tests::"):
+        folds = (tokenwise, lambda t: tokenwise(t, False))
+    else:
+        folds = (lambda t: t,)
+    for fold in folds:
+        if fold(normalized_absolute(oitem.text, omod)) == fold(normalized_absolute(nitem.text, nmod)):
+            return "absolute"
+    for fold in folds:
+        if fold(normalized(oitem.text)) == fold(normalized(nitem.text)):
+            return "lossy"
     return None
 
 

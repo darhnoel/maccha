@@ -271,6 +271,24 @@ class TestBodyTokenwiseTest(unittest.TestCase):
         self.assertEqual(self.compare(self.WRAPPED, self.COLLAPSED.replace("&b,)", "&b)").replace("&a[0], ", "&a[0] ")),
                          ["CHANGED tests::fn t"])
 
+    def test_line_comment_swallowing_the_next_statement_is_reported(self):
+        for comment in ("// note", "/// a"):
+            old = "#[test]\nfn t() {\n    %s\n    x += 1;\n}\n" % comment
+            new = "#[test]\nfn t() {\n    %s x += 1;\n}\n" % comment
+            self.assertEqual(self.compare(old, new), ["CHANGED tests::fn t"], comment)
+            self.assertEqual(self.compare(old, old), [], comment)
+
+    def test_one_element_tuple_comma_in_a_test_body_is_kept(self):
+        old = "#[test]\nfn t() {\n    let v = (a,);\n}\n"
+        self.assertEqual(self.compare(old, old.replace("(a,)", "(a)")), ["CHANGED tests::fn t"])
+        self.assertEqual(self.compare(old.replace("(a,)", "(a)"), old), ["CHANGED tests::fn t"])
+
+    def test_wrapped_call_with_trailing_comma_equals_collapsed_forms(self):
+        old = "#[test]\nfn t() {\n    f(\n        a,\n        b,\n    );\n    g(\n        c,\n    )\n}\n"
+        for new in ("#[test]\nfn t() {\n    f(a, b);\n    g(c)\n}\n",
+                    "#[test]\nfn t() {\n    f(a, b,);\n    g(c,)\n}\n"):
+            self.assertEqual(self.compare(old, new), [])
+
     def test_same_whitespace_change_in_a_non_test_function_is_reported(self):
         wrapped = self.WRAPPED.replace("#[test]\n", "")
         collapsed = self.COLLAPSED.replace("#[test]\n", "")

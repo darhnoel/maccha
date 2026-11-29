@@ -17,11 +17,12 @@ OTHERS = [
 ]
 
 
-def counts(ascii_ir, other_ir=1000.0, km_ir=None):
-    d = {ASCII: ascii_ir, **{f: other_ir for f in OTHERS}}
-    if km_ir is not None:
-        d[KM] = km_ir
-    return d
+def counts(ascii_ir, other_ir=1000.0):
+    return {ASCII: ascii_ir, **{f: other_ir for f in OTHERS}}
+
+
+def cold(ascii_ir, km_ir):
+    return {ASCII: ascii_ir, KM: km_ir}
 
 
 class ParseIrTest(unittest.TestCase):
@@ -40,30 +41,61 @@ class PerRenderTest(unittest.TestCase):
         self.assertEqual(ib.per_render(5_000 + 100, 5_000 + 1_100), 100.0)
 
 
+class ColdRenderTest(unittest.TestCase):
+    def test_cold_render_subtracts_startup_only(self):
+        self.assertEqual(ib.cold_render(5_000, 5_700), 700.0)
+
+
 class GateTest(unittest.TestCase):
     def test_gate_passes_within_slack(self):
-        head = counts(1100.0, km_ir=2000.0)
-        self.assertEqual(ib.gate(counts(1000.0), head, 0.10, 3.0), [])
+        self.assertEqual(
+            ib.gate(counts(1000.0), counts(1100.0), cold(1000.0, 2000.0), 0.10, 3.0), []
+        )
 
     def test_gate_fails_ascii_regression_over_slack(self):
-        head = counts(1101.0, km_ir=2000.0)
-        failures = ib.gate(counts(1000.0), head, 0.10, 3.0)
+        failures = ib.gate(counts(1000.0), counts(1101.0), cold(1000.0, 2000.0), 0.10, 3.0)
         self.assertEqual(len(failures), 1)
         self.assertIn(ASCII, failures[0])
 
     def test_gate_checks_every_ascii_fixture(self):
-        head = counts(1000.0, km_ir=2000.0)
+        head = counts(1000.0)
         head[OTHERS[1]] = 1200.0
-        failures = ib.gate(counts(1000.0), head, 0.10, 3.0)
+        failures = ib.gate(counts(1000.0), head, cold(1000.0, 2000.0), 0.10, 3.0)
         self.assertEqual(len(failures), 1)
         self.assertIn(OTHERS[1], failures[0])
 
-    def test_gate_fails_khmer_ratio(self):
-        head = counts(1000.0, km_ir=3001.0)
-        failures = ib.gate(counts(1000.0), head, 0.10, 3.0)
+    def test_gate_fails_khmer_cold_ratio(self):
+        failures = ib.gate(counts(1000.0), counts(1000.0), cold(1000.0, 3001.0), 0.10, 3.0)
         self.assertEqual(len(failures), 1)
         self.assertIn("km", failures[0])
-        self.assertEqual(ib.gate(counts(1000.0), counts(1000.0, km_ir=3000.0), 0.10, 3.0), [])
+        self.assertIn("cold", failures[0])
+
+    def test_gate_khmer_cold_ratio_boundary_passes(self):
+        self.assertEqual(
+            ib.gate(counts(1000.0), counts(1000.0), cold(1000.0, 3000.0), 0.10, 3.0), []
+        )
+
+    def test_khmer_ratio_ignores_steady_state(self):
+        # A cheap warm render must not hide an expensive cold one: the ratio
+        # gate only looks at the cold counts.
+        self.assertEqual(
+            len(ib.gate_cold_ratio(cold(1000.0, 9000.0), 3.0)), 1
+        )
+        self.assertEqual(ib.gate_steady(counts(1000.0), counts(1000.0), 0.10), [])
+
+    def test_ascii_cold_start_is_not_gated(self):
+        # gate() takes no base cold counts, so ASCII cold drift cannot fail it.
+        self.assertEqual(
+            ib.gate(counts(1000.0), counts(1000.0), cold(10**9, 3 * 10**9), 0.10, 3.0), []
+        )
+
+    def test_table_reports_cold_rows(self):
+        out = ib.table(
+            counts(1000.0), counts(1050.0), cold(2000.0, 0.0) | {KM: 0.0},
+            cold(2200.0, 4400.0), 0.10, 3.0,
+        )
+        self.assertIn("[cold, info only]", out)
+        self.assertIn("2.000 x ascii", out)
 
 
 class MainTest(unittest.TestCase):

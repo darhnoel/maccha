@@ -3,13 +3,24 @@
 
 Wall-clock timings are too noisy, so this counts executed instructions. It
 builds `scripts/perf_probe.rs` as a release-fast example at --base REF (in a
-temporary git worktree outside the repo) and at the current checkout, then
-measures per-render instructions as (Ir with 11 renders - Ir with 1 render) / 10
-for each fixture. Gates:
+temporary git worktree outside the repo) and at the current checkout, and runs
+it under cachegrind with 0, 1 and 11 renders. Two different numbers come out:
 
-  * every ASCII fixture costs at most base * (1 + --slack) at HEAD;
-  * the Khmer flowchart costs at most --ratio times the ASCII flowchart of the
-    same shape at HEAD.
+  * steady-state cost = (Ir(11) - Ir(1)) / 10: one render once process-wide
+    caches (shaping, glyph resolution, fonts) are warm;
+  * cold cost = Ir(1) - Ir(0): the first render in a process, which pays for
+    shaping and font resolution that later renders get from memo caches.
+
+Gates:
+
+  * steady-state: every ASCII fixture costs at most base * (1 + --slack) at HEAD;
+  * cold: the Khmer 40-node flowchart costs at most --ratio times the ASCII
+    flowchart of the same shape, both at HEAD. Cold is used because Khmer
+    widths are memoized after the first render, so a steady-state ratio would
+    hide a shaping regression.
+
+The cold cost of the ASCII flowchart against base is printed for information
+only; ASCII cold-start drift is reported but not gated.
 
 Prints one table. Exit codes: 0 pass, 1 budget exceeded, 2 tool error
 (valgrind missing, build failed, probe failed).
@@ -54,38 +65,88 @@ def parse_ir(output: str) -> int:
 
 
 def per_render(ir_one: int, ir_many: int, many: int = MEASURED_RENDERS) -> float:
-    """Instructions of one render, with process startup subtracted out."""
+    """Steady-state instructions of one render, with process startup subtracted."""
     return (ir_many - ir_one) / (many - 1)
 
 
-def gate(base: Counts, head: Counts, slack: float, ratio: float) -> list[str]:
-    """Human-readable budget violations; empty when every gate passes."""
+def cold_render(ir_zero: int, ir_one: int) -> float:
+    """Instructions of the first render in a process (startup subtracted)."""
+    return float(ir_one - ir_zero)
+
+
+def gate_steady(base: Counts, head: Counts, slack: float) -> list[str]:
+    """Violations of head <= base * (1 + slack) for every ASCII fixture."""
     failures = []
     for f in ASCII_FIXTURES:
         limit = base[f] * (1 + slack)
         if head[f] > limit:
             failures.append(
-                f"{f}: {head[f]:.0f} instr/render > {limit:.0f} "
+                f"{f}: {head[f]:.0f} steady instr/render > {limit:.0f} "
                 f"(base {base[f]:.0f} + {slack:.0%})"
             )
-    limit = head[ASCII_FIXTURE] * ratio
-    if head[KM_FIXTURE] > limit:
-        failures.append(
-            f"{KM_FIXTURE}: {head[KM_FIXTURE]:.0f} instr/render > {limit:.0f} "
-            f"({ratio:g}x {ASCII_FIXTURE})"
-        )
     return failures
 
 
-def table(base: Counts, head: Counts, slack: float, ratio: float) -> str:
+def gate_cold_ratio(head_cold: Counts, ratio: float) -> list[str]:
+    """Violation of cold(km_40) <= ratio * cold(ascii_40), at HEAD."""
+    limit = head_cold[ASCII_FIXTURE] * ratio
+    if head_cold[KM_FIXTURE] > limit:
+        return [
+            f"{KM_FIXTURE}: {head_cold[KM_FIXTURE]:.0f} cold instr/render > {limit:.0f} "
+            f"({ratio:g}x cold {ASCII_FIXTURE})"
+        ]
+    return []
+
+
+def gate(
+    base: Counts, head: Counts, head_cold: Counts, slack: float, ratio: float
+) -> list[str]:
+    """All budget violations; empty when every gate passes.
+
+    `base` and `head` are steady-state counts, `head_cold` the cold counts.
+    """
+    return gate_steady(base, head, slack) + gate_cold_ratio(head_cold, ratio)
+
+
+def table(
+    base: Counts,
+    head: Counts,
+    base_cold: Counts,
+    head_cold: Counts,
+    slack: float,
+    ratio: float,
+) -> str:
     """One aligned table of the measurements and their limits."""
-    rows = [("fixture", "base", "head", "head/base", "limit")]
+    rows = [("fixture (instr per render)", "base", "head", "head/base", "limit")]
     for f in ASCII_FIXTURES:
         rows.append(
-            (f, f"{base[f]:,.0f}", f"{head[f]:,.0f}", f"{head[f] / base[f]:.3f}", f"<= {1 + slack:.3f}")
+            (
+                f"{f} [steady]",
+                f"{base[f]:,.0f}",
+                f"{head[f]:,.0f}",
+                f"{head[f] / base[f]:.3f}",
+                f"<= {1 + slack:.3f}",
+            )
         )
-    km, ascii_ = head[KM_FIXTURE], head[ASCII_FIXTURE]
-    rows.append((KM_FIXTURE, "-", f"{km:,.0f}", f"{km / ascii_:.3f} x ascii", f"<= {ratio:g} x ascii"))
+    a, k = ASCII_FIXTURE, KM_FIXTURE
+    rows.append(
+        (
+            f"{a} [cold, info only]",
+            f"{base_cold[a]:,.0f}",
+            f"{head_cold[a]:,.0f}",
+            f"{head_cold[a] / base_cold[a]:.3f}",
+            "not gated",
+        )
+    )
+    rows.append(
+        (
+            f"{k} [cold]",
+            "-",
+            f"{head_cold[k]:,.0f}",
+            f"{head_cold[k] / head_cold[a]:.3f} x ascii",
+            f"<= {ratio:g} x ascii",
+        )
+    )
     widths = [max(len(r[i]) for r in rows) for i in range(5)]
     return "\n".join(
         "  ".join(c.ljust(w) if i == 0 else c.rjust(w) for i, (c, w) in enumerate(zip(r, widths)))
@@ -132,15 +193,20 @@ def instructions(probe: Path, fixture: str, iterations: int) -> int:
     return parse_ir(p.stderr)
 
 
-def measure(probe: Path, fixtures: list[str]) -> Counts:
-    """Per-render instruction count of `probe` for each fixture."""
-    out: Counts = {}
-    for f in fixtures:
-        # Warm the on-disk font metric cache natively so that the 1- and
-        # 11-render runs below both see it in the same state.
+def measure(probe: Path, steady: list[str], cold: list[str]) -> tuple[Counts, Counts]:
+    """(steady-state, cold) per-render instruction counts of `probe`."""
+    steady_out: Counts = {}
+    cold_out: Counts = {}
+    for f in dict.fromkeys([*steady, *cold]):
+        # Warm the on-disk font metric cache natively so that every run below
+        # sees it in the same state.
         subprocess.run([str(probe), f, str(WARM_RENDERS)], cwd=ROOT, check=True, capture_output=True)
-        out[f] = per_render(instructions(probe, f, 1), instructions(probe, f, MEASURED_RENDERS))
-    return out
+        ir1 = instructions(probe, f, 1)
+        if f in steady:
+            steady_out[f] = per_render(ir1, instructions(probe, f, MEASURED_RENDERS))
+        if f in cold:
+            cold_out[f] = cold_render(instructions(probe, f, 0), ir1)
+    return steady_out, cold_out
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -161,8 +227,10 @@ def main(argv: list[str] | None = None) -> int:
         tmp, base_tree = cr.add_worktree(args.base)
         base_probe = build_probe(base_tree, compare_dir / "target-base")
         head_probe = build_probe(ROOT, compare_dir / "target-head")
-        base = measure(base_probe, list(ASCII_FIXTURES))
-        head = measure(head_probe, [*ASCII_FIXTURES, KM_FIXTURE])
+        base, base_cold = measure(base_probe, list(ASCII_FIXTURES), [ASCII_FIXTURE])
+        head, head_cold = measure(
+            head_probe, list(ASCII_FIXTURES), [ASCII_FIXTURE, KM_FIXTURE]
+        )
     except subprocess.CalledProcessError as e:
         cmd = " ".join(map(str, e.cmd))
         print(f"error: `{cmd}` failed with exit code {e.returncode}", file=sys.stderr)
@@ -174,8 +242,8 @@ def main(argv: list[str] | None = None) -> int:
         if tmp is not None and base_tree is not None:
             cr.remove_worktree(tmp, base_tree)
 
-    print(table(base, head, args.slack, args.ratio))
-    failures = gate(base, head, args.slack, args.ratio)
+    print(table(base, head, base_cold, head_cold, args.slack, args.ratio))
+    failures = gate(base, head, head_cold, args.slack, args.ratio)
     for msg in failures:
         print(f"FAIL {msg}")
     print(f"{len(failures)} budget violations")

@@ -138,7 +138,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Install valgrind
-        run: sudo apt-get install -y valgrind
+        run: sudo apt-get update && sudo apt-get install -y valgrind
       - name: ASCII within +10% of m0, Khmer under 3x ASCII
         run: python3 scripts/instruction_budget.py --base m0
 

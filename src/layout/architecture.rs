@@ -224,6 +224,48 @@ pub(super) fn compute_architecture_layout(
     theme: &Theme,
     config: &LayoutConfig,
 ) -> Layout {
+    let mut nodes = build_architecture_nodes(graph, theme, config);
+
+    // ── Spatial map (mermaid-js BFS grid) ────────────────────────────
+    // Build a port-pair adjacency list from the edge declarations, then BFS
+    // from the first declared node, placing each neighbor one cell away in
+    // the direction implied by the ports (db:L -- R:server puts server one
+    // cell to the *left* of db).
+    let mut order: Vec<String> = nodes.keys().cloned().collect();
+    order.sort_by(|a, b| {
+        let order_a = graph.node_order.get(a).copied().unwrap_or(usize::MAX);
+        let order_b = graph.node_order.get(b).copied().unwrap_or(usize::MAX);
+        order_a.cmp(&order_b).then_with(|| a.cmp(b))
+    });
+
+    let adjacency = build_port_adjacency(graph, &nodes);
+    let raw_components = bfs_spatial_components(&order, &adjacency);
+    let components = merge_group_components(graph, raw_components);
+
+    place_components_on_grid(&components, &mut nodes, theme, config);
+    let subgraphs = build_group_boxes(graph, &nodes, theme, config);
+    let edges = route_architecture_edges(graph, &nodes, theme);
+    let (width, height) = architecture_canvas_size(&nodes, &subgraphs, &edges, theme, config);
+
+    Layout {
+        kind: graph.kind,
+        nodes,
+        edges,
+        subgraphs,
+        width,
+        height,
+        diagram: DiagramData::Graph {
+            state_notes: Vec::new(),
+        },
+    }
+}
+
+/// One node layout per service or junction, sized and styled but not placed.
+fn build_architecture_nodes(
+    graph: &Graph,
+    theme: &Theme,
+    config: &LayoutConfig,
+) -> BTreeMap<String, NodeLayout> {
     let mut nodes = BTreeMap::new();
 
     for node in graph.nodes.values() {
@@ -258,19 +300,15 @@ pub(super) fn compute_architecture_layout(
         nl.icon = node.icon.clone();
         nodes.insert(node.id.clone(), nl);
     }
+    nodes
+}
 
-    // ── Spatial map (mermaid-js BFS grid) ────────────────────────────
-    // Build a port-pair adjacency list from the edge declarations, then BFS
-    // from the first declared node, placing each neighbor one cell away in
-    // the direction implied by the ports (db:L -- R:server puts server one
-    // cell to the *left* of db).
-    let mut order: Vec<String> = nodes.keys().cloned().collect();
-    order.sort_by(|a, b| {
-        let order_a = graph.node_order.get(a).copied().unwrap_or(usize::MAX);
-        let order_b = graph.node_order.get(b).copied().unwrap_or(usize::MAX);
-        order_a.cmp(&order_b).then_with(|| a.cmp(b))
-    });
-
+/// The port-pair adjacency list of every edge with two valid ports between
+/// laid-out nodes, in edge declaration order.
+fn build_port_adjacency(
+    graph: &Graph,
+    nodes: &BTreeMap<String, NodeLayout>,
+) -> HashMap<String, Vec<((ArchDir, ArchDir), String)>> {
     let mut adjacency: HashMap<String, Vec<((ArchDir, ArchDir), String)>> = HashMap::new();
     for (idx, edge) in graph.edges.iter().enumerate() {
         let Some(&(Some(from_port), Some(to_port))) = graph.arch_edge_ports.get(&idx) else {
@@ -285,11 +323,20 @@ pub(super) fn compute_architecture_layout(
         insert_adjacency(&mut adjacency, &edge.from, (from_port, to_port), &edge.to);
         insert_adjacency(&mut adjacency, &edge.to, (to_port, from_port), &edge.from);
     }
+    adjacency
+}
 
+/// BFS from each unvisited node of `order`, placing each neighbor in the grid
+/// cell its ports imply. Returns the raw components: nodes in placement
+/// order with their grid cell.
+fn bfs_spatial_components(
+    order: &[String],
+    adjacency: &HashMap<String, Vec<((ArchDir, ArchDir), String)>>,
+) -> Vec<Vec<(String, Cell)>> {
     let mut visited: HashSet<String> = HashSet::new();
     // Raw BFS components: nodes in placement order with their grid cell.
     let mut raw_components: Vec<Vec<(String, Cell)>> = Vec::new();
-    for seed in &order {
+    for seed in order {
         if visited.contains(seed) {
             continue;
         }
@@ -321,12 +368,27 @@ pub(super) fn compute_architecture_layout(
         }
         raw_components.push(component);
     }
+    raw_components
+}
 
-    // ── Merge components that share a group ──────────────────────────
-    // Mermaid-js groups are fcose compound nodes, which pull group members
-    // of disconnected spatial maps together. Approximate that: if a later
-    // component contains a member of a group that already has placed nodes,
-    // anchor it below that group's cells instead of starting a new band.
+/// A merged spatial map: its cells in placement order, the occupied cells
+/// and the groups with members on it.
+struct Canvas {
+    cells: Vec<(String, Cell)>,
+    occupied: HashSet<Cell>,
+    groups: HashSet<usize>,
+}
+
+/// Merge components that share a group.
+///
+/// Mermaid-js groups are fcose compound nodes, which pull group members
+/// of disconnected spatial maps together. Approximate that: if a later
+/// component contains a member of a group that already has placed nodes,
+/// anchor it below that group's cells instead of starting a new band.
+fn merge_group_components(
+    graph: &Graph,
+    raw_components: Vec<Vec<(String, Cell)>>,
+) -> Vec<Vec<(String, Cell)>> {
     let node_group: HashMap<&str, usize> = graph
         .subgraphs
         .iter()
@@ -334,11 +396,6 @@ pub(super) fn compute_architecture_layout(
         .flat_map(|(idx, sub)| sub.nodes.iter().map(move |id| (id.as_str(), idx)))
         .collect();
 
-    struct Canvas {
-        cells: Vec<(String, Cell)>,
-        occupied: HashSet<Cell>,
-        groups: HashSet<usize>,
-    }
     let mut canvases: Vec<Canvas> = Vec::new();
     for component in raw_components {
         let comp_groups: HashSet<usize> = component
@@ -386,14 +443,21 @@ pub(super) fn compute_architecture_layout(
             }
         }
     }
-    let components: Vec<Vec<(String, Cell)>> =
-        canvases.into_iter().map(|canvas| canvas.cells).collect();
+    canvases.into_iter().map(|canvas| canvas.cells).collect()
+}
 
-    // ── Grid -> pixel placement ──────────────────────────────────────
-    // The spatial map is y-up (mermaid convention); flip to screen rows.
-    // Disconnected components stack vertically.
-    // A wide non-ASCII label may hang past its icon by more than a group's
-    // side padding: move the grid right so the label and its box fit.
+/// Grid -> pixel placement.
+///
+/// The spatial map is y-up (mermaid convention); flip to screen rows.
+/// Disconnected components stack vertically.
+/// A wide non-ASCII label may hang past its icon by more than a group's
+/// side padding: move the grid right so the label and its box fit.
+fn place_components_on_grid(
+    components: &[Vec<(String, Cell)>],
+    nodes: &mut BTreeMap<String, NodeLayout>,
+    theme: &Theme,
+    config: &LayoutConfig,
+) {
     let overhang = nodes
         .values()
         .filter(|node| !is_ascii_label(node))
@@ -401,7 +465,7 @@ pub(super) fn compute_architecture_layout(
         .fold(GROUP_PAD_X, f32::max);
     let origin_x = MARGIN + overhang;
     let mut current_top = MARGIN;
-    for component in &components {
+    for component in components {
         let min_x = component.iter().map(|(_, c)| c.0).min().unwrap_or(0);
         let max_y = component.iter().map(|(_, c)| c.1).max().unwrap_or(0);
         let base_y = current_top + GROUP_PAD_TOP;
@@ -418,8 +482,16 @@ pub(super) fn compute_architecture_layout(
         }
         current_top = comp_bottom + GROUP_PAD_BOTTOM + GROUP_GAP_Y;
     }
+}
 
-    // ── Group boxes around their members ─────────────────────────────
+/// Group boxes around their members (groups with no laid-out member are
+/// skipped).
+fn build_group_boxes(
+    graph: &Graph,
+    nodes: &BTreeMap<String, NodeLayout>,
+    theme: &Theme,
+    config: &LayoutConfig,
+) -> Vec<SubgraphLayout> {
     let mut subgraphs = Vec::new();
     for sub in &graph.subgraphs {
         let members: Vec<&NodeLayout> = sub
@@ -478,8 +550,15 @@ pub(super) fn compute_architecture_layout(
             icon: sub.icon.clone(),
         });
     }
+    subgraphs
+}
 
-    // ── Port-aware edge routing ──────────────────────────────────────
+/// Port-aware edge routing for every edge between two laid-out nodes.
+fn route_architecture_edges(
+    graph: &Graph,
+    nodes: &BTreeMap<String, NodeLayout>,
+    theme: &Theme,
+) -> Vec<EdgeLayout> {
     let mut edges = Vec::new();
     for (idx, edge) in graph.edges.iter().enumerate() {
         let Some(from) = nodes.get(&edge.from) else {
@@ -499,7 +578,7 @@ pub(super) fn compute_architecture_layout(
         let start = anchor_point_for_node(from, start_side, 0.0);
         let end = anchor_point_for_node(to, end_side, 0.0);
         let points = route_arch_edge(
-            start, end, start_side, end_side, &nodes, &edge.from, &edge.to,
+            start, end, start_side, end_side, nodes, &edge.from, &edge.to,
         );
         let mut override_style = resolve_edge_style(idx, graph);
         if override_style.stroke.is_none() {
@@ -528,8 +607,19 @@ pub(super) fn compute_architecture_layout(
             override_style,
         });
     }
+    edges
+}
 
-    let (max_x, max_y) = bounds_with_edges(&nodes, &subgraphs, &edges);
+/// The canvas (width, height): the drawing's bounds, widened for non-ASCII
+/// labels outside any group, plus the margin.
+fn architecture_canvas_size(
+    nodes: &BTreeMap<String, NodeLayout>,
+    subgraphs: &[SubgraphLayout],
+    edges: &[EdgeLayout],
+    theme: &Theme,
+    config: &LayoutConfig,
+) -> (f32, f32) {
+    let (max_x, max_y) = bounds_with_edges(nodes, subgraphs, edges);
     // Non-ASCII labels outside any group must fit the canvas too.
     let all: Vec<&NodeLayout> = nodes.values().collect();
     let (_, label_right) = label_span(&all);
@@ -541,18 +631,7 @@ pub(super) fn compute_architecture_layout(
     let (max_x, max_y) = (max_x.max(label_right), max_y.max(label_bottom));
     let width = (max_x + MARGIN).max(200.0);
     let height = (max_y + MARGIN).max(200.0);
-
-    Layout {
-        kind: graph.kind,
-        nodes,
-        edges,
-        subgraphs,
-        width,
-        height,
-        diagram: DiagramData::Graph {
-            state_notes: Vec::new(),
-        },
-    }
+    (width, height)
 }
 
 /// A service label: an ASCII label measured as it always was (one line);

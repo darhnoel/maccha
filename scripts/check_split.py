@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""Prove that Rust items moved between files unchanged.
+
+  check_split.py --list PATH
+      Print `<start>-<end> <key>` for every item of PATH except `use` items;
+      an inline `mod tests { ... }` is followed by its own items.
+
+  check_split.py --base REF --old PATH [PATH...] --new PATH [PATH...]
+      Compare the items of the old files at REF (`git show REF:PATH`) with the
+      items of the new files in the working tree (directories are searched
+      recursively for *.rs). `use` items and body-less `mod x;` declarations
+      are ignored, inline `mod tests` modules are expanded, and every item of
+      a `tests.rs` file or of a file under a `tests/` directory is keyed
+      `tests::...`.
+
+Allowed edits: visibility on the declaration line, `use` lines, path prefixes
+(`super::`, `self::`, `crate::layout::`), the `../` depth of `include_str!`,
+trailing whitespace, and a test module body losing its 4-space indent.
+
+Exit codes: 0 no finding, 1 findings, 2 tool error.
+"""
+import argparse
+import difflib
+import re
+import subprocess
+import sys
+from pathlib import Path, PurePosixPath
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import rust_items as ri  # noqa: E402
+
+_VISIBILITY = re.compile(r"pub(?:\s*\([^)]*\))?\s+")
+_PATH_RUN = re.compile(r"(?<![\w$])(?:(?:(?:super|self)::)+|crate::layout::)")
+_RELATIVE_RUN = re.compile(r"(?<![\w$])(?:(?:super|self)::)+")
+_INCLUDE_STR = re.compile(r'(include_str!\s*\(\s*")((?:\.\./)+)')
+_SUFFIX = re.compile(r"#\d+$")
+
+
+def _strip_visibility(text):
+    mask = ri.code_mask(text)
+    i = 0
+    while True:
+        while i < len(mask) and mask[i].isspace():
+            i += 1
+        if not mask.startswith("#", i):
+            break
+        j = i + 1
+        while j < len(mask) and mask[j].isspace():
+            j += 1
+        if mask.startswith("!", j) or not mask.startswith("[", j):
+            return text
+        depth = 0
+        for k in range(j, len(mask)):
+            if mask[k] in "([{":
+                depth += 1
+            elif mask[k] in ")]}":
+                depth -= 1
+                if depth == 0:
+                    i = k + 1
+                    break
+        else:
+            return text
+    m = _VISIBILITY.match(mask, i)
+    return text[:i] + text[m.end():] if m else text
+
+
+def _finish(text):
+    text = _INCLUDE_STR.sub(r"\1⟨r⟩", text)
+    return "".join(line.rstrip() + "\n" for line in text.splitlines())
+
+
+def normalized(item_text: str) -> str:
+    """Item text with the allowed edits undone (see module docstring)."""
+    text = _strip_visibility(item_text)
+    text = _PATH_RUN.sub("⟨p⟩::", text)
+    return _finish(text)
+
+
+def normalized_absolute(item_text: str, module: str) -> str:
+    """Like `normalized`, but resolves `super::`/`self::` runs against `module`.
+
+    This accepts `super::sibling` rewritten as `crate::layout::flowchart::sibling`,
+    which the textual `⟨p⟩` rule cannot equate, and only when both name the
+    same module.
+    """
+    parts = module.split("::")
+
+    def resolve(m):
+        ups = m.group(0).count("super::")
+        if ups >= len(parts):
+            return "⟨?⟩::"
+        return "::".join(parts[:len(parts) - ups]) + "::"
+
+    text = _strip_visibility(item_text)
+    text = _RELATIVE_RUN.sub(resolve, text)
+    return _finish(text)
+
+
+def module_path(path: str) -> str:
+    """`src/layout/x/mod.rs` -> `crate::layout::x`."""
+    parts = list(PurePosixPath(path).parts)
+    if "src" in parts:
+        parts = parts[len(parts) - parts[::-1].index("src"):]
+    if parts:
+        parts[-1] = parts[-1].removesuffix(".rs")
+        if parts[-1] in ("mod", "lib", "main"):
+            parts.pop()
+    return "::".join(["crate", *parts])
+
+
+def _is_tests_file(path):
+    p = PurePosixPath(path)
+    return p.name == "tests.rs" or "tests" in p.parts[:-1]
+
+
+def listed_items(path, text):
+    """Items for --list: everything but `use` items, test modules expanded after themselves."""
+    prefix = "tests::" if _is_tests_file(path) else ""
+    out = []
+    for item in ri.top_level_items(text):
+        if item.key.startswith("use#"):
+            continue
+        out.append(ri.Item(prefix + item.key, item.start, item.end, item.text))
+        if ri.is_test_module(item):
+            out.extend(i for i in ri.test_module_items(item) if not i.key.startswith("tests::use#"))
+    return out
+
+
+def compared_items(path, text):
+    """Items compared by check_split, as (key, module, Item)."""
+    tests_file = _is_tests_file(path)
+    module = module_path(path)
+    out = []
+    for item in ri.top_level_items(text):
+        if item.key.startswith("use#"):
+            continue
+        if ri.is_test_module(item):
+            for sub in ri.test_module_items(item):
+                if not sub.key.startswith("tests::use#"):
+                    out.append((sub.key, module + "::tests", sub))
+            continue
+        if item.key.startswith("mod ") and "{" not in ri.code_mask(item.text):
+            continue
+        key = "tests::" + item.key if tests_file else item.key
+        out.append((key, module, item))
+    return out
+
+
+def _same(old, new):
+    (_, omod, oitem), (_, nmod, nitem) = old, new
+    return (normalized(oitem.text) == normalized(nitem.text)
+            or normalized_absolute(oitem.text, omod) == normalized_absolute(nitem.text, nmod))
+
+
+def compare(old_files, new_files):
+    """Return (findings, item_count, counts); a finding is (header, diff_lines)."""
+    def collect(files):
+        groups = {}
+        for path in sorted(files):
+            try:
+                found = compared_items(path, files[path])
+            except ValueError as exc:
+                raise ValueError(f"{path}: {exc}") from None
+            for key, module, item in found:
+                groups.setdefault(_SUFFIX.sub("", key), []).append((path, (key, module, item)))
+        return groups
+
+    old, new = collect(old_files), collect(new_files)
+    findings = []
+    counts = {"missing": 0, "added": 0, "changed": 0}
+    n_items = sum(len(v) for v in old.values())
+    for base in list(old) + [b for b in new if b not in old]:
+        olds, news = list(old.get(base, [])), list(new.get(base, []))
+        # Pair identical items first, then pair the rest in order as changed.
+        for o in list(olds):
+            match = next((n for n in news if _same(o[1], n[1])), None)
+            if match is not None:
+                olds.remove(o)
+                news.remove(match)
+        for o, n in zip(olds, news):
+            okey, oitem, nitem = o[1][0], o[1][2], n[1][2]
+            diff = difflib.unified_diff(
+                normalized(oitem.text).splitlines(), normalized(nitem.text).splitlines(),
+                f"{o[0]}:{oitem.start}-{oitem.end}", f"{n[0]}:{nitem.start}-{nitem.end}", lineterm="")
+            findings.append((f"CHANGED {okey}", list(diff)))
+            counts["changed"] += 1
+        for o in olds[len(news):]:
+            findings.append((f"MISSING {o[1][0]}", []))
+            counts["missing"] += 1
+        extra = news[len(olds):]
+        if extra and base in old:
+            files = sorted(p for p, _ in new[base])
+            findings.append((f"DUPLICATE {base} ({', '.join(files)})", []))
+            counts["added"] += len(extra)
+        else:
+            for n in extra:
+                findings.append((f"ADDED {n[1][0]}", []))
+                counts["added"] += 1
+    return findings, n_items, counts
+
+
+def compare_texts(old: dict, new: dict) -> list:
+    """Finding headers for old {path: text} vs new {path: text}; [] means moved unchanged."""
+    return [header for header, _ in compare(old, new)[0]]
+
+
+def _git(args):
+    proc = subprocess.run(["git", *args], capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)}: {proc.stderr.strip()}")
+    return proc.stdout
+
+
+def _repo_relative(path):
+    top = Path(_git(["rev-parse", "--show-toplevel"]).strip())
+    return Path(path).resolve().relative_to(top.resolve()).as_posix()
+
+
+def _read_new(paths):
+    files = {}
+    for p in paths:
+        path = Path(p)
+        if path.is_dir():
+            found = sorted(path.rglob("*.rs"))
+        elif path.is_file():
+            found = [path]
+        else:
+            raise RuntimeError(f"{p}: no such file or directory")
+        for f in found:
+            files[_repo_relative(f)] = f.read_text(encoding="utf-8")
+    return files
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
+    parser.add_argument("--list", metavar="PATH", help="print the items of PATH")
+    parser.add_argument("--base", metavar="REF", help="git ref holding the old files")
+    parser.add_argument("--old", nargs="+", metavar="PATH", help="old file paths, read at REF")
+    parser.add_argument("--new", nargs="+", metavar="PATH", help="new files or directories")
+    args = parser.parse_args(argv)
+    try:
+        if args.list:
+            text = Path(args.list).read_text(encoding="utf-8")
+            try:
+                items = listed_items(Path(args.list).as_posix(), text)
+            except ValueError as exc:
+                raise ValueError(f"{args.list}: {exc}") from None
+            for item in items:
+                print(f"{item.start}-{item.end} {item.key}")
+            return 0
+        if not (args.base and args.old and args.new):
+            parser.error("need --list PATH, or --base REF --old PATH --new PATH")
+        old = {}
+        for p in args.old:
+            rel = _repo_relative(p)
+            old[rel] = _git(["show", f"{args.base}:{rel}"])
+        new = _read_new(args.new)
+        findings, n_items, counts = compare(old, new)
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"check_split: {exc}", file=sys.stderr)
+        return 2
+    for header, diff in findings:
+        print(header)
+        for line in diff:
+            print(line)
+    print(f"{n_items} items, {counts['missing']} missing, {counts['added']} added, {counts['changed']} changed")
+    return 1 if findings else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

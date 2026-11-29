@@ -1,0 +1,168 @@
+import io
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import check_split as cs
+
+
+class CompareTextsTest(unittest.TestCase):
+    def test_visibility_and_path_prefix_edits_are_ignored(self):
+        old = {"src/layout/x.rs": "fn a() { super::super::geometry::f() }\n"}
+        new = {"src/layout/x/mod.rs": "mod c;\n", "src/layout/x/c.rs": "pub(super) fn a() { crate::layout::geometry::f() }\n"}
+        self.assertEqual(cs.compare_texts(old, new), [])
+
+    def test_body_edit_is_reported(self):
+        self.assertEqual(cs.compare_texts({"x.rs": "fn a() { 1 }\n"}, {"x/mod.rs": "fn a() { 2 }\n"})[0], "CHANGED fn a")
+
+    def test_missing_added_and_duplicate(self):
+        out = cs.compare_texts({"x.rs": "fn a() {}\nfn b() {}\n"}, {"x/mod.rs": "fn a() {}\nfn c() {}\n", "x/d.rs": "fn a() {}\n"})
+        self.assertEqual(sorted(l.split(" (")[0] for l in out), ["ADDED fn c", "DUPLICATE fn a", "MISSING fn b"])
+
+    def test_test_module_matches_tests_file(self):
+        old = {"x.rs": "fn a() {}\n#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn t() { a() }\n}\n"}
+        new = {"x/mod.rs": "fn a() {}\n#[cfg(test)]\nmod tests;\n", "x/tests.rs": "use super::*;\nuse super::c::q;\n#[test]\nfn t() { a() }\n"}
+        self.assertEqual(cs.compare_texts(old, new), [])
+
+    def test_include_str_depth_is_a_path_edit(self):
+        old = {"x.rs": 'fn a() { include_str!("../../tests/f.mmd"); }\n'}
+        new = {"x/m.rs": 'fn a() { include_str!("../../../tests/f.mmd"); }\n'}
+        self.assertEqual(cs.compare_texts(old, new), [])
+
+    def test_dropped_comment_is_a_change(self):
+        self.assertEqual(cs.compare_texts({"x.rs": "// why\nfn a() {}\n"}, {"x/mod.rs": "fn a() {}\n"}), ["CHANGED fn a"])
+
+    # Extra cases beyond the brief.
+
+    def test_duplicate_names_both_files(self):
+        out = cs.compare_texts({"x.rs": "fn a() {}\n"}, {"x/mod.rs": "fn a() {}\n", "x/d.rs": "fn a() {}\n"})
+        self.assertEqual(out, ["DUPLICATE fn a (x/d.rs, x/mod.rs)"])
+
+    def test_visibility_change_off_the_declaration_line_is_a_change(self):
+        old = {"x.rs": "struct S {\n    a: u8,\n}\n"}
+        new = {"x/mod.rs": "struct S {\n    pub(super) a: u8,\n}\n"}
+        self.assertEqual(cs.compare_texts(old, new), ["CHANGED struct S"])
+
+    def test_visibility_after_attributes_and_docs_is_ignored(self):
+        old = {"x.rs": "/// d\n#[allow(\n    x\n)]\nfn a() {}\n"}
+        new = {"x/c.rs": "/// d\n#[allow(\n    x\n)]\npub(in crate::layout) fn a() {}\n"}
+        self.assertEqual(cs.compare_texts(old, new), [])
+
+    def test_trailing_whitespace_is_ignored(self):
+        self.assertEqual(cs.compare_texts({"x.rs": "fn a() {   \n}\n"}, {"x/m.rs": "fn a() {\n}\n"}), [])
+
+    def test_reindented_body_is_a_change(self):
+        self.assertEqual(cs.compare_texts({"x.rs": "fn a() {\n    1\n}\n"}, {"x/m.rs": "fn a() {\n  1\n}\n"}),
+                         ["CHANGED fn a"])
+
+    def test_sibling_path_rewritten_as_absolute_is_ignored(self):
+        old = {"src/layout/flowchart/e.rs": "fn a() { super::path_cleanup::f() }\n"}
+        new = {"src/layout/flowchart/e/c.rs": "fn a() { crate::layout::flowchart::path_cleanup::f() }\n"}
+        self.assertEqual(cs.compare_texts(old, new), [])
+
+    def test_absolute_path_to_a_different_module_is_a_change(self):
+        old = {"src/layout/flowchart/e.rs": "fn a() { super::path_cleanup::f() }\n"}
+        new = {"src/layout/flowchart/e/c.rs": "fn a() { crate::layout::routing::path_cleanup::f() }\n"}
+        self.assertEqual(cs.compare_texts(old, new), ["CHANGED fn a"])
+
+    def test_use_items_and_mod_declarations_are_excluded(self):
+        old = {"x.rs": "use a::b;\nfn a() {}\n"}
+        new = {"x/mod.rs": "use a::c;\nmod k;\npub(super) use k::a;\n", "x/k.rs": "use super::*;\nfn a() {}\n"}
+        self.assertEqual(cs.compare_texts(old, new), [])
+
+    def test_repeated_impl_blocks_may_go_to_different_files(self):
+        old = {"x.rs": "impl A {\n    fn p() {}\n}\nimpl A {\n    fn q() {}\n}\n"}
+        new = {"x/a.rs": "impl A {\n    fn q() {}\n}\n", "x/b.rs": "impl A {\n    fn p() {}\n}\n"}
+        self.assertEqual(cs.compare_texts(old, new), [])
+
+    def test_inline_test_module_body_edit_is_reported(self):
+        old = {"x.rs": "#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() { 1; }\n}\n"}
+        new = {"x/tests.rs": "#[test]\nfn t() { 2; }\n"}
+        self.assertEqual(cs.compare_texts(old, new), ["CHANGED tests::fn t"])
+
+    def test_tests_directory_files_are_prefixed(self):
+        old = {"x.rs": "#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n"}
+        new = {"x/tests/part.rs": "#[test]\nfn t() {}\n"}
+        self.assertEqual(cs.compare_texts(old, new), [])
+
+    def test_identical_files_compare_clean(self):
+        text = Path(__file__).resolve().parents[2].joinpath("src/layout/geometry.rs").read_text()
+        self.assertEqual(cs.compare_texts({"src/layout/geometry.rs": text}, {"src/layout/geometry.rs": text}), [])
+
+
+class NormalizedTest(unittest.TestCase):
+    def test_visibility_forms(self):
+        for vis in ["pub ", "pub(crate) ", "pub(super) ", "pub(in crate::layout) ", "pub( in super::super ) "]:
+            self.assertEqual(cs.normalized(vis + "fn a() {}\n"), "fn a() {}\n")
+
+    def test_path_runs(self):
+        self.assertEqual(cs.normalized("fn a() { super::super::x(); self::y(); crate::layout::z(); }\n"),
+                         "fn a() { ⟨p⟩::x(); ⟨p⟩::y(); ⟨p⟩::z(); }\n")
+
+    def test_path_inside_identifier_is_kept(self):
+        self.assertEqual(cs.normalized("fn a() { my_super::x(); }\n"), "fn a() { my_super::x(); }\n")
+
+    def test_include_str_run(self):
+        self.assertEqual(cs.normalized('const S: &str = include_str!(\n    "../../t/f.mmd"\n);\n'),
+                         'const S: &str = include_str!(\n    "⟨r⟩t/f.mmd"\n);\n')
+
+    def test_trailing_whitespace(self):
+        self.assertEqual(cs.normalized("fn a() {  \n}\t\n"), "fn a() {\n}\n")
+
+
+class CliTest(unittest.TestCase):
+    def run_main(self, argv, cwd):
+        out = io.StringIO()
+        old = os.getcwd()
+        os.chdir(cwd)
+        try:
+            with redirect_stdout(out), redirect_stderr(io.StringIO()):
+                code = cs.main(argv)
+        finally:
+            os.chdir(old)
+        return code, out.getvalue()
+
+    def git(self, cwd, *args):
+        subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+    def test_list_prints_items_without_use_lines(self):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "x.rs").write_text("use a::b;\n\nfn f() {\n}\n#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn t() {}\n}\n")
+            code, out = self.run_main(["--list", "x.rs"], d)
+        self.assertEqual(code, 0)
+        self.assertEqual(out, "3-4 fn f\n5-10 mod tests\n8-9 tests::fn t\n")
+
+    def test_compare_against_git_ref(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.git(d, "init", "-q")
+            Path(d, "src/layout").mkdir(parents=True)
+            Path(d, "src/layout/x.rs").write_text("fn a() { super::g() }\nfn b() {}\n")
+            self.git(d, "add", "-A")
+            self.git(d, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
+            os.remove(Path(d, "src/layout/x.rs"))
+            Path(d, "src/layout/x").mkdir()
+            Path(d, "src/layout/x/mod.rs").write_text("mod c;\nfn b() {}\n")
+            Path(d, "src/layout/x/c.rs").write_text("pub(super) fn a() { crate::layout::g() }\n")
+            code, out = self.run_main(["--base", "HEAD", "--old", "src/layout/x.rs", "--new", "src/layout/x"], d)
+            self.assertEqual((code, out), (0, "2 items, 0 missing, 0 added, 0 changed\n"))
+            Path(d, "src/layout/x/mod.rs").write_text("mod c;\nfn b() { }\n")
+            code, out = self.run_main(["--base", "HEAD", "--old", "src/layout/x.rs", "--new", "src/layout/x"], d)
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith("CHANGED fn b\n--- "), out)
+        self.assertTrue(out.endswith("2 items, 0 missing, 0 added, 1 changed\n"), out)
+
+    def test_bad_ref_is_a_tool_error(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.git(d, "init", "-q")
+            Path(d, "x.rs").write_text("fn a() {}\n")
+            code, _ = self.run_main(["--base", "nope", "--old", "x.rs", "--new", "x.rs"], d)
+        self.assertEqual(code, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

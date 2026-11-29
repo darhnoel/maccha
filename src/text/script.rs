@@ -19,7 +19,6 @@ pub(crate) enum Script {
 }
 
 /// The script's name in warnings.
-#[allow(dead_code)] // The first caller is the MissingGlyphs warning (M2 Task 4).
 pub(crate) fn script_name(s: Script) -> &'static str {
     match s {
         Script::Khmer => "Khmer",

@@ -62,7 +62,15 @@ pub(super) fn measure_label_with_max_width(
         lines.push(String::new());
     }
 
-    let max_len = lines.iter().map(|l| l.chars().count()).max().unwrap_or(1);
+    // The guard counts ASCII lines only: other lines are shaped with the
+    // font that draws them, and their char count says nothing about width
+    // (a Khmer cluster is several chars wide in code points, one in glyphs).
+    let max_len = lines
+        .iter()
+        .filter(|line| line.is_ascii())
+        .map(|line| line.chars().count())
+        .max()
+        .unwrap_or(0);
     let measured_width = lines
         .iter()
         .map(|line| text_width(line, font_size, font_family, fast_metrics))
@@ -367,6 +375,29 @@ mod tests {
                 .iter()
                 .all(|line| { text_width(line, 16.0, "sans-serif", true) <= max_width })
         );
+    }
+
+    #[test]
+    fn khmer_label_box_is_not_inflated_by_guard() {
+        use crate::text::{measure_line, with_font_set};
+        let set = crate::text::test_support::test_font_set();
+        let theme = Theme::mermaid_default();
+        let config = LayoutConfig::default();
+        let line = "ប្រព័ន្ធ";
+        let (block, _) = with_font_set(set.clone(), || measure_label(line, &theme, &config));
+        assert_eq!(block.lines, [line]);
+        let font_size = theme.font_size.max(16.0);
+        let shaped = measure_line(
+            &set,
+            line,
+            font_size,
+            &theme.font_family,
+            config.fast_text_metrics,
+        );
+        assert_eq!(block.width, shaped);
+        // An ASCII line next to it keeps the historical guard.
+        let (mixed, _) = with_font_set(set, || measure_label("ab<br>ប្រព័ន្ធ", &theme, &config));
+        assert!(mixed.width >= shaped);
     }
 
     #[test]

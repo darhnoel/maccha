@@ -598,6 +598,7 @@ dependencies = [
  "once_cell",
  "regex",
  "resvg",
+ "rustybuzz",
  "serde",
  "serde_json",
  "thiserror",

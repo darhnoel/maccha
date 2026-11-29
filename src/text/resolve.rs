@@ -22,6 +22,7 @@ use fontdb::{Database, FaceInfo, Family, ID, Language, Query, Stretch, Style, We
 use ttf_parser::Face;
 
 use crate::text::fonts::{FontSet, canonical_family_name, generic_family, is_placeholder_family};
+use crate::text::measure::strip_zero_width_spaces;
 use crate::text::script::{Script, label_hint, preference_list, script_of};
 use crate::text::segment::grapheme_boundaries;
 
@@ -116,15 +117,17 @@ pub(crate) fn primary_face(fonts: &FontSet, font_family: &str) -> Option<ID> {
 
 /// Resolve the fonts for `text` with the `font_family` list a theme uses.
 ///
-/// Each run's text is a slice of `text`, in order, so the runs concatenate to
-/// `text`. Whitespace belongs to the run before it.
+/// Each run's text is a slice of `text` with U+200B removed, in order, so the
+/// runs concatenate to `text` without its U+200B characters. Runs left empty
+/// are dropped. Whitespace belongs to the run before it.
 pub fn resolve_fonts_for(fonts: &FontSet, text: &str, font_family: &str) -> Vec<TextRun> {
     resolve_runs(fonts, text, font_family)
         .into_iter()
         .map(|run| TextRun {
-            text: text[run.range].to_string(),
+            text: strip_zero_width_spaces(&text[run.range]).into_owned(),
             family: run.family,
         })
+        .filter(|run| !run.text.is_empty())
         .collect()
 }
 
@@ -187,7 +190,7 @@ pub(crate) fn find_face(
 }
 
 /// Whitespace and U+200B take the font of the run next to them.
-fn is_neutral(grapheme: &str) -> bool {
+pub(crate) fn is_neutral(grapheme: &str) -> bool {
     grapheme
         .chars()
         .all(|ch| ch.is_whitespace() || ch == '\u{200B}')
@@ -573,6 +576,26 @@ mod tests {
                 Some("Noto Sans JP")
             ]
         );
+    }
+
+    #[test]
+    fn public_runs_drop_zero_width_spaces() {
+        let set = test_font_set();
+        let runs = resolve_fonts_for(&set, "\u{200B}ចូល\u{200B} login\u{200B}", "sans-serif");
+        assert_eq!(
+            runs,
+            [
+                TextRun {
+                    text: "ចូល ".to_string(),
+                    family: Some("Noto Sans Khmer".to_string()),
+                },
+                TextRun {
+                    text: "login".to_string(),
+                    family: Some("Noto Sans".to_string()),
+                },
+            ]
+        );
+        assert!(resolve_fonts_for(&set, "\u{200B}", "sans-serif").is_empty());
     }
 
     #[cfg(target_os = "macos")]

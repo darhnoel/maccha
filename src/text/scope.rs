@@ -63,7 +63,6 @@ pub(crate) fn current_font_set() -> Arc<FontSet> {
 
 /// Record a warning in the innermost scope, once per `(text, script)`.
 /// Without a scope this does nothing.
-#[allow(dead_code)] // The first caller is the non-ASCII resolver (M2 Task 4).
 pub(crate) fn record_warning(warning: RenderWarning) {
     SCOPES.with(|scopes| {
         let mut scopes = scopes.borrow_mut();

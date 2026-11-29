@@ -2,13 +2,21 @@
 //!
 //! [`FontSet`]: crate::text::fonts::FontSet
 
+use crate::text::measure::measure_line;
 use crate::text::scope::current_font_set;
 
+/// The width of `text`: ASCII text through the legacy measurer (`None` when
+/// it has no face for `font_family`), any other text shaped by
+/// [`measure_line`], which always has a value.
 pub fn measure_text_width(text: &str, font_size: f32, font_family: &str) -> Option<f32> {
     if text.is_empty() || font_size <= 0.0 {
         return Some(0.0);
     }
-    current_font_set().legacy_measure_ascii(text, font_size, font_family)
+    let fonts = current_font_set();
+    if text.is_ascii() {
+        return fonts.legacy_measure_ascii(text, font_size, font_family);
+    }
+    Some(measure_line(&fonts, text, font_size, font_family, false))
 }
 
 pub fn average_char_width(font_family: &str, font_size: f32) -> Option<f32> {
@@ -28,5 +36,19 @@ mod tests {
     #[test]
     fn measure_empty_text_is_zero() {
         assert_eq!(measure_text_width("", 16.0, "sans-serif"), Some(0.0));
+    }
+
+    #[test]
+    fn non_ascii_text_is_always_measured_by_shaping() {
+        let set = crate::text::test_support::test_font_set();
+        let ((khmer, unknown_family), _) = crate::text::with_font_set(set.clone(), || {
+            (
+                measure_text_width("ប្រព័ន្ធ", 16.0, "sans-serif"),
+                measure_text_width("ប្រព័ន្ធ", 16.0, "No Such Family"),
+            )
+        });
+        let shaped = measure_line(&set, "ប្រព័ន្ធ", 16.0, "sans-serif", false);
+        assert_eq!(khmer, Some(shaped));
+        assert_eq!(unknown_family, Some(shaped));
     }
 }

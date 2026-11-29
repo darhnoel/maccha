@@ -1,4 +1,6 @@
+use crate::text::measure::measure_line;
 use crate::text::metrics;
+use crate::text::scope::current_font_set;
 use crate::text::unicode_width::{Cluster, consume_cluster, is_cjk_wide_char};
 
 pub(crate) fn char_width_factor(ch: char) -> f32 {
@@ -118,15 +120,18 @@ pub(crate) fn wrap_line(
     lines
 }
 
+/// [`measure_line`] with the current scope's font set.
 pub(crate) fn text_width(text: &str, font_size: f32, font_family: &str, fast_metrics: bool) -> f32 {
-    if fast_metrics && text.is_ascii() {
-        return fallback_text_width(text, font_size);
-    }
-    metrics::measure_text_width(text, font_size, font_family)
-        .unwrap_or_else(|| fallback_text_width(text, font_size))
+    measure_line(
+        &current_font_set(),
+        text,
+        font_size,
+        font_family,
+        fast_metrics,
+    )
 }
 
-fn fallback_text_width(text: &str, font_size: f32) -> f32 {
+pub(crate) fn fallback_text_width(text: &str, font_size: f32) -> f32 {
     let chars: Vec<char> = text.chars().collect();
     let mut width = 0.0;
     let mut idx = 0usize;
@@ -248,29 +253,40 @@ mod tests {
         }
     }
 
+    /// `f` with the committed test fonts: non-ASCII lines are shaped with
+    /// them even under `fast_metrics`.
+    fn with_test_fonts<R>(f: impl FnOnce() -> R) -> R {
+        crate::text::scope::with_font_set(crate::text::test_support::test_font_set(), f).0
+    }
+
     #[test]
     fn wrap_line_uses_longest_fitting_chunks_for_mixed_width_unicode() {
-        let text = "Wi中i界W";
-        let max_width = 20.0;
-        let result = wrap_line(text, max_width, 16.0, "sans-serif", true);
-        assert_eq!(result.concat(), text);
+        with_test_fonts(|| {
+            let text = "Wi中i界W";
+            let max_width = 20.0;
+            let width = |line: &str| text_width(line, 16.0, "sans-serif", true);
+            let result = wrap_line(text, max_width, 16.0, "sans-serif", true);
+            assert_eq!(result.concat(), text);
 
-        let mut consumed = 0;
-        for (index, line) in result.iter().enumerate() {
-            assert!(fallback_text_width(line, 16.0) <= max_width);
-            consumed += line.chars().count();
-            if index + 1 < result.len() {
-                let next = text.chars().nth(consumed).unwrap();
-                assert!(fallback_text_width(&format!("{line}{next}"), 16.0) > max_width);
+            let mut consumed = 0;
+            for (index, line) in result.iter().enumerate() {
+                assert!(width(line) <= max_width);
+                consumed += line.chars().count();
+                if index + 1 < result.len() {
+                    let next = text.chars().nth(consumed).unwrap();
+                    assert!(width(&format!("{line}{next}")) > max_width);
+                }
             }
-        }
+        });
     }
 
     #[test]
     fn wrap_line_splits_unicode_only_at_char_boundaries() {
-        let result = wrap_line("你好世界测试", 32.0, 16.0, "sans-serif", true);
-        assert_eq!(result.concat(), "你好世界测试");
-        assert_eq!(result, vec!["你好", "世界", "测试"]);
+        with_test_fonts(|| {
+            let result = wrap_line("你好世界测试", 32.0, 16.0, "sans-serif", true);
+            assert_eq!(result.concat(), "你好世界测试");
+            assert_eq!(result, vec!["你好", "世界", "测试"]);
+        });
     }
 
     #[test]

@@ -15,18 +15,24 @@
 //! * `script` and `resolve`: which font draws each part of a non-ASCII line
 //!   ([`resolve_fonts_for`] is the public view); `segment`: grapheme
 //!   boundaries.
+//! * `measure` and `shape`: [`measure_line`], the width of one line. ASCII
+//!   lines measure as they always have; other lines are shaped run by run
+//!   with rustybuzz.
 
 pub(crate) mod fonts;
+pub(crate) mod measure;
 pub(crate) mod metrics;
 pub(crate) mod resolve;
 pub(crate) mod scope;
 pub(crate) mod script;
 pub(crate) mod segment;
+pub(crate) mod shape;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 pub(crate) mod unicode_width;
 pub(crate) mod width;
 
 pub use fonts::{FontSet, FontSetBuilder};
+pub use measure::measure_line;
 pub use resolve::{TextRun, resolve_fonts_for};
 pub use scope::with_font_set;

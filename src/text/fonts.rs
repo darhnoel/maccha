@@ -20,6 +20,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use ttf_parser::{Face, GlyphId};
 
 use crate::text::resolve::ResolveCache;
+use crate::text::shape::ShapeCache;
 use crate::text::unicode_width::{Cluster, consume_cluster, is_cjk_wide_char};
 
 /// The faces embedded by the `bundled-fonts` feature (Noto Sans Khmer, OFL).
@@ -69,6 +70,8 @@ pub struct FontSet {
     measurer: Mutex<TextMeasurer>,
     /// Per-grapheme font resolution results (`text::resolve`).
     resolve_cache: ResolveCache,
+    /// Shaped run widths and face bytes (`text::shape`).
+    shape_cache: ShapeCache,
 }
 
 impl fmt::Debug for FontSet {
@@ -137,6 +140,10 @@ impl FontSet {
 
     pub(crate) fn resolve_cache(&self) -> &ResolveCache {
         &self.resolve_cache
+    }
+
+    pub(crate) fn shape_cache(&self) -> &ShapeCache {
+        &self.shape_cache
     }
 
     /// The crate's original measurer, keyed per set: the first face matching
@@ -265,6 +272,7 @@ impl FontSetBuilder {
             legacy: OnceLock::new(),
             measurer: Mutex::new(TextMeasurer::new(use_disk_cache)),
             resolve_cache: ResolveCache::default(),
+            shape_cache: ShapeCache::default(),
         }
     }
 }

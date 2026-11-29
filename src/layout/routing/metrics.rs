@@ -138,7 +138,7 @@ pub(super) fn path_label_near_intersections(
     count
 }
 
-fn segment_to_segment_distance(
+pub(super) fn segment_to_segment_distance(
     a1: (f32, f32),
     a2: (f32, f32),
     b1: (f32, f32),
@@ -162,6 +162,14 @@ pub(super) fn path_existing_proximity_penalty(
     if points.len() < 2 || existing_segments.is_empty() || clearance <= 0.0 {
         return 0.0;
     }
+    let margin = clearance * (1.0 + 1e-3) + PAIR_PRUNE_MARGIN;
+    let near = segments_near_path(
+        points,
+        existing_segments.iter().copied(),
+        margin,
+        PairPruneRule::NeedsAxisAlignedSide,
+    );
+    let existing_segments = near.as_deref().unwrap_or(existing_segments);
     let mut penalty = 0.0f32;
     for segment in points.windows(2) {
         let a1 = segment[0];
@@ -410,6 +418,129 @@ pub(in crate::layout) fn collinear_overlap_length(
     overlap * seg_len_sq.sqrt()
 }
 
+/// Gap, in layout units, by which a segment's box must clear the query path's
+/// box before the pair is pruned from the crossing, overlap and proximity
+/// sums. See `segments_near_path` for why this margin and
+/// `PAIR_PRUNE_COORD_LIMIT` make every pruned pair contribute exactly nothing.
+pub(in crate::layout) const PAIR_PRUNE_MARGIN: f32 = 1.0;
+
+/// Pruning is skipped for any coordinate whose magnitude exceeds this
+/// (2^17), and for NaN and infinities. It bounds the f32 rounding error
+/// `u * L` (u = 2^-24) to 2^-7 in the pruning proofs below.
+const PAIR_PRUNE_COORD_LIMIT: f32 = 131_072.0;
+
+/// A box as `(min_x, min_y, max_x, max_y)`.
+pub(super) type PruneBox = (f32, f32, f32, f32);
+
+/// Which pairs a pruning proof covers.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::layout) enum PairPruneRule {
+    /// Only `collinear_overlap_length` reads the pair: any far pair is pruned.
+    AnyPair,
+    /// `segments_intersect` also reads the pair: a far pair is pruned only
+    /// when one of its two segments is exactly axis-aligned.
+    NeedsAxisAlignedSide,
+}
+
+fn within_prune_limit(p: (f32, f32)) -> bool {
+    p.0.abs() <= PAIR_PRUNE_COORD_LIMIT && p.1.abs() <= PAIR_PRUNE_COORD_LIMIT
+}
+
+fn segment_axis_aligned(a: (f32, f32), b: (f32, f32)) -> bool {
+    a.0 == b.0 || a.1 == b.1
+}
+
+/// Whether segment `a1`-`a2` lies more than `margin` away from box `b` along
+/// one axis. False for a segment outside the coordinate limit, and for NaN
+/// (every comparison with NaN is false), so such a segment is never pruned.
+pub(super) fn boxes_apart(a1: (f32, f32), a2: (f32, f32), b: PruneBox, margin: f32) -> bool {
+    within_prune_limit(a1)
+        && within_prune_limit(a2)
+        && ((a1.0 + margin < b.0 && a2.0 + margin < b.0)
+            || (a1.0 - margin > b.2 && a2.0 - margin > b.2)
+            || (a1.1 + margin < b.1 && a2.1 + margin < b.1)
+            || (a1.1 - margin > b.3 && a2.1 - margin > b.3))
+}
+
+/// The box of `points`, or `None` when any point is outside the coordinate
+/// limit (or NaN), which turns pruning off for the whole query.
+fn path_prune_box(points: &[(f32, f32)]) -> Option<PruneBox> {
+    let mut bounds = (
+        f32::INFINITY,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        f32::NEG_INFINITY,
+    );
+    for &p in points {
+        if !within_prune_limit(p) {
+            return None;
+        }
+        bounds = (
+            bounds.0.min(p.0),
+            bounds.1.min(p.1),
+            bounds.2.max(p.0),
+            bounds.3.max(p.1),
+        );
+    }
+    Some(bounds)
+}
+
+/// The segments, in their original order, that may still contribute to a
+/// pairwise sum against the query path `points`; `None` means "keep all".
+/// Callers then run their original nested loops (query segment outer, kept
+/// segment inner), so every surviving pair is evaluated with the same float
+/// operations in the same accumulation order, and f32 sums stay bit-equal.
+///
+/// A segment is dropped only when its box clears the path box by more than
+/// `margin` along one axis, so the gap `g` to every query segment satisfies
+/// `g > margin - 2uL` after the rounding of `x + margin`, with all
+/// coordinates within `L = 2^17` (`u = 2^-24`, `uL = 2^-7`). For such a pair:
+///
+/// - `collinear_overlap_length` is `+-0.0`. A computed `|cross| <= 1e-6`
+///   puts both far points within `1e-3 + 17uL` of the query line, so both
+///   project beyond the same endpoint by at least `g - 1e-3 - 17uL`; the
+///   computed projection error is below `29uL`, so both computed `t` stay
+///   `>= 1` (or `<= 0`) whenever `g > 1e-3 + 46uL`, and the clamped overlap is
+///   `max(<= 0, 0)`. Adding `+-0.0` leaves a sum that starts at `+0.0`
+///   unchanged.
+/// - `segments_intersect` is false. Its `on_segment` tests need a point
+///   within `1e-6` of the other box. Its proper-crossing test needs strictly
+///   opposite `orient` signs on both sides. Against an exactly axis-aligned
+///   segment `orient` reduces to one product of two rounded differences, so
+///   its sign is exact (or zero), which forces the other segment to straddle
+///   that axis line: the gap is then along the other axis, where the true
+///   `orient` values of the far segment's endpoints share one sign with
+///   magnitude at least `|delta| * g` against a rounding error of at most
+///   `|delta| * 12uL`. So `g > 13uL` suffices. Two diagonal segments have no
+///   such bound, hence `PairPruneRule::NeedsAxisAlignedSide`.
+/// - `segment_to_segment_distance` is at least `g - 3uL`, since every
+///   clamped projection stays within `3uL` of its segment's box; with
+///   `margin = clearance * (1 + 1e-3) + PAIR_PRUNE_MARGIN` that is never
+///   below `clearance`, so `dist < clearance` is false.
+///
+/// `PAIR_PRUNE_MARGIN = 1.0` clears every bound above (the largest is
+/// `1e-3 + 48uL < 0.38`).
+pub(in crate::layout) fn segments_near_path(
+    points: &[(f32, f32)],
+    segments: impl Iterator<Item = Segment>,
+    margin: f32,
+    rule: PairPruneRule,
+) -> Option<Vec<Segment>> {
+    let path_box = path_prune_box(points)?;
+    let path_axis_aligned = rule == PairPruneRule::AnyPair
+        || points
+            .windows(2)
+            .all(|segment| segment_axis_aligned(segment[0], segment[1]));
+    Some(
+        segments
+            .filter(|&(b1, b2)| {
+                !(boxes_apart(b1, b2, path_box, margin)
+                    && (path_axis_aligned || segment_axis_aligned(b1, b2)))
+            })
+            .collect(),
+    )
+}
+
 pub(in crate::layout) fn edge_crossings_with_existing(
     points: &[(f32, f32)],
     existing: &[Segment],
@@ -417,6 +548,13 @@ pub(in crate::layout) fn edge_crossings_with_existing(
     if points.len() < 2 || existing.is_empty() {
         return (0, 0.0);
     }
+    let near = segments_near_path(
+        points,
+        existing.iter().copied(),
+        PAIR_PRUNE_MARGIN,
+        PairPruneRule::NeedsAxisAlignedSide,
+    );
+    let existing = near.as_deref().unwrap_or(existing);
     let mut crossings = 0usize;
     let mut overlap = 0.0f32;
     for segment in points.windows(2) {

@@ -2,6 +2,7 @@ use super::candidates::route_candidate_better;
 use super::*;
 use crate::ir::{Direction, NodeShape, NodeStyle};
 use crate::layout::TextBlock;
+use crate::layout::tests::pair_prune_cases::PruneCaseGen;
 
 fn node(id: &str, x: f32, y: f32, width: f32, height: f32) -> NodeLayout {
     NodeLayout {
@@ -212,4 +213,151 @@ fn crossing_avoidance_does_not_justify_disproportionate_detours() {
         route_candidate_better(&ctx, modest_detour, Some(direct_with_crossing)),
         "modest detours that remove crossings should still be preferred"
     );
+}
+
+/// Verbatim copies of the pairwise sums before Task B4.
+mod pair_prune_reference {
+    use super::super::metrics::segment_to_segment_distance;
+    use super::super::{Segment, collinear_overlap_length, segments_intersect};
+
+    pub(super) fn edge_crossings_with_existing(
+        points: &[(f32, f32)],
+        existing: &[Segment],
+    ) -> (usize, f32) {
+        if points.len() < 2 || existing.is_empty() {
+            return (0, 0.0);
+        }
+        let mut crossings = 0usize;
+        let mut overlap = 0.0f32;
+        for segment in points.windows(2) {
+            let a1 = segment[0];
+            let a2 = segment[1];
+            for &(b1, b2) in existing {
+                if (a1.0 - b1.0).abs() < 1e-6 && (a1.1 - b1.1).abs() < 1e-6
+                    || (a1.0 - b2.0).abs() < 1e-6 && (a1.1 - b2.1).abs() < 1e-6
+                    || (a2.0 - b1.0).abs() < 1e-6 && (a2.1 - b1.1).abs() < 1e-6
+                    || (a2.0 - b2.0).abs() < 1e-6 && (a2.1 - b2.1).abs() < 1e-6
+                {
+                    continue;
+                }
+                overlap += collinear_overlap_length(a1, a2, b1, b2);
+                if segments_intersect(a1, a2, b1, b2) {
+                    crossings += 1;
+                }
+            }
+        }
+        (crossings, overlap)
+    }
+
+    pub(super) fn path_existing_proximity_penalty(
+        points: &[(f32, f32)],
+        existing_segments: &[Segment],
+        clearance: f32,
+    ) -> f32 {
+        if points.len() < 2 || existing_segments.is_empty() || clearance <= 0.0 {
+            return 0.0;
+        }
+        let mut penalty = 0.0f32;
+        for segment in points.windows(2) {
+            let a1 = segment[0];
+            let a2 = segment[1];
+            for &(b1, b2) in existing_segments {
+                let dist = segment_to_segment_distance(a1, a2, b1, b2);
+                if dist < clearance {
+                    penalty += (clearance - dist) / clearance;
+                }
+            }
+        }
+        penalty
+    }
+}
+
+const PRUNE_CASES: usize = 20_000;
+
+#[test]
+fn pruned_crossings_match_reference_bitwise() {
+    let mut cases = PruneCaseGen::new(0x5eed_b4c0);
+    let mut nonzero = 0usize;
+    for case in 0..PRUNE_CASES {
+        let path = cases.path();
+        let existing = cases.segments(&path);
+        let (count, overlap) = edge_crossings_with_existing(&path, &existing);
+        let (ref_count, ref_overlap) =
+            pair_prune_reference::edge_crossings_with_existing(&path, &existing);
+        assert_eq!(
+            (count, overlap.to_bits()),
+            (ref_count, ref_overlap.to_bits()),
+            "case {case}: {path:?} vs {existing:?}"
+        );
+        nonzero += usize::from(ref_count > 0 || ref_overlap != 0.0);
+    }
+    assert!(
+        nonzero > PRUNE_CASES / 10,
+        "only {nonzero} cases cross or overlap"
+    );
+}
+
+#[test]
+fn pruned_proximity_penalty_matches_reference_bitwise() {
+    let mut cases = PruneCaseGen::new(0x5eed_b4c1);
+    let mut nonzero = 0usize;
+    for case in 0..PRUNE_CASES {
+        let path = cases.path();
+        let existing = cases.segments(&path);
+        let clearance = cases.clearance();
+        let penalty = super::metrics::path_existing_proximity_penalty(&path, &existing, clearance);
+        let reference =
+            pair_prune_reference::path_existing_proximity_penalty(&path, &existing, clearance);
+        assert_eq!(
+            penalty.to_bits(),
+            reference.to_bits(),
+            "case {case}: clearance {clearance}, {path:?} vs {existing:?}"
+        );
+        nonzero += usize::from(reference != 0.0);
+    }
+    assert!(
+        nonzero > PRUNE_CASES / 10,
+        "only {nonzero} cases are penalized"
+    );
+}
+
+#[test]
+fn boxes_apart_needs_a_gap_beyond_the_margin() {
+    let bounds = (0.0, 0.0, 10.0, 10.0);
+    assert!(!super::metrics::boxes_apart(
+        (10.5, 0.0),
+        (10.5, 5.0),
+        bounds,
+        1.0
+    ));
+    assert!(super::metrics::boxes_apart(
+        (11.5, 0.0),
+        (11.5, 5.0),
+        bounds,
+        1.0
+    ));
+    assert!(super::metrics::boxes_apart(
+        (-2.0, 3.0),
+        (-1.5, 3.0),
+        bounds,
+        1.0
+    ));
+    assert!(!super::metrics::boxes_apart(
+        (-2.0, 3.0),
+        (5.0, 3.0),
+        bounds,
+        1.0
+    ));
+    assert!(!super::metrics::boxes_apart(
+        (f32::NAN, 30.0),
+        (f32::NAN, 40.0),
+        bounds,
+        1.0
+    ));
+    assert!(!super::metrics::boxes_apart(
+        (1e6, 30.0),
+        (1e6, 40.0),
+        bounds,
+        1.0
+    ));
 }

@@ -6,17 +6,42 @@ use super::node_detours::flowchart_path_hits_non_endpoint_nodes;
 use crate::config::LayoutConfig;
 use crate::ir::Graph;
 use crate::layout::NodeLayout;
-use crate::layout::routing::collinear_overlap_length;
+use crate::layout::routing::{
+    PAIR_PRUNE_MARGIN, PairPruneRule, Segment, collinear_overlap_length, segments_near_path,
+};
 
-fn flowchart_path_overlap_with_prior(path: &[(f32, f32)], prior: &[Vec<(f32, f32)>]) -> f32 {
+pub(super) fn flowchart_path_overlap_with_prior(
+    path: &[(f32, f32)],
+    prior: &[Vec<(f32, f32)>],
+) -> f32 {
+    let prior_segments = || {
+        prior
+            .iter()
+            .flat_map(|other| other.windows(2).map(|segment| (segment[0], segment[1])))
+    };
+    // A pruned pair adds exactly +-0.0 (see `segments_near_path`), and the
+    // kept pairs run in the original order, so the sum is bit-identical.
+    let Some(near) = segments_near_path(
+        path,
+        prior_segments(),
+        PAIR_PRUNE_MARGIN,
+        PairPruneRule::AnyPair,
+    ) else {
+        return flowchart_path_overlap_with_segments(path, prior_segments());
+    };
+    flowchart_path_overlap_with_segments(path, near.iter().copied())
+}
+
+fn flowchart_path_overlap_with_segments(
+    path: &[(f32, f32)],
+    segments: impl Iterator<Item = Segment> + Clone,
+) -> f32 {
     let mut overlap = 0.0f32;
     for segment in path.windows(2) {
         let a1 = segment[0];
         let a2 = segment[1];
-        for other in prior {
-            for other_segment in other.windows(2) {
-                overlap += collinear_overlap_length(a1, a2, other_segment[0], other_segment[1]);
-            }
+        for (b1, b2) in segments.clone() {
+            overlap += collinear_overlap_length(a1, a2, b1, b2);
         }
     }
     overlap

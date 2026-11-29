@@ -546,9 +546,10 @@ pub(super) use grid::{
     build_routing_grid, compress_path, insert_label_via_point, routing_cell_size,
 };
 pub(super) use metrics::{
-    build_edge_pair_counts, build_label_obstacles_for_routing, build_obstacles,
-    collinear_overlap_length, edge_crossings_with_existing, edge_label_anchor_from_points,
-    edge_pair_key, path_label_intersections, path_obstacle_intersections,
+    PAIR_PRUNE_MARGIN, PairPruneRule, build_edge_pair_counts, build_label_obstacles_for_routing,
+    build_obstacles, collinear_overlap_length, edge_crossings_with_existing,
+    edge_label_anchor_from_points, edge_pair_key, path_label_intersections,
+    path_obstacle_intersections, segments_near_path,
 };
 pub(super) use sides::{
     anchor_point_for_node, bump_side_load, edge_axis_is_horizontal, edge_sides,

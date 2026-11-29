@@ -6,6 +6,7 @@ use crate::layout::routing::edge_crossings_with_existing;
 use crate::layout::{NodeLayout, SubgraphLayout, TextBlock};
 
 use super::crossing_repair::best_pair_priority_crossing_candidate;
+use super::deoverlap::flowchart_path_overlap_with_prior;
 use super::simplify::collapse_axis_aligned_runs;
 use super::{
     append_path_segments, collapse_axis_aligned_flowchart_handoffs,
@@ -668,4 +669,52 @@ fn crossing_repair_matches_reference_on_dense_l_routes() {
         );
         assert_eq!(bits(&fast), bits(&slow), "dense_{n}_{e}");
     }
+}
+
+/// Verbatim copy of `flowchart_path_overlap_with_prior` before Task B4.
+fn reference_path_overlap_with_prior(path: &[(f32, f32)], prior: &[Vec<(f32, f32)>]) -> f32 {
+    let mut overlap = 0.0f32;
+    for segment in path.windows(2) {
+        let a1 = segment[0];
+        let a2 = segment[1];
+        for other in prior {
+            for other_segment in other.windows(2) {
+                overlap += crate::layout::routing::collinear_overlap_length(
+                    a1,
+                    a2,
+                    other_segment[0],
+                    other_segment[1],
+                );
+            }
+        }
+    }
+    overlap
+}
+
+#[test]
+fn pruned_prior_overlap_matches_reference_bitwise() {
+    let mut cases = crate::layout::tests::pair_prune_cases::PruneCaseGen::new(0x5eed_b4c2);
+    let mut nonzero = 0usize;
+    for case in 0..20_000 {
+        let path = cases.path();
+        // Prior routes: the generated segments, chained into polylines of
+        // one to three segments where consecutive ones share an endpoint.
+        let mut prior: Vec<Vec<(f32, f32)>> = Vec::new();
+        for (idx, (b1, b2)) in cases.segments(&path).into_iter().enumerate() {
+            match prior.last_mut() {
+                Some(route) if idx % 3 != 0 && route.last() == Some(&b1) => route.push(b2),
+                Some(route) if idx % 3 != 0 => route.extend([b1, b2]),
+                _ => prior.push(vec![b1, b2]),
+            }
+        }
+        let overlap = flowchart_path_overlap_with_prior(&path, &prior);
+        let reference = reference_path_overlap_with_prior(&path, &prior);
+        assert_eq!(
+            overlap.to_bits(),
+            reference.to_bits(),
+            "case {case}: {path:?} vs {prior:?}"
+        );
+        nonzero += usize::from(reference != 0.0);
+    }
+    assert!(nonzero > 1_000, "only {nonzero} cases overlap");
 }

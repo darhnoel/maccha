@@ -7,11 +7,48 @@ use crate::layout::types::NodeLayout;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+/// `(group index, min_x, min_y, max_x, max_y)` of one band group; group 0
+/// holds the nodes outside every top-level subgraph.
+type BandGroupBox = (usize, f32, f32, f32, f32);
+
 pub(super) fn apply_subgraph_bands(
     graph: &Graph,
     nodes: &mut BTreeMap<String, NodeLayout>,
     config: &LayoutConfig,
 ) {
+    let (group_nodes, node_group) = assign_subgraph_band_groups(graph, nodes);
+
+    let mut groups = subgraph_band_group_boxes(&group_nodes, nodes);
+
+    let (grid_pack, align_cross) = classify_subgraph_band_links(graph, &node_group, &groups);
+
+    sort_subgraph_band_groups(graph, &mut groups);
+
+    let spacing = config.rank_spacing * 0.8;
+    if is_horizontal(graph.direction) {
+        if align_cross && !groups.is_empty() {
+            align_band_groups_top(&groups, &group_nodes, nodes);
+        } else if grid_pack && groups.len() > 1 {
+            grid_pack_band_groups_in_rows(&groups, &group_nodes, nodes, spacing);
+        } else {
+            stack_band_groups_along_x(groups, &group_nodes, nodes, spacing);
+        }
+    } else if align_cross && !groups.is_empty() {
+        align_band_groups_left(&groups, &group_nodes, nodes);
+    } else if grid_pack && groups.len() > 1 {
+        grid_pack_band_groups_in_columns(&groups, &group_nodes, nodes, spacing);
+    } else {
+        stack_band_groups_along_y(groups, &group_nodes, nodes, spacing);
+    }
+}
+
+/// Buckets every node into a band group: group `pos + 1` for the members (and
+/// anchor) of the `pos`-th top-level subgraph, group 0 for the rest. Returns
+/// `(group_nodes, node_group)`.
+fn assign_subgraph_band_groups(
+    graph: &Graph,
+    nodes: &BTreeMap<String, NodeLayout>,
+) -> (Vec<Vec<String>>, HashMap<String, usize>) {
     let mut group_nodes: Vec<Vec<String>> = Vec::new();
     let mut node_group: HashMap<String, usize> = HashMap::new();
 
@@ -45,7 +82,14 @@ pub(super) fn apply_subgraph_bands(
             bucket.push(node_id.clone());
         }
     }
+    (group_nodes, node_group)
+}
 
+/// The bounding box of every non-empty group that has at least one laid-out node.
+fn subgraph_band_group_boxes(
+    group_nodes: &[Vec<String>],
+    nodes: &BTreeMap<String, NodeLayout>,
+) -> Vec<BandGroupBox> {
     let mut groups: Vec<(usize, f32, f32, f32, f32)> = Vec::new();
     for (idx, bucket) in group_nodes.iter().enumerate() {
         if bucket.is_empty() {
@@ -67,7 +111,17 @@ pub(super) fn apply_subgraph_bands(
             groups.push((idx, min_x, min_y, max_x, max_y));
         }
     }
+    groups
+}
 
+/// Classifies the inter-group edges; returns `(grid_pack, align_cross)`:
+/// grid-pack when no edge crosses groups, cross-axis alignment when the
+/// groups form a path.
+fn classify_subgraph_band_links(
+    graph: &Graph,
+    node_group: &HashMap<String, usize>,
+    groups: &[BandGroupBox],
+) -> (bool, bool) {
     let mut inter_group_edges = 0usize;
     let mut group_links: HashSet<(usize, usize)> = HashSet::new();
     let mut group_degree: HashMap<usize, usize> = HashMap::new();
@@ -90,7 +144,11 @@ pub(super) fn apply_subgraph_bands(
         && max_degree <= 2;
     let grid_pack = inter_group_edges == 0;
     let align_cross = path_like;
+    (grid_pack, align_cross)
+}
 
+/// Group 0 first, then the groups by their leading edge along the flow axis.
+fn sort_subgraph_band_groups(graph: &Graph, groups: &mut [BandGroupBox]) {
     if is_horizontal(graph.direction) {
         groups.sort_by(|a, b| {
             let a_primary = if a.0 == 0 { 0 } else { 1 };
@@ -108,215 +166,282 @@ pub(super) fn apply_subgraph_bands(
                 .then_with(|| a.2.partial_cmp(&b.2).unwrap_or(Ordering::Equal))
         });
     }
+}
 
-    let spacing = config.rank_spacing * 0.8;
-    if is_horizontal(graph.direction) {
-        if align_cross && !groups.is_empty() {
-            let target_y = groups.iter().map(|group| group.2).fold(f32::MAX, f32::min);
-            for (group_idx, _min_x, min_y, _max_x, _max_y) in &groups {
-                let offset_y = target_y - *min_y;
-                for node_id in &group_nodes[*group_idx] {
-                    if let Some(node) = nodes.get_mut(node_id) {
-                        node.y += offset_y;
-                    }
-                }
-            }
-        } else if grid_pack && groups.len() > 1 {
-            let mut bounds: HashMap<usize, (f32, f32, f32, f32)> = HashMap::new();
-            for (group_idx, min_x, min_y, max_x, max_y) in &groups {
-                bounds.insert(*group_idx, (*min_x, *min_y, max_x - min_x, max_y - min_y));
-            }
-            let origin_x = groups.iter().map(|group| group.1).fold(f32::MAX, f32::min);
-            let origin_y = groups.iter().map(|group| group.2).fold(f32::MAX, f32::min);
-
-            let mut best_area = f32::MAX;
-            let mut best_rows: Vec<Vec<usize>> = Vec::new();
-            for cols in 1..=groups.len() {
-                let mut rows: Vec<Vec<usize>> = Vec::new();
-                let mut idx = 0usize;
-                while idx < groups.len() {
-                    let mut row = Vec::new();
-                    for _ in 0..cols {
-                        if idx >= groups.len() {
-                            break;
-                        }
-                        row.push(groups[idx].0);
-                        idx += 1;
-                    }
-                    rows.push(row);
-                }
-                let mut max_row_width = 0.0f32;
-                let mut total_height = 0.0f32;
-                for row in &rows {
-                    let mut row_width = 0.0f32;
-                    let mut row_height = 0.0f32;
-                    for (pos, group_idx) in row.iter().enumerate() {
-                        if let Some((_, _, width, height)) = bounds.get(group_idx) {
-                            row_width += *width;
-                            if pos + 1 < row.len() {
-                                row_width += spacing;
-                            }
-                            row_height = row_height.max(*height);
-                        }
-                    }
-                    max_row_width = max_row_width.max(row_width);
-                    total_height += row_height;
-                }
-                if !rows.is_empty() {
-                    total_height += spacing * (rows.len().saturating_sub(1) as f32);
-                }
-                let area = max_row_width * total_height;
-                if area < best_area {
-                    best_area = area;
-                    best_rows = rows;
-                }
-            }
-
-            let mut cursor_y = origin_y;
-            for row in best_rows {
-                let mut row_height = 0.0f32;
-                let mut cursor_x = origin_x;
-                for group_idx in row {
-                    let Some((min_x, min_y, width, height)) = bounds.get(&group_idx) else {
-                        continue;
-                    };
-                    let offset_x = cursor_x - min_x;
-                    let offset_y = cursor_y - min_y;
-                    for node_id in &group_nodes[group_idx] {
-                        if let Some(node) = nodes.get_mut(node_id) {
-                            node.x += offset_x;
-                            node.y += offset_y;
-                        }
-                    }
-                    cursor_x += width + spacing;
-                    row_height = row_height.max(*height);
-                }
-                cursor_y += row_height + spacing;
-            }
-        } else {
-            let mut cursor = groups
-                .iter()
-                .find(|group| group.0 == 0)
-                .map(|group| group.3)
-                .unwrap_or(0.0)
-                + spacing;
-            for (group_idx, min_x, _min_y, max_x, _max_y) in groups {
-                if group_idx == 0 {
-                    continue;
-                }
-                let width = max_x - min_x;
-                let offset = cursor - min_x;
-                for node_id in &group_nodes[group_idx] {
-                    if let Some(node) = nodes.get_mut(node_id) {
-                        node.x += offset;
-                    }
-                }
-                cursor += width + spacing;
+/// Horizontal flow, path-like groups: align every group's top edge.
+fn align_band_groups_top(
+    groups: &[BandGroupBox],
+    group_nodes: &[Vec<String>],
+    nodes: &mut BTreeMap<String, NodeLayout>,
+) {
+    let target_y = groups.iter().map(|group| group.2).fold(f32::MAX, f32::min);
+    for (group_idx, _min_x, min_y, _max_x, _max_y) in groups {
+        let offset_y = target_y - *min_y;
+        for node_id in &group_nodes[*group_idx] {
+            if let Some(node) = nodes.get_mut(node_id) {
+                node.y += offset_y;
             }
         }
-    } else if align_cross && !groups.is_empty() {
-        let target_x = groups.iter().map(|group| group.1).fold(f32::MAX, f32::min);
-        for (group_idx, min_x, _min_y, _max_x, _max_y) in &groups {
-            let offset_x = target_x - *min_x;
-            for node_id in &group_nodes[*group_idx] {
-                if let Some(node) = nodes.get_mut(node_id) {
-                    node.x += offset_x;
-                }
-            }
-        }
-    } else if grid_pack && groups.len() > 1 {
-        let mut bounds: HashMap<usize, (f32, f32, f32, f32)> = HashMap::new();
-        for (group_idx, min_x, min_y, max_x, max_y) in &groups {
-            bounds.insert(*group_idx, (*min_x, *min_y, max_x - min_x, max_y - min_y));
-        }
-        let origin_x = groups.iter().map(|group| group.1).fold(f32::MAX, f32::min);
-        let origin_y = groups.iter().map(|group| group.2).fold(f32::MAX, f32::min);
+    }
+}
 
-        let mut best_rows = Vec::new();
-        let mut best_area = f32::MAX;
-        for rows in 1..=groups.len() {
-            let cols = groups.len().div_ceil(rows);
-            let mut grid: Vec<Vec<usize>> = Vec::new();
-            let mut idx = 0usize;
-            for _ in 0..rows {
-                let mut col = Vec::new();
-                for _ in 0..cols {
-                    if idx >= groups.len() {
-                        break;
-                    }
-                    col.push(groups[idx].0);
-                    idx += 1;
-                }
-                grid.push(col);
-            }
-            let mut max_col_height = 0.0f32;
-            let mut total_width = 0.0f32;
-            for col in &grid {
-                let mut col_height = 0.0f32;
-                let mut col_width = 0.0f32;
-                for (pos, group_idx) in col.iter().enumerate() {
-                    if let Some((_, _, width, height)) = bounds.get(group_idx) {
-                        col_height += *height;
-                        if pos + 1 < col.len() {
-                            col_height += spacing;
-                        }
-                        col_width = col_width.max(*width);
-                    }
-                }
-                max_col_height = max_col_height.max(col_height);
-                total_width += col_width;
-            }
-            if !grid.is_empty() {
-                total_width += spacing * (grid.len().saturating_sub(1) as f32);
-            }
-            let area = total_width * max_col_height;
-            if area < best_area {
-                best_area = area;
-                best_rows = grid;
-            }
-        }
+/// Horizontal flow, unlinked groups: pack the groups row by row into the
+/// smallest-area grid.
+fn grid_pack_band_groups_in_rows(
+    groups: &[BandGroupBox],
+    group_nodes: &[Vec<String>],
+    nodes: &mut BTreeMap<String, NodeLayout>,
+    spacing: f32,
+) {
+    let mut bounds: HashMap<usize, (f32, f32, f32, f32)> = HashMap::new();
+    for (group_idx, min_x, min_y, max_x, max_y) in groups {
+        bounds.insert(*group_idx, (*min_x, *min_y, max_x - min_x, max_y - min_y));
+    }
+    let origin_x = groups.iter().map(|group| group.1).fold(f32::MAX, f32::min);
+    let origin_y = groups.iter().map(|group| group.2).fold(f32::MAX, f32::min);
 
+    let best_rows = best_band_group_rows(groups, &bounds, spacing);
+
+    let mut cursor_y = origin_y;
+    for row in best_rows {
+        let mut row_height = 0.0f32;
         let mut cursor_x = origin_x;
-        for col in best_rows {
-            let mut col_width = 0.0f32;
-            let mut cursor_y = origin_y;
-            for group_idx in col {
-                let Some((min_x, min_y, width, height)) = bounds.get(&group_idx) else {
-                    continue;
-                };
-                let offset_x = cursor_x - min_x;
-                let offset_y = cursor_y - min_y;
-                for node_id in &group_nodes[group_idx] {
-                    if let Some(node) = nodes.get_mut(node_id) {
-                        node.x += offset_x;
-                        node.y += offset_y;
-                    }
-                }
-                cursor_y += height + spacing;
-                col_width = col_width.max(*width);
-            }
-            cursor_x += col_width + spacing;
-        }
-    } else {
-        let mut cursor = groups
-            .iter()
-            .find(|group| group.0 == 0)
-            .map(|group| group.4)
-            .unwrap_or(0.0)
-            + spacing;
-        for (group_idx, _min_x, min_y, _max_x, max_y) in groups {
-            if group_idx == 0 {
+        for group_idx in row {
+            let Some((min_x, min_y, width, height)) = bounds.get(&group_idx) else {
                 continue;
-            }
-            let height = max_y - min_y;
-            let offset = cursor - min_y;
+            };
+            let offset_x = cursor_x - min_x;
+            let offset_y = cursor_y - min_y;
             for node_id in &group_nodes[group_idx] {
                 if let Some(node) = nodes.get_mut(node_id) {
-                    node.y += offset;
+                    node.x += offset_x;
+                    node.y += offset_y;
                 }
             }
-            cursor += height + spacing;
+            cursor_x += width + spacing;
+            row_height = row_height.max(*height);
         }
+        cursor_y += row_height + spacing;
+    }
+}
+
+/// Tries every column count and returns the row split (group indices per row)
+/// with the smallest bounding area; the first one wins ties.
+fn best_band_group_rows(
+    groups: &[BandGroupBox],
+    bounds: &HashMap<usize, (f32, f32, f32, f32)>,
+    spacing: f32,
+) -> Vec<Vec<usize>> {
+    let mut best_area = f32::MAX;
+    let mut best_rows: Vec<Vec<usize>> = Vec::new();
+    for cols in 1..=groups.len() {
+        let mut rows: Vec<Vec<usize>> = Vec::new();
+        let mut idx = 0usize;
+        while idx < groups.len() {
+            let mut row = Vec::new();
+            for _ in 0..cols {
+                if idx >= groups.len() {
+                    break;
+                }
+                row.push(groups[idx].0);
+                idx += 1;
+            }
+            rows.push(row);
+        }
+        let mut max_row_width = 0.0f32;
+        let mut total_height = 0.0f32;
+        for row in &rows {
+            let mut row_width = 0.0f32;
+            let mut row_height = 0.0f32;
+            for (pos, group_idx) in row.iter().enumerate() {
+                if let Some((_, _, width, height)) = bounds.get(group_idx) {
+                    row_width += *width;
+                    if pos + 1 < row.len() {
+                        row_width += spacing;
+                    }
+                    row_height = row_height.max(*height);
+                }
+            }
+            max_row_width = max_row_width.max(row_width);
+            total_height += row_height;
+        }
+        if !rows.is_empty() {
+            total_height += spacing * (rows.len().saturating_sub(1) as f32);
+        }
+        let area = max_row_width * total_height;
+        if area < best_area {
+            best_area = area;
+            best_rows = rows;
+        }
+    }
+    best_rows
+}
+
+/// Horizontal flow, linked non-path groups: stack the groups after group 0
+/// left to right.
+fn stack_band_groups_along_x(
+    groups: Vec<BandGroupBox>,
+    group_nodes: &[Vec<String>],
+    nodes: &mut BTreeMap<String, NodeLayout>,
+    spacing: f32,
+) {
+    let mut cursor = groups
+        .iter()
+        .find(|group| group.0 == 0)
+        .map(|group| group.3)
+        .unwrap_or(0.0)
+        + spacing;
+    for (group_idx, min_x, _min_y, max_x, _max_y) in groups {
+        if group_idx == 0 {
+            continue;
+        }
+        let width = max_x - min_x;
+        let offset = cursor - min_x;
+        for node_id in &group_nodes[group_idx] {
+            if let Some(node) = nodes.get_mut(node_id) {
+                node.x += offset;
+            }
+        }
+        cursor += width + spacing;
+    }
+}
+
+/// Vertical flow, path-like groups: align every group's left edge.
+fn align_band_groups_left(
+    groups: &[BandGroupBox],
+    group_nodes: &[Vec<String>],
+    nodes: &mut BTreeMap<String, NodeLayout>,
+) {
+    let target_x = groups.iter().map(|group| group.1).fold(f32::MAX, f32::min);
+    for (group_idx, min_x, _min_y, _max_x, _max_y) in groups {
+        let offset_x = target_x - *min_x;
+        for node_id in &group_nodes[*group_idx] {
+            if let Some(node) = nodes.get_mut(node_id) {
+                node.x += offset_x;
+            }
+        }
+    }
+}
+
+/// Vertical flow, unlinked groups: pack the groups column by column into the
+/// smallest-area grid.
+fn grid_pack_band_groups_in_columns(
+    groups: &[BandGroupBox],
+    group_nodes: &[Vec<String>],
+    nodes: &mut BTreeMap<String, NodeLayout>,
+    spacing: f32,
+) {
+    let mut bounds: HashMap<usize, (f32, f32, f32, f32)> = HashMap::new();
+    for (group_idx, min_x, min_y, max_x, max_y) in groups {
+        bounds.insert(*group_idx, (*min_x, *min_y, max_x - min_x, max_y - min_y));
+    }
+    let origin_x = groups.iter().map(|group| group.1).fold(f32::MAX, f32::min);
+    let origin_y = groups.iter().map(|group| group.2).fold(f32::MAX, f32::min);
+
+    let best_rows = best_band_group_columns(groups, &bounds, spacing);
+
+    let mut cursor_x = origin_x;
+    for col in best_rows {
+        let mut col_width = 0.0f32;
+        let mut cursor_y = origin_y;
+        for group_idx in col {
+            let Some((min_x, min_y, width, height)) = bounds.get(&group_idx) else {
+                continue;
+            };
+            let offset_x = cursor_x - min_x;
+            let offset_y = cursor_y - min_y;
+            for node_id in &group_nodes[group_idx] {
+                if let Some(node) = nodes.get_mut(node_id) {
+                    node.x += offset_x;
+                    node.y += offset_y;
+                }
+            }
+            cursor_y += height + spacing;
+            col_width = col_width.max(*width);
+        }
+        cursor_x += col_width + spacing;
+    }
+}
+
+/// Tries every row count and returns the column split (group indices per
+/// column) with the smallest bounding area; the first one wins ties.
+fn best_band_group_columns(
+    groups: &[BandGroupBox],
+    bounds: &HashMap<usize, (f32, f32, f32, f32)>,
+    spacing: f32,
+) -> Vec<Vec<usize>> {
+    let mut best_rows = Vec::new();
+    let mut best_area = f32::MAX;
+    for rows in 1..=groups.len() {
+        let cols = groups.len().div_ceil(rows);
+        let mut grid: Vec<Vec<usize>> = Vec::new();
+        let mut idx = 0usize;
+        for _ in 0..rows {
+            let mut col = Vec::new();
+            for _ in 0..cols {
+                if idx >= groups.len() {
+                    break;
+                }
+                col.push(groups[idx].0);
+                idx += 1;
+            }
+            grid.push(col);
+        }
+        let mut max_col_height = 0.0f32;
+        let mut total_width = 0.0f32;
+        for col in &grid {
+            let mut col_height = 0.0f32;
+            let mut col_width = 0.0f32;
+            for (pos, group_idx) in col.iter().enumerate() {
+                if let Some((_, _, width, height)) = bounds.get(group_idx) {
+                    col_height += *height;
+                    if pos + 1 < col.len() {
+                        col_height += spacing;
+                    }
+                    col_width = col_width.max(*width);
+                }
+            }
+            max_col_height = max_col_height.max(col_height);
+            total_width += col_width;
+        }
+        if !grid.is_empty() {
+            total_width += spacing * (grid.len().saturating_sub(1) as f32);
+        }
+        let area = total_width * max_col_height;
+        if area < best_area {
+            best_area = area;
+            best_rows = grid;
+        }
+    }
+    best_rows
+}
+
+/// Vertical flow, linked non-path groups: stack the groups after group 0
+/// top to bottom.
+fn stack_band_groups_along_y(
+    groups: Vec<BandGroupBox>,
+    group_nodes: &[Vec<String>],
+    nodes: &mut BTreeMap<String, NodeLayout>,
+    spacing: f32,
+) {
+    let mut cursor = groups
+        .iter()
+        .find(|group| group.0 == 0)
+        .map(|group| group.4)
+        .unwrap_or(0.0)
+        + spacing;
+    for (group_idx, _min_x, min_y, _max_x, max_y) in groups {
+        if group_idx == 0 {
+            continue;
+        }
+        let height = max_y - min_y;
+        let offset = cursor - min_y;
+        for node_id in &group_nodes[group_idx] {
+            if let Some(node) = nodes.get_mut(node_id) {
+                node.y += offset;
+            }
+        }
+        cursor += height + spacing;
     }
 }
 

@@ -1,3 +1,10 @@
+/// Moves each listed `Some` field from `$src` into the same-named field of `$dst`.
+macro_rules! take_set {
+    ($dst:expr, $src:expr; $($field:ident),+ $(,)?) => {
+        $( if let Some(v) = $src.$field.take() { $dst.$field = v; } )+
+    };
+}
+
 mod c4;
 mod charts;
 mod gitgraph;

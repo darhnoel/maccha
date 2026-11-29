@@ -19,45 +19,11 @@ pub(super) fn apply_theme_variables(config: &mut Config, mut vars: ThemeVariable
 
 /// Fonts and base palette.
 fn apply_theme_base_colors(config: &mut Config, vars: &mut ThemeVariables) {
-    if let Some(v) = vars.font_family.take() {
-        config.theme.font_family = v;
-    }
-    if let Some(v) = vars.font_size.take() {
-        config.theme.font_size = v;
-    }
-    if let Some(v) = vars.primary_color.take() {
-        config.theme.primary_color = v;
-    }
-    if let Some(v) = vars.primary_text_color.take() {
-        config.theme.primary_text_color = v;
-    }
-    if let Some(v) = vars.primary_border_color.take() {
-        config.theme.primary_border_color = v;
-    }
-    if let Some(v) = vars.line_color.take() {
-        config.theme.line_color = v;
-    }
-    if let Some(v) = vars.secondary_color.take() {
-        config.theme.secondary_color = v;
-    }
-    if let Some(v) = vars.tertiary_color.take() {
-        config.theme.tertiary_color = v;
-    }
-    if let Some(v) = vars.text_color.take() {
-        config.theme.text_color = v;
-    }
-    if let Some(v) = vars.edge_label_background.take() {
-        config.theme.edge_label_background = v;
-    }
+    take_set!(config.theme, vars; font_family, font_size, primary_color, primary_text_color, primary_border_color, line_color, secondary_color, tertiary_color, text_color, edge_label_background);
     if let Some(v) = vars.cluster_bkg.take() {
         config.theme.cluster_background = v;
     }
-    if let Some(v) = vars.cluster_border.take() {
-        config.theme.cluster_border = v;
-    }
-    if let Some(v) = vars.background.take() {
-        config.theme.background = v;
-    }
+    take_set!(config.theme, vars; cluster_border, background);
 }
 
 /// Sequence diagram actor, note and activation colors.
@@ -227,28 +193,19 @@ fn apply_theme_pie_text_and_strokes(config: &mut Config, vars: &mut ThemeVariabl
     {
         config.theme.pie_title_text_size = size;
     }
-    if let Some(v) = vars.pie_title_text_color.take() {
-        config.theme.pie_title_text_color = v;
-    }
+    take_set!(config.theme, vars; pie_title_text_color);
     if let Some(v) = vars.pie_section_text_size.take()
         && let Some(size) = v.as_f32()
     {
         config.theme.pie_section_text_size = size;
     }
-    if let Some(v) = vars.pie_section_text_color.take() {
-        config.theme.pie_section_text_color = v;
-    }
+    take_set!(config.theme, vars; pie_section_text_color);
     if let Some(v) = vars.pie_legend_text_size.take()
         && let Some(size) = v.as_f32()
     {
         config.theme.pie_legend_text_size = size;
     }
-    if let Some(v) = vars.pie_legend_text_color.take() {
-        config.theme.pie_legend_text_color = v;
-    }
-    if let Some(v) = vars.pie_stroke_color.take() {
-        config.theme.pie_stroke_color = v;
-    }
+    take_set!(config.theme, vars; pie_legend_text_color, pie_stroke_color);
     if let Some(v) = vars.pie_stroke_width.take()
         && let Some(width) = v.as_f32()
     {
@@ -259,9 +216,7 @@ fn apply_theme_pie_text_and_strokes(config: &mut Config, vars: &mut ThemeVariabl
     {
         config.theme.pie_outer_stroke_width = width;
     }
-    if let Some(v) = vars.pie_outer_stroke_color.take() {
-        config.theme.pie_outer_stroke_color = v;
-    }
+    take_set!(config.theme, vars; pie_outer_stroke_color);
     if let Some(v) = vars.pie_opacity.take()
         && let Some(opacity) = v.as_f32()
     {

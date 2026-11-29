@@ -70,9 +70,16 @@ Every run of a non-ASCII line is emitted as its own SVG text chunk:
 ```
 
 The run's x comes from the measured run widths, and its `font-family` is the
-resolved family followed by the theme's list. Because each run is positioned
-and named separately, a browser and `resvg` both draw it with the face that
-was measured, however the two would have chosen fallbacks themselves.
+resolved family followed by the theme's list. A run drawn by the element's
+own primary face (the face the theme's list already selects), or a run no
+face covers, gets no `font-family` attribute and inherits the element's.
+
+Built-in PNG output and `render_scene` (the `scene` feature) convert the
+SVG with `usvg` over the set's own fonts, so they always use the face that
+was measured, bundled fonts included. A browser draws a run with the named font only if the viewer has
+that font installed: the SVG names fonts but embeds none, so the bundled
+Khmer font is not in it, and a viewer without Noto Sans Khmer (or the
+resolved family) sees the browser's own fallback, possibly at another width.
 
 ## Line breaking override
 
@@ -147,7 +154,8 @@ about 720 KB more than LSTM in the binary, which is acceptable.
 
 A cluster that reaches step 4 is a missing glyph. The render still succeeds
 and the text takes 1 em per cluster, but a warning is recorded, once per
-drawn line:
+distinct text and script in a render: the same line in several labels warns
+once, and a line with uncovered text in two scripts warns twice.
 
 ```
 warning: missing glyphs for Khmer text "…"
@@ -155,8 +163,8 @@ warning: missing glyphs for Khmer text "…"
 
 * **CLI.** Warnings print on stderr as `warning: …` for every render.
   `--strictFonts` makes any warning a failure: exit code 1, the line
-  `--strictFonts: N line(s) have missing glyphs; no output written` on
-  stderr, and no output file.
+  `--strictFonts: N missing-glyph warning(s), one per distinct line and
+  script; no output written` on stderr, and no output file.
 * **Library.** `render_with_warnings(input, options)` returns a
   `RenderOutput { svg, warnings }` where each warning is a
   `RenderWarning::MissingGlyphs { text, script, element_id }`. `script` is the
@@ -164,7 +172,9 @@ warning: missing glyphs for Khmer text "…"
   `"Korean"`) or `"Unknown"`. `element_id` is always `None` for now.
   `RenderOptions::with_strict_fonts(true)` turns warnings into a
   `MissingGlyphsError` (also `ParseError::MissingGlyphs` from `render_strict`)
-  that carries every warning.
+  that carries every warning. A render inside `with_font_set(fonts, f)` also
+  hands its warnings to that enclosing scope, so `with_font_set` returns the
+  warnings of every render `f` ran.
 
 ## Choosing fonts
 
@@ -183,37 +193,61 @@ For library callers:
 
 ```rust
 use std::sync::Arc;
-use mermaidrs::{render_with_warnings, RenderOptions};
-use mermaidrs::text::FontSet;
 
-let fonts = Arc::new(
-    FontSet::builder()
-        .system_fonts(false)
-        .add_font_dir("./fonts")
-        .build(),
-);
-let options = RenderOptions::default().with_fonts(fonts).with_strict_fonts(true);
-let output = render_with_warnings("flowchart LR; A[\"សួស្តី\"]-->B", options)?;
+use mermaidrs::text::FontSet;
+use mermaidrs::{RenderOptions, render_with_warnings};
+
+fn main() -> anyhow::Result<()> {
+    let fonts = Arc::new(
+        FontSet::builder()
+            .system_fonts(false)
+            .add_font_dir("./fonts")
+            .build(),
+    );
+    let options = RenderOptions::default()
+        .with_fonts(fonts)
+        .with_strict_fonts(true);
+    let output = render_with_warnings("flowchart LR; A[\"សួស្តី\"]-->B", options)?;
+    println!("{}", output.svg);
+    Ok(())
+}
 ```
 
 `mermaidrs::text` also exposes `measure_line(fonts, line, size, family,
 weight, fast)`, `wrap(..)` and `resolve_fonts_for(fonts, text, family,
-weight) -> Vec<TextRun>` for tools that need the same widths and runs the
-renderer uses, and `with_font_set(fonts, f)` to run any code with a font set
-as the current one (it also returns the warnings recorded inside).
+weight) -> Vec<TextRun>` for tools that need the same widths, line breaks
+and runs the renderer uses (`wrap` breaks ASCII lines with the renderer's
+ASCII wrapper too), and `with_font_set(fonts, f)` to run any code with a font
+set as the current one (it also returns the warnings recorded inside).
+`write_output_png` rasterizes with the current `with_font_set` scope's set,
+or the default set outside a scope.
 
 ## Rasterizing the SVG yourself
 
-If you render the SVG with `mermaidrs` and rasterize it with your own `usvg`
-/ `resvg` (0.50), do not use `usvg::Options::default()`: its font fallback
-takes the first face in the database that has a char, which on macOS is
-`.LastResort` (a box for every codepoint). Take the options from the font
-set that rendered the SVG instead:
+If you render the SVG with `mermaidrs` and rasterize it yourself, do not
+use `usvg::Options::default()`: its font fallback takes the first face in
+the database that has a char, which on macOS is `.LastResort` (a box for
+every codepoint). Take the options from the font set that rendered the SVG
+instead. `FontSet::usvg_options` needs the `png` or `scene` feature (`png`
+is on by default). Use the re-exported `mermaidrs::usvg` rather than a
+`usvg` you pin yourself, so the options type is the one the set returns:
 
 ```rust
-let fonts: Arc<FontSet> = /* the set passed to RenderOptions::with_fonts */;
-let opt = fonts.usvg_options("Inter, system-ui, sans-serif");
-let tree = usvg::Tree::from_str(&svg, &opt)?;
+use std::sync::Arc;
+
+use mermaidrs::text::FontSet;
+use mermaidrs::{RenderOptions, render_with_options, usvg};
+
+fn main() -> anyhow::Result<()> {
+    let fonts = FontSet::default_set();
+    let options = RenderOptions::default().with_fonts(Arc::clone(&fonts));
+    let font_family = options.theme.font_family.clone();
+    let svg = render_with_options("flowchart LR; A[\"សួស្តី\"]-->B", options)?;
+    let opt = fonts.usvg_options(&font_family);
+    let tree = usvg::Tree::from_str(&svg, &opt)?;
+    println!("{:?}", tree.size());
+    Ok(())
+}
 ```
 
 `FontSet::usvg_options(self: &Arc<Self>, font_family)` returns options whose

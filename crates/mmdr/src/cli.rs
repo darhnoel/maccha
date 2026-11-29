@@ -143,7 +143,7 @@ pub fn run() -> Result<()> {
     let emits = emits?;
     if args.strict_fonts && !warnings.is_empty() {
         return Err(anyhow::anyhow!(
-            "--strictFonts: {} line(s) have missing glyphs; no output written",
+            "--strictFonts: {} missing-glyph warning(s), one per distinct line and script; no output written",
             warnings.len()
         ));
     }

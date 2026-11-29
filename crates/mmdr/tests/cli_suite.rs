@@ -486,3 +486,86 @@ fn version_flag_reports_package_version() {
         format!("mmdr {}", env!("CARGO_PKG_VERSION"))
     );
 }
+
+fn repo_path(rel: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(rel)
+}
+
+fn stderr_text(output: &std::process::Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+/// `mmdr` on the Japanese flowchart with only Noto Sans available, so its
+/// labels have no glyphs (the bundled faces are Khmer only).
+fn mmdr_without_cjk_fonts() -> Command {
+    let mut cmd = mmdr();
+    cmd.arg("--noSystemFonts")
+        .arg("--fontDir")
+        .arg(repo_path("tests/fonts/NotoSans"))
+        .arg("--input")
+        .arg(repo_path("tests/i18n/fixtures/ja/flowchart.mmd"));
+    cmd
+}
+
+#[test]
+fn no_system_fonts_and_font_dir_render_khmer_without_warnings() {
+    let dir = temp_case_dir("font-dir");
+    std::fs::create_dir_all(&dir).unwrap();
+    let svg_path = dir.join("km.svg");
+    let output = mmdr()
+        .arg("--noSystemFonts")
+        .arg("--fontDir")
+        .arg(repo_path("tests/fonts/NotoSans"))
+        .arg("--fontDir")
+        .arg(repo_path("assets/fonts/NotoSansKhmer"))
+        .arg("--strictFonts")
+        .arg("--input")
+        .arg(repo_path("tests/i18n/fixtures/km/flowchart.mmd"))
+        .arg("--output")
+        .arg(&svg_path)
+        .output()
+        .expect("failed to run mmdr");
+    assert!(output.status.success(), "{}", stderr_text(&output));
+    assert_eq!(stderr_text(&output), "");
+    let svg = std::fs::read_to_string(&svg_path).unwrap();
+    assert!(svg.contains("font-family=\"Noto Sans Khmer,"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn strict_fonts_exits_1_and_writes_nothing_when_glyphs_missing() {
+    let dir = temp_case_dir("strict-fonts");
+    std::fs::create_dir_all(&dir).unwrap();
+    for ext in ["svg", "png"] {
+        let path = dir.join(format!("ja.{ext}"));
+        let output = mmdr_without_cjk_fonts()
+            .args(["--strictFonts", "--outputFormat", ext, "--output"])
+            .arg(&path)
+            .output()
+            .expect("failed to run mmdr");
+        let stderr = stderr_text(&output);
+        assert_eq!(output.status.code(), Some(1), "{stderr}");
+        assert!(!path.exists(), "{ext}: no output file is written");
+        assert!(stderr.contains("warning: missing glyphs for "), "{stderr}");
+        assert!(output.stdout.is_empty());
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn warnings_go_to_stderr() {
+    let output = mmdr_without_cjk_fonts()
+        .output()
+        .expect("failed to run mmdr");
+    let stderr = stderr_text(&output);
+    assert!(output.status.success(), "{stderr}");
+    let svg = String::from_utf8(output.stdout).unwrap();
+    assert!(svg.starts_with("<svg") && !svg.contains("warning:"));
+    let lines: Vec<&str> = stderr.lines().collect();
+    assert!(!lines.is_empty());
+    for line in lines {
+        assert!(line.starts_with("warning: missing glyphs for "), "{line}");
+    }
+}

@@ -141,8 +141,8 @@ pub struct RenderOptions {
     pub theme: Theme,
     /// Layout configuration (spacing, etc.).
     pub layout: LayoutConfig,
-    /// Fonts to measure and draw text with; `None` uses
-    /// [`FontSet::default_set`].
+    /// Fonts to measure and draw text with; `None` uses the set of an
+    /// enclosing [`text::with_font_set`], else [`FontSet::default_set`].
     pub fonts: Option<Arc<FontSet>>,
     /// Fail with [`MissingGlyphsError`] instead of rendering when some text
     /// has no font that covers it.
@@ -287,14 +287,15 @@ pub(crate) fn render_unscoped(
     Ok((svg, theme.font_family))
 }
 
-/// Run `f` inside a font scope over `fonts` (`None`: the default set). With
-/// `strict_fonts`, any warning turns a success into [`MissingGlyphsError`].
+/// Run `f` inside a font scope over `fonts` (`None`: the current scope's set,
+/// else the default set). With `strict_fonts`, any warning turns a success
+/// into [`MissingGlyphsError`].
 pub(crate) fn in_font_scope<T, E: From<MissingGlyphsError>>(
     fonts: Option<Arc<FontSet>>,
     strict_fonts: bool,
     f: impl FnOnce() -> Result<T, E>,
 ) -> Result<(T, Vec<RenderWarning>), E> {
-    let fonts = fonts.unwrap_or_else(FontSet::default_set);
+    let fonts = fonts.unwrap_or_else(text::scope::current_font_set);
     let (result, warnings) = with_font_set(fonts, f);
     let value = result?;
     if strict_fonts && !warnings.is_empty() {

@@ -9,8 +9,11 @@ use mermaidrs::parser::parse_mermaid;
 #[cfg(feature = "png")]
 use mermaidrs::render::write_output_png;
 use mermaidrs::render::{measure_svg_dimensions, render_svg_with_dimensions, write_output_svg};
+use mermaidrs::text::{FontSet, with_font_set};
+use mermaidrs::{Graph, Layout};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 #[derive(Parser, Debug)]
 #[command(
@@ -83,6 +86,18 @@ pub struct Args {
     /// Use fast text metrics (approximate widths) for speed
     #[arg(long = "fastText")]
     pub fast_text_metrics: bool,
+
+    /// Add the fonts in this directory to the font set (repeatable)
+    #[arg(long = "fontDir", value_name = "DIR")]
+    pub font_dirs: Vec<PathBuf>,
+
+    /// Do not use installed system fonts (bundled fonts stay on)
+    #[arg(long = "noSystemFonts")]
+    pub no_system_fonts: bool,
+
+    /// Fail (exit 1, write nothing) when some text has no font that covers it
+    #[arg(long = "strictFonts")]
+    pub strict_fonts: bool,
 }
 
 #[derive(ValueEnum, Debug, Clone, Copy)]
@@ -113,8 +128,55 @@ impl From<LayoutEngineArg> for FlowchartLayoutEngine {
 const DEFAULT_WIDTH: f32 = 1200.0;
 const DEFAULT_HEIGHT: f32 = 800.0;
 
+/// A deferred side effect of a run: writing an output file or dump, or
+/// printing to stdout/stderr. Nothing is emitted until every diagram has
+/// rendered, so `--strictFonts` can refuse to write anything.
+type Emit = Box<dyn FnOnce() -> Result<()>>;
+
 pub fn run() -> Result<()> {
     let args = Args::parse();
+    let fonts = font_set(&args)?;
+    let (emits, warnings) = with_font_set(Arc::clone(&fonts), || render(&args));
+    for warning in &warnings {
+        eprintln!("warning: {warning}");
+    }
+    let emits = emits?;
+    if args.strict_fonts && !warnings.is_empty() {
+        return Err(anyhow::anyhow!(
+            "--strictFonts: {} line(s) have missing glyphs; no output written",
+            warnings.len()
+        ));
+    }
+    let (result, late) = with_font_set(fonts, || emits.into_iter().try_for_each(|emit| emit()));
+    for warning in &late {
+        eprintln!("warning: {warning}");
+    }
+    result
+}
+
+/// The fonts to render with: [`FontSet::default_set`] unless `--fontDir` or
+/// `--noSystemFonts` asks for another set. Bundled fonts stay on.
+fn font_set(args: &Args) -> Result<Arc<FontSet>> {
+    if args.font_dirs.is_empty() && !args.no_system_fonts {
+        return Ok(FontSet::default_set());
+    }
+    let mut builder = FontSet::builder().system_fonts(!args.no_system_fonts);
+    for dir in &args.font_dirs {
+        if !dir.is_dir() {
+            return Err(anyhow::anyhow!(
+                "--fontDir {}: not a directory",
+                dir.display()
+            ));
+        }
+        builder = builder.add_font_dir(dir);
+    }
+    Ok(Arc::new(builder.build()))
+}
+
+/// Parse, lay out and render every diagram in the current font scope, and
+/// return what to write, in order.
+fn render(args: &Args) -> Result<Vec<Emit>> {
+    let mut emits: Vec<Emit> = Vec::new();
     let mut base_config = load_config_with_theme(args.config.as_deref(), args.theme.as_deref())?;
     // Explicit output dimensions are only forced when the user passed
     // --width/--height; otherwise the diagram keeps its natural size (#83).
@@ -182,43 +244,50 @@ pub fn run() -> Result<()> {
         }
 
         let t_layout_start = std::time::Instant::now();
-        let (layout, layout_stages) =
+        let (layout, mut layout_stages) =
             compute_layout_with_metrics(&parsed.graph, &config.theme, &config.layout);
         let layout_us = t_layout_start.elapsed().as_micros();
 
-        if let Some(outputs) = layout_outputs.as_ref()
-            && let Some(path) = outputs.first()
-        {
-            write_layout_dump(path, &layout, &parsed.graph)?;
-        }
         if let Some(outputs) = layered_layout_outputs.as_ref()
             && let Some(path) = outputs.first()
         {
-            let snapshot = layout_stages.layered_layout.as_ref().ok_or_else(|| {
+            let snapshot = layout_stages.layered_layout.take().ok_or_else(|| {
                 anyhow::anyhow!("--dumpLayeredLayout is only available for layered graph layouts")
             })?;
-            write_layered_layout_dump(path, snapshot)?;
+            let path = path.clone();
+            emits.push(Box::new(move || {
+                write_layered_layout_dump(&path, &snapshot)
+            }));
         }
 
         let dimensions = measure_svg_dimensions(&layout, &config.layout, explicit_dimensions);
         if args.size {
-            println!("{}", serde_json::to_string_pretty(&dimensions)?);
-            return Ok(());
+            let json = serde_json::to_string_pretty(&dimensions)?;
+            emits.push(Box::new(move || {
+                println!("{json}");
+                Ok(())
+            }));
+            push_layout_dump(&mut emits, layout_outputs.as_ref(), 0, layout, parsed.graph);
+            return Ok(emits);
         }
 
         let t_render_start = std::time::Instant::now();
         let svg =
             render_svg_with_dimensions(&layout, &config.theme, &config.layout, explicit_dimensions);
         let render_us = t_render_start.elapsed().as_micros();
+        push_layout_dump(&mut emits, layout_outputs.as_ref(), 0, layout, parsed.graph);
 
         match args.output_format {
             OutputFormat::Svg => {
-                write_output_svg(&svg, args.output.as_deref())?;
+                let output = args.output.clone();
+                emits.push(Box::new(move || write_output_svg(&svg, output.as_deref())));
             }
             #[cfg(feature = "png")]
             OutputFormat::Png => {
                 let output = ensure_output(&args.output, "png")?;
-                write_output_png(&svg, &output, &config.render, &config.theme)?;
+                emits.push(Box::new(move || {
+                    write_output_png(&svg, &output, &config.render, &config.theme)
+                }));
             }
             #[cfg(not(feature = "png"))]
             OutputFormat::Png => {
@@ -243,9 +312,12 @@ pub fn run() -> Result<()> {
                     "total_us": layout_stages.total_us(),
                 }
             });
-            eprintln!("{payload}");
+            emits.push(Box::new(move || {
+                eprintln!("{payload}");
+                Ok(())
+            }));
         }
-        return Ok(());
+        return Ok(emits);
     }
 
     // Multiple diagrams (Markdown input)
@@ -265,12 +337,15 @@ pub fn run() -> Result<()> {
             if let Some(outputs) = layered_layout_outputs.as_ref()
                 && let Some(path) = outputs.get(idx)
             {
-                let snapshot = layout_stages.layered_layout.as_ref().ok_or_else(|| {
+                let snapshot = layout_stages.layered_layout.ok_or_else(|| {
                     anyhow::anyhow!(
                         "--dumpLayeredLayout is only available for layered graph layouts"
                     )
                 })?;
-                write_layered_layout_dump(path, snapshot)?;
+                let path = path.clone();
+                emits.push(Box::new(move || {
+                    write_layered_layout_dump(&path, &snapshot)
+                }));
             }
             let dimensions = measure_svg_dimensions(&layout, &config.layout, explicit_dimensions);
             sizes.push(serde_json::json!({
@@ -278,8 +353,12 @@ pub fn run() -> Result<()> {
                 "dimensions": dimensions,
             }));
         }
-        println!("{}", serde_json::to_string_pretty(&sizes)?);
-        return Ok(());
+        let json = serde_json::to_string_pretty(&sizes)?;
+        emits.push(Box::new(move || {
+            println!("{json}");
+            Ok(())
+        }));
+        return Ok(emits);
     }
 
     let outputs =
@@ -295,28 +374,36 @@ pub fn run() -> Result<()> {
         }
         let (layout, layout_stages) =
             compute_layout_with_metrics(&parsed.graph, &config.theme, &config.layout);
-        if let Some(outputs) = layout_outputs.as_ref()
-            && let Some(path) = outputs.get(idx)
-        {
-            write_layout_dump(path, &layout, &parsed.graph)?;
-        }
         if let Some(outputs) = layered_layout_outputs.as_ref()
             && let Some(path) = outputs.get(idx)
         {
-            let snapshot = layout_stages.layered_layout.as_ref().ok_or_else(|| {
+            let snapshot = layout_stages.layered_layout.ok_or_else(|| {
                 anyhow::anyhow!("--dumpLayeredLayout is only available for layered graph layouts")
             })?;
-            write_layered_layout_dump(path, snapshot)?;
+            let path = path.clone();
+            emits.push(Box::new(move || {
+                write_layered_layout_dump(&path, &snapshot)
+            }));
         }
         let svg =
             render_svg_with_dimensions(&layout, &config.theme, &config.layout, explicit_dimensions);
+        push_layout_dump(
+            &mut emits,
+            layout_outputs.as_ref(),
+            idx,
+            layout,
+            parsed.graph,
+        );
+        let output = outputs[idx].clone();
         match args.output_format {
             OutputFormat::Svg => {
-                write_output_svg(&svg, Some(&outputs[idx]))?;
+                emits.push(Box::new(move || write_output_svg(&svg, Some(&output))));
             }
             #[cfg(feature = "png")]
             OutputFormat::Png => {
-                write_output_png(&svg, &outputs[idx], &config.render, &config.theme)?;
+                emits.push(Box::new(move || {
+                    write_output_png(&svg, &output, &config.render, &config.theme)
+                }));
             }
             #[cfg(not(feature = "png"))]
             OutputFormat::Png => {
@@ -327,7 +414,21 @@ pub fn run() -> Result<()> {
         }
     }
 
-    Ok(())
+    Ok(emits)
+}
+
+/// Queue the `--dumpLayout` file of diagram `idx`, if one was asked for.
+fn push_layout_dump(
+    emits: &mut Vec<Emit>,
+    outputs: Option<&Vec<PathBuf>>,
+    idx: usize,
+    layout: Layout,
+    graph: Graph,
+) {
+    if let Some(path) = outputs.and_then(|outputs| outputs.get(idx)) {
+        let path = path.clone();
+        emits.push(Box::new(move || write_layout_dump(&path, &layout, &graph)));
+    }
 }
 
 fn read_input(path: Option<&Path>) -> Result<(String, bool)> {

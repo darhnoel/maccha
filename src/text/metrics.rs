@@ -10,6 +10,17 @@ use crate::text::scope::current_font_set;
 /// [`measure_line`], which always has a value. Non-ASCII text that no face
 /// covers records a `MissingGlyphs` warning.
 pub fn measure_text_width(text: &str, font_size: f32, font_family: &str) -> Option<f32> {
+    if !text.is_ascii() && font_size > 0.0 {
+        // Renderers measure the strings they draw here, so this is where their
+        // missing glyphs are noted.
+        note_missing_glyphs(&current_font_set(), text, font_family);
+    }
+    measure_probe_width(text, font_size, font_family)
+}
+
+/// [`measure_text_width`] for a trial line that may never be drawn, such as a
+/// wrap candidate: the same width, but missing glyphs are not noted.
+pub(crate) fn measure_probe_width(text: &str, font_size: f32, font_family: &str) -> Option<f32> {
     if text.is_empty() || font_size <= 0.0 {
         return Some(0.0);
     }
@@ -17,9 +28,6 @@ pub fn measure_text_width(text: &str, font_size: f32, font_family: &str) -> Opti
     if text.is_ascii() {
         return fonts.legacy_measure_ascii(text, font_size, font_family);
     }
-    // Renderers measure the strings they draw here, so this is where their
-    // missing glyphs are noted.
-    note_missing_glyphs(&fonts, text, font_family);
     Some(measure_line(&fonts, text, font_size, font_family, false))
 }
 

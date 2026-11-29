@@ -320,6 +320,20 @@ mmdr -i diagram.mmd -o out.svg --preferredAspectRatio 16:9
 
 `preferredAspectRatio` is layout-aware for graph diagrams: the renderer first rebalances geometry toward the target ratio, then fits final SVG dimensions to that ratio.
 
+### Fonts
+
+```bash
+mmdr -i diagram.mmd -o out.svg --noSystemFonts --fontDir ./fonts --strictFonts
+```
+
+| Flag | Description |
+|:-----|:------------|
+| `--fontDir <DIR>` | Add the fonts in `DIR` to the font set. Repeatable. |
+| `--noSystemFonts` | Do not use installed system fonts. The bundled Noto Sans Khmer stays on. |
+| `--strictFonts` | Exit with code 1 and write no output when some text has no font that covers it. |
+
+Text that no font covers is reported on stderr, once per drawn line, as `warning: missing glyphs for Khmer text "…"`, with or without `--strictFonts`.
+
 <details>
 <summary><strong>config.json example</strong></summary>
 

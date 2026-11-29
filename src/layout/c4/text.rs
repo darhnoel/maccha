@@ -68,6 +68,10 @@ pub(super) fn c4_text_layout(
     }
 }
 
+/// `text` (one source line) wrapped to `max_width`. An ASCII line splits at
+/// whitespace only, as C4 always did. Any other line goes through the text
+/// wrapper: UAX #14 with dictionary word breaks, so Khmer, which has no
+/// spaces between words, wraps too.
 fn wrap_text_to_width(
     text: &str,
     max_width: f32,
@@ -76,6 +80,16 @@ fn wrap_text_to_width(
     weight: u16,
     fast_metrics: bool,
 ) -> Vec<String> {
+    if !text.is_ascii() {
+        return crate::text::width::wrap_line_weighted(
+            text,
+            max_width,
+            font_size,
+            font_family,
+            weight,
+            fast_metrics,
+        );
+    }
     let mut lines = Vec::new();
     let mut current = String::new();
     for word in text.split_whitespace() {
@@ -166,5 +180,22 @@ mod tests {
     fn ascii_lines_keep_the_c4_line_height() {
         let text = layout("Internet Banking<br>System", 19.0);
         assert_eq!(text.height, 38.0);
+    }
+
+    #[test]
+    fn non_ascii_lines_wrap_at_word_boundaries() {
+        let text = "អតិថិជនធនាគារដែលប្រើប្រាស់ប្រព័ន្ធធនាគារតាមអ៊ីនធឺណិត";
+        let (wrapped, _) = with_font_set(test_font_set(), || {
+            c4_text_layout(text, 16.0, 0.0, true, 180.0, 17.0, FAMILY, 700, false)
+        });
+        assert!(wrapped.lines.len() >= 2, "{:?}", wrapped.lines);
+        assert!(wrapped.width <= 180.0, "{}", wrapped.width);
+        assert_eq!(wrapped.lines.concat(), text);
+        let breaks = crate::text::segment::line_break_opportunities(text);
+        let mut offset = 0;
+        for line in &wrapped.lines[..wrapped.lines.len() - 1] {
+            offset += line.len();
+            assert!(breaks.contains(&offset), "{:?}", wrapped.lines);
+        }
     }
 }

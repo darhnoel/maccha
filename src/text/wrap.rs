@@ -325,8 +325,9 @@ mod tests {
                 assert!(!line.ends_with('\u{17D2}'), "{max_width}px: {lines:?}");
             }
         }
-        // Narrow widths do split the word, at its clusters.
-        assert_eq!(lines_at(text, 1.0), ["ប្រ", "ព័", "ន្ធ"]);
+        // Narrow widths do split the word, at its clusters, but keep the
+        // final cluster ន្ធ with its syllable ព័ន្ធ.
+        assert_eq!(lines_at(text, 1.0), ["ប្រ", "ព័ន្ធ"]);
     }
 
     #[test]
@@ -476,5 +477,24 @@ mod tests {
         let lines = lines_at("abcdefghij中", 30.0);
         assert!(lines.len() > 2, "{lines:?}");
         assert_keeps_text("abcdefghij中", &lines);
+    }
+
+    /// At every width, a Khmer line never ends where the next starts with
+    /// the final consonant of the line's last syllable: `…តា | ម…`.
+    #[test]
+    fn khmer_finals_stay_with_their_syllable_at_any_width() {
+        for text in ["តាមទូរស័ព្ទ", "ទទួលការបញ្ជាទិញពីអតិថិជនតាមទូរស័ព្ទ"]
+        {
+            for width in (4..400).step_by(3) {
+                let lines = lines_at(text, width as f32);
+                for pair in lines.windows(2) {
+                    let bad = (pair[0].ends_with("តា") && pair[1].starts_with('ម'))
+                        || (pair[0].ends_with("ទូ") && pair[1].starts_with('រ'))
+                        || pair[1].starts_with("ព្ទ");
+                    assert!(!bad, "{text} at {width}px: {lines:?}");
+                }
+                assert_eq!(lines.concat(), text);
+            }
+        }
     }
 }

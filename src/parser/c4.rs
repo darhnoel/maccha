@@ -70,77 +70,11 @@ fn process_c4_line(line: &str, c4: &mut crate::ir::C4Data, boundary_stack: &mut 
         let func_lower = func.to_ascii_lowercase();
         let (positional, kv) = parse_c4_args(&args);
         if is_c4_boundary(&func_lower) {
-            let id = positional
-                .first()
-                .cloned()
-                .unwrap_or_else(|| format!("boundary_{}", c4.boundaries.len()));
-            let label = positional.get(1).cloned().unwrap_or_else(|| id.clone());
-            let mut boundary_type = positional.get(2).cloned();
-            if let Some(value) = kv.get("type") {
-                boundary_type = Some(value.clone());
-            }
-            let boundary_type =
-                boundary_type.unwrap_or_else(|| c4_boundary_default_type(&func_lower));
-            let descr = kv.get("descr").or_else(|| kv.get("description")).cloned();
-            let sprite = kv.get("sprite").cloned();
-            let tags = kv.get("tags").cloned();
-            let link = kv.get("link").cloned();
-            let parent_boundary = boundary_stack.last().cloned().unwrap_or_default();
-            c4.boundaries.push(crate::ir::C4Boundary {
-                id: id.clone(),
-                label,
-                boundary_type,
-                descr,
-                sprite,
-                tags,
-                link,
-                parent_boundary,
-                bg_color: None,
-                border_color: None,
-                font_color: None,
-            });
-            boundary_stack.push(id);
+            push_c4_boundary(&func_lower, &positional, &kv, c4, boundary_stack);
             return;
         }
         if let Some(rel_kind) = c4_rel_kind_for(&func_lower) {
-            let mut rel_args = positional;
-            if func_lower.starts_with("relindex") && rel_args.len() > 1 {
-                rel_args.remove(0);
-            }
-            if rel_args.len() >= 3 {
-                let from = rel_args[0].clone();
-                let to = rel_args[1].clone();
-                let label = rel_args[2].clone();
-                let techn = rel_args
-                    .get(3)
-                    .cloned()
-                    .or_else(|| kv.get("techn").cloned());
-                let descr = rel_args
-                    .get(4)
-                    .cloned()
-                    .or_else(|| kv.get("descr").cloned());
-                let sprite = rel_args
-                    .get(5)
-                    .cloned()
-                    .or_else(|| kv.get("sprite").cloned());
-                let tags = rel_args.get(6).cloned().or_else(|| kv.get("tags").cloned());
-                let link = rel_args.get(7).cloned().or_else(|| kv.get("link").cloned());
-                c4.rels.push(crate::ir::C4Rel {
-                    kind: rel_kind,
-                    from,
-                    to,
-                    label,
-                    techn,
-                    descr,
-                    sprite,
-                    tags,
-                    link,
-                    offset_x: 0.0,
-                    offset_y: 0.0,
-                    line_color: None,
-                    text_color: None,
-                });
-            }
+            push_c4_rel(rel_kind, &func_lower, positional, &kv, c4);
             return;
         }
 
@@ -148,184 +82,307 @@ fn process_c4_line(line: &str, c4: &mut crate::ir::C4Data, boundary_stack: &mut 
             || func_lower == "update_el_style"
             || func_lower == "updateelstyle"
         {
-            let element = positional
-                .first()
-                .cloned()
-                .or_else(|| get_c4_kv(&kv, "element"));
-            if let Some(element) = element {
-                let bg_color = get_c4_kv(&kv, "bgColor").or_else(|| positional.get(1).cloned());
-                let font_color = get_c4_kv(&kv, "fontColor").or_else(|| positional.get(2).cloned());
-                let border_color =
-                    get_c4_kv(&kv, "borderColor").or_else(|| positional.get(3).cloned());
-                let sprite = get_c4_kv(&kv, "sprite").or_else(|| positional.get(6).cloned());
-                let techn = get_c4_kv(&kv, "techn").or_else(|| positional.get(7).cloned());
-
-                if let Some(shape) = c4.shapes.iter_mut().find(|s| s.id == element) {
-                    if let Some(val) = bg_color {
-                        shape.bg_color = Some(val);
-                    }
-                    if let Some(val) = font_color {
-                        shape.font_color = Some(val);
-                    }
-                    if let Some(val) = border_color {
-                        shape.border_color = Some(val);
-                    }
-                    if let Some(val) = sprite {
-                        shape.sprite = Some(val);
-                    }
-                    if let Some(val) = techn {
-                        shape.techn = Some(val);
-                    }
-                } else if let Some(boundary) = c4.boundaries.iter_mut().find(|b| b.id == element) {
-                    if let Some(val) = bg_color {
-                        boundary.bg_color = Some(val);
-                    }
-                    if let Some(val) = font_color {
-                        boundary.font_color = Some(val);
-                    }
-                    if let Some(val) = border_color {
-                        boundary.border_color = Some(val);
-                    }
-                    if let Some(val) = sprite {
-                        boundary.sprite = Some(val);
-                    }
-                }
-            }
+            apply_c4_element_style(&positional, &kv, c4);
             return;
         }
 
         if func_lower == "updaterelstyle" || func_lower == "update_rel_style" {
-            let from = positional
-                .first()
-                .cloned()
-                .or_else(|| get_c4_kv(&kv, "from"));
-            let to = positional.get(1).cloned().or_else(|| get_c4_kv(&kv, "to"));
-            if let (Some(from), Some(to)) = (from, to)
-                && let Some(rel) = c4.rels.iter_mut().find(|r| r.from == from && r.to == to)
-            {
-                let text_color = get_c4_kv(&kv, "textColor").or_else(|| positional.get(2).cloned());
-                let line_color = get_c4_kv(&kv, "lineColor").or_else(|| positional.get(3).cloned());
-                let offset_x = get_c4_kv(&kv, "offsetX").or_else(|| positional.get(4).cloned());
-                let offset_y = get_c4_kv(&kv, "offsetY").or_else(|| positional.get(5).cloned());
-                if let Some(val) = text_color {
-                    rel.text_color = Some(val);
-                }
-                if let Some(val) = line_color {
-                    rel.line_color = Some(val);
-                }
-                if let Some(val) = offset_x
-                    && let Ok(num) = val.trim().parse::<f32>()
-                {
-                    rel.offset_x = num;
-                }
-                if let Some(val) = offset_y
-                    && let Ok(num) = val.trim().parse::<f32>()
-                {
-                    rel.offset_y = num;
-                }
-            }
+            apply_c4_rel_style(&positional, &kv, c4);
             return;
         }
 
         if func_lower == "updatelayoutconfig" || func_lower == "update_layout_config" {
-            let shape_in_row =
-                get_c4_kv(&kv, "c4ShapeInRow").or_else(|| positional.first().cloned());
-            let boundary_in_row =
-                get_c4_kv(&kv, "c4BoundaryInRow").or_else(|| positional.get(1).cloned());
-            if let Some(val) = shape_in_row
-                && let Ok(num) = val.trim().parse::<usize>()
-                && num >= 1
-            {
-                c4.c4_shape_in_row_override = Some(num);
-            }
-            if let Some(val) = boundary_in_row
-                && let Ok(num) = val.trim().parse::<usize>()
-                && num >= 1
-            {
-                c4.c4_boundary_in_row_override = Some(num);
-            }
+            apply_c4_layout_config(&positional, &kv, c4);
             return;
         }
 
         if let Some(kind) = c4_shape_kind_for(&func_lower)
             && let Some(id) = positional.first().cloned()
         {
-            let label = positional.get(1).cloned().unwrap_or_else(|| id.clone());
-            let mut type_label: Option<String> = None;
-            let mut techn: Option<String> = None;
-            let mut descr: Option<String> = None;
-            let mut sprite: Option<String> = None;
-            let mut tags: Option<String> = None;
-            let mut link: Option<String> = None;
-            if let Some(value) = kv.get("type") {
-                type_label = Some(value.clone());
-            }
-            if let Some(value) = kv.get("techn").or_else(|| kv.get("technology")) {
-                techn = Some(value.clone());
-            }
-            if let Some(value) = kv.get("descr").or_else(|| kv.get("description")) {
-                descr = Some(value.clone());
-            }
-            if let Some(value) = kv.get("sprite") {
-                sprite = Some(value.clone());
-            }
-            if let Some(value) = kv.get("tags") {
-                tags = Some(value.clone());
-            }
-            if let Some(value) = kv.get("link") {
-                link = Some(value.clone());
-            }
-            if kind_uses_techn(kind) {
-                if techn.is_none() {
-                    techn = positional.get(2).cloned();
-                }
-                if descr.is_none() {
-                    descr = positional.get(3).cloned();
-                }
-                if sprite.is_none() {
-                    sprite = positional.get(4).cloned();
-                }
-                if tags.is_none() {
-                    tags = positional.get(5).cloned();
-                }
-                if link.is_none() {
-                    link = positional.get(6).cloned();
-                }
-            } else {
-                if type_label.is_none() {
-                    type_label = positional.get(2).cloned();
-                }
-                if descr.is_none() {
-                    descr = positional.get(3).cloned();
-                }
-                if sprite.is_none() {
-                    sprite = positional.get(4).cloned();
-                }
-                if tags.is_none() {
-                    tags = positional.get(5).cloned();
-                }
-                if link.is_none() {
-                    link = positional.get(6).cloned();
-                }
-            }
-            let parent_boundary = boundary_stack.last().cloned().unwrap_or_default();
-            c4.shapes.push(crate::ir::C4Shape {
-                id,
-                label,
-                type_label,
-                techn,
-                descr,
-                sprite,
-                tags,
-                link,
-                parent_boundary,
-                kind,
-                bg_color: None,
-                border_color: None,
-                font_color: None,
-            });
+            push_c4_shape(kind, id, &positional, &kv, c4, boundary_stack);
         }
     }
+}
+
+/// `Boundary(...)` and friends: pushes the boundary and enters it.
+fn push_c4_boundary(
+    func_lower: &str,
+    positional: &[String],
+    kv: &std::collections::HashMap<String, String>,
+    c4: &mut crate::ir::C4Data,
+    boundary_stack: &mut Vec<String>,
+) {
+    let id = positional
+        .first()
+        .cloned()
+        .unwrap_or_else(|| format!("boundary_{}", c4.boundaries.len()));
+    let label = positional.get(1).cloned().unwrap_or_else(|| id.clone());
+    let mut boundary_type = positional.get(2).cloned();
+    if let Some(value) = kv.get("type") {
+        boundary_type = Some(value.clone());
+    }
+    let boundary_type = boundary_type.unwrap_or_else(|| c4_boundary_default_type(func_lower));
+    let descr = kv.get("descr").or_else(|| kv.get("description")).cloned();
+    let sprite = kv.get("sprite").cloned();
+    let tags = kv.get("tags").cloned();
+    let link = kv.get("link").cloned();
+    let parent_boundary = boundary_stack.last().cloned().unwrap_or_default();
+    c4.boundaries.push(crate::ir::C4Boundary {
+        id: id.clone(),
+        label,
+        boundary_type,
+        descr,
+        sprite,
+        tags,
+        link,
+        parent_boundary,
+        bg_color: None,
+        border_color: None,
+        font_color: None,
+    });
+    boundary_stack.push(id);
+}
+
+/// `Rel(...)` and friends: pushes the relation when it has from, to and label.
+fn push_c4_rel(
+    rel_kind: crate::ir::C4RelKind,
+    func_lower: &str,
+    positional: Vec<String>,
+    kv: &std::collections::HashMap<String, String>,
+    c4: &mut crate::ir::C4Data,
+) {
+    let mut rel_args = positional;
+    if func_lower.starts_with("relindex") && rel_args.len() > 1 {
+        rel_args.remove(0);
+    }
+    if rel_args.len() >= 3 {
+        let from = rel_args[0].clone();
+        let to = rel_args[1].clone();
+        let label = rel_args[2].clone();
+        let techn = rel_args
+            .get(3)
+            .cloned()
+            .or_else(|| kv.get("techn").cloned());
+        let descr = rel_args
+            .get(4)
+            .cloned()
+            .or_else(|| kv.get("descr").cloned());
+        let sprite = rel_args
+            .get(5)
+            .cloned()
+            .or_else(|| kv.get("sprite").cloned());
+        let tags = rel_args.get(6).cloned().or_else(|| kv.get("tags").cloned());
+        let link = rel_args.get(7).cloned().or_else(|| kv.get("link").cloned());
+        c4.rels.push(crate::ir::C4Rel {
+            kind: rel_kind,
+            from,
+            to,
+            label,
+            techn,
+            descr,
+            sprite,
+            tags,
+            link,
+            offset_x: 0.0,
+            offset_y: 0.0,
+            line_color: None,
+            text_color: None,
+        });
+    }
+}
+
+/// `UpdateElementStyle(...)`: restyles the named shape, else the named boundary.
+fn apply_c4_element_style(
+    positional: &[String],
+    kv: &std::collections::HashMap<String, String>,
+    c4: &mut crate::ir::C4Data,
+) {
+    let element = positional
+        .first()
+        .cloned()
+        .or_else(|| get_c4_kv(kv, "element"));
+    if let Some(element) = element {
+        let bg_color = get_c4_kv(kv, "bgColor").or_else(|| positional.get(1).cloned());
+        let font_color = get_c4_kv(kv, "fontColor").or_else(|| positional.get(2).cloned());
+        let border_color = get_c4_kv(kv, "borderColor").or_else(|| positional.get(3).cloned());
+        let sprite = get_c4_kv(kv, "sprite").or_else(|| positional.get(6).cloned());
+        let techn = get_c4_kv(kv, "techn").or_else(|| positional.get(7).cloned());
+
+        if let Some(shape) = c4.shapes.iter_mut().find(|s| s.id == element) {
+            if let Some(val) = bg_color {
+                shape.bg_color = Some(val);
+            }
+            if let Some(val) = font_color {
+                shape.font_color = Some(val);
+            }
+            if let Some(val) = border_color {
+                shape.border_color = Some(val);
+            }
+            if let Some(val) = sprite {
+                shape.sprite = Some(val);
+            }
+            if let Some(val) = techn {
+                shape.techn = Some(val);
+            }
+        } else if let Some(boundary) = c4.boundaries.iter_mut().find(|b| b.id == element) {
+            if let Some(val) = bg_color {
+                boundary.bg_color = Some(val);
+            }
+            if let Some(val) = font_color {
+                boundary.font_color = Some(val);
+            }
+            if let Some(val) = border_color {
+                boundary.border_color = Some(val);
+            }
+            if let Some(val) = sprite {
+                boundary.sprite = Some(val);
+            }
+        }
+    }
+}
+
+/// `UpdateRelStyle(...)`: restyles the first relation with the given from and to.
+fn apply_c4_rel_style(
+    positional: &[String],
+    kv: &std::collections::HashMap<String, String>,
+    c4: &mut crate::ir::C4Data,
+) {
+    let from = positional
+        .first()
+        .cloned()
+        .or_else(|| get_c4_kv(kv, "from"));
+    let to = positional.get(1).cloned().or_else(|| get_c4_kv(kv, "to"));
+    if let (Some(from), Some(to)) = (from, to)
+        && let Some(rel) = c4.rels.iter_mut().find(|r| r.from == from && r.to == to)
+    {
+        let text_color = get_c4_kv(kv, "textColor").or_else(|| positional.get(2).cloned());
+        let line_color = get_c4_kv(kv, "lineColor").or_else(|| positional.get(3).cloned());
+        let offset_x = get_c4_kv(kv, "offsetX").or_else(|| positional.get(4).cloned());
+        let offset_y = get_c4_kv(kv, "offsetY").or_else(|| positional.get(5).cloned());
+        if let Some(val) = text_color {
+            rel.text_color = Some(val);
+        }
+        if let Some(val) = line_color {
+            rel.line_color = Some(val);
+        }
+        if let Some(val) = offset_x
+            && let Ok(num) = val.trim().parse::<f32>()
+        {
+            rel.offset_x = num;
+        }
+        if let Some(val) = offset_y
+            && let Ok(num) = val.trim().parse::<f32>()
+        {
+            rel.offset_y = num;
+        }
+    }
+}
+
+/// `UpdateLayoutConfig(...)`: sets the shape and boundary per-row overrides.
+fn apply_c4_layout_config(
+    positional: &[String],
+    kv: &std::collections::HashMap<String, String>,
+    c4: &mut crate::ir::C4Data,
+) {
+    let shape_in_row = get_c4_kv(kv, "c4ShapeInRow").or_else(|| positional.first().cloned());
+    let boundary_in_row = get_c4_kv(kv, "c4BoundaryInRow").or_else(|| positional.get(1).cloned());
+    if let Some(val) = shape_in_row
+        && let Ok(num) = val.trim().parse::<usize>()
+        && num >= 1
+    {
+        c4.c4_shape_in_row_override = Some(num);
+    }
+    if let Some(val) = boundary_in_row
+        && let Ok(num) = val.trim().parse::<usize>()
+        && num >= 1
+    {
+        c4.c4_boundary_in_row_override = Some(num);
+    }
+}
+
+/// `Person(...)`, `System(...)`, `Container(...)` and friends: pushes the shape.
+fn push_c4_shape(
+    kind: crate::ir::C4ShapeKind,
+    id: String,
+    positional: &[String],
+    kv: &std::collections::HashMap<String, String>,
+    c4: &mut crate::ir::C4Data,
+    boundary_stack: &[String],
+) {
+    let label = positional.get(1).cloned().unwrap_or_else(|| id.clone());
+    let mut type_label: Option<String> = None;
+    let mut techn: Option<String> = None;
+    let mut descr: Option<String> = None;
+    let mut sprite: Option<String> = None;
+    let mut tags: Option<String> = None;
+    let mut link: Option<String> = None;
+    if let Some(value) = kv.get("type") {
+        type_label = Some(value.clone());
+    }
+    if let Some(value) = kv.get("techn").or_else(|| kv.get("technology")) {
+        techn = Some(value.clone());
+    }
+    if let Some(value) = kv.get("descr").or_else(|| kv.get("description")) {
+        descr = Some(value.clone());
+    }
+    if let Some(value) = kv.get("sprite") {
+        sprite = Some(value.clone());
+    }
+    if let Some(value) = kv.get("tags") {
+        tags = Some(value.clone());
+    }
+    if let Some(value) = kv.get("link") {
+        link = Some(value.clone());
+    }
+    if kind_uses_techn(kind) {
+        if techn.is_none() {
+            techn = positional.get(2).cloned();
+        }
+        if descr.is_none() {
+            descr = positional.get(3).cloned();
+        }
+        if sprite.is_none() {
+            sprite = positional.get(4).cloned();
+        }
+        if tags.is_none() {
+            tags = positional.get(5).cloned();
+        }
+        if link.is_none() {
+            link = positional.get(6).cloned();
+        }
+    } else {
+        if type_label.is_none() {
+            type_label = positional.get(2).cloned();
+        }
+        if descr.is_none() {
+            descr = positional.get(3).cloned();
+        }
+        if sprite.is_none() {
+            sprite = positional.get(4).cloned();
+        }
+        if tags.is_none() {
+            tags = positional.get(5).cloned();
+        }
+        if link.is_none() {
+            link = positional.get(6).cloned();
+        }
+    }
+    let parent_boundary = boundary_stack.last().cloned().unwrap_or_default();
+    c4.shapes.push(crate::ir::C4Shape {
+        id,
+        label,
+        type_label,
+        techn,
+        descr,
+        sprite,
+        tags,
+        link,
+        parent_boundary,
+        kind,
+        bg_color: None,
+        border_color: None,
+        font_color: None,
+    });
 }
 
 fn parse_function_call(line: &str) -> Option<(String, Vec<String>)> {

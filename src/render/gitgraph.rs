@@ -1,4 +1,4 @@
-use super::util::{escape_xml, normalize_font_family};
+use super::util::{escape_xml, normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
 use crate::layout::GitGraphLayout;
 use crate::theme::Theme;
@@ -215,7 +215,7 @@ pub(super) fn render_gitgraph(
                 normalize_font_family(&theme.font_family),
                 gg.commit_label_font_size,
                 escape_xml(&theme.git_commit_label_color),
-                escape_xml(&label.text)
+                text_content_svg(&label.text, &theme.font_family)
             ));
             if let Some(transform) = &label.transform {
                 svg.push_str(&format!(
@@ -261,7 +261,7 @@ pub(super) fn render_gitgraph(
                     normalize_font_family(&theme.font_family),
                     gg.tag_label_font_size,
                     escape_xml(&theme.git_tag_label_color),
-                    escape_xml(&tag.text)
+                    text_content_svg(&tag.text, &theme.font_family)
                 ));
                 if let Some(transform) = &tag.transform {
                     svg.push_str(&format!(
@@ -311,7 +311,7 @@ fn render_gitgraph_multiline_text(
         let dy = if idx == 0 { 0.0 } else { line_height_px };
         out.push_str(&format!(
             "<tspan x=\"{x:.2}\" dy=\"{dy:.2}\">{}</tspan>",
-            escape_xml(line)
+            text_content_svg(line, font_family)
         ));
     }
     out.push_str("</text>");

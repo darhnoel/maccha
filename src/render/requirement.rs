@@ -1,6 +1,6 @@
 use super::paths::{EdgeLabelKind, LabelRect, edge_label_background_visible, points_to_path};
 use super::text::text_block_svg;
-use super::util::{edge_dom_id, escape_xml, normalize_font_family};
+use super::util::{edge_dom_id, escape_xml, normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
 use crate::layout::Layout;
 use crate::layout::label_placement::edge_label_padding;
@@ -27,7 +27,7 @@ pub(super) fn render_requirement(layout: &Layout, theme: &Theme, config: &Layout
             size = theme.font_size,
             color = color,
             weight = weight,
-            text = escape_xml(text)
+            text = text_content_svg(text, &font_family)
         )
     };
 

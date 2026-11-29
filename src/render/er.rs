@@ -1,5 +1,5 @@
 use super::text::{is_divider_line, text_block_svg_anchor, text_lines_svg};
-use super::util::{escape_xml, normalize_font_family};
+use super::util::{normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
 use crate::layout::TextBlock;
 use crate::text::metrics;
@@ -138,7 +138,7 @@ pub(super) fn render_er_node_label(
                     normalize_font_family(&theme.font_family),
                     theme.font_size,
                     fill,
-                    escape_xml(&ty)
+                    text_content_svg(&ty, &theme.font_family)
                 ));
                 svg.push_str(&format!(
                     "<text x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"start\" font-family=\"{}\" font-size=\"{}\" fill=\"{}\">{}</text>",
@@ -147,7 +147,7 @@ pub(super) fn render_er_node_label(
                     normalize_font_family(&theme.font_family),
                     theme.font_size,
                     fill,
-                    escape_xml(&name)
+                    text_content_svg(&name, &theme.font_family)
                 ));
             }
         } else {
@@ -266,7 +266,7 @@ fn er_badge_svg(
         font_family,
         font_size * 0.72,
         text_color,
-        escape_xml(text)
+        text_content_svg(text, &font_family)
     ));
     (svg, width)
 }

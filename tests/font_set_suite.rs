@@ -1,8 +1,10 @@
 //! `FontSet` construction from the committed fonts, with system fonts off so
 //! the result does not depend on the machine.
 
+use mermaidrs::RenderOptions;
 use mermaidrs::text::{FontSet, TextRun, resolve_fonts_for};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 fn repo_path(rel: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel)
@@ -118,4 +120,31 @@ fn resolve_fonts_for_reports_unresolved_runs() {
             family: None,
         }]
     );
+}
+
+#[test]
+fn every_km_fixture_svg_names_noto_sans_khmer() {
+    let options = RenderOptions::default().with_fonts(Arc::new(test_set()));
+    let dir = repo_path("tests/i18n/fixtures/km");
+    let mut fixtures: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "mmd"))
+        .collect();
+    fixtures.sort();
+    assert_eq!(fixtures.len(), 23, "one km fixture per diagram type");
+    let mut failures = Vec::new();
+    for path in fixtures {
+        let input = std::fs::read_to_string(&path).unwrap();
+        let svg = mermaidrs::render_with_options(&input, options.clone())
+            .unwrap_or_else(|err| panic!("{}: {err}", path.display()));
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if !svg.contains("font-family=\"Noto Sans Khmer,") {
+            failures.push(format!("{name}: no Noto Sans Khmer run"));
+        }
+        if svg.contains('\u{200B}') {
+            failures.push(format!("{name}: emits U+200B"));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
 }

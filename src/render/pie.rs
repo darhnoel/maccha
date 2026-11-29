@@ -1,5 +1,5 @@
 use super::text::text_block_svg_with_font_size;
-use super::util::{escape_xml, normalize_font_family};
+use super::util::{escape_xml, normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
 use crate::layout::PieData;
 use crate::text::metrics;
@@ -240,7 +240,7 @@ pub(super) fn render_pie(pie: &PieData, theme: &Theme, config: &LayoutConfig) ->
             normalize_font_family(&theme.font_family),
             label.font_size,
             escape_xml(&theme.pie_section_text_color),
-            label.text
+            text_content_svg(&label.text, &theme.font_family)
         ));
     }
 

@@ -1,5 +1,5 @@
 use super::text::{text_block_svg, text_block_svg_with_font_size, text_line_svg_with_font_size};
-use super::util::{escape_xml, normalize_font_family};
+use super::util::{escape_xml, normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
 use crate::text::metrics;
 use crate::theme::{Theme, parse_color_to_hsl};
@@ -198,7 +198,7 @@ pub(super) fn render_gantt(
                         normalize_font_family(&theme.font_family),
                         font_size,
                         escape_xml(&gantt_label_color(&task.color)),
-                        escape_xml(label_text)
+                        text_content_svg(label_text, &theme.font_family)
                     ));
                     label_rendered_inside = true;
                 }

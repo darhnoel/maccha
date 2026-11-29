@@ -1,5 +1,5 @@
 use super::text::text_block_svg;
-use super::util::{escape_xml, normalize_font_family};
+use super::util::{escape_xml, normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
 use crate::theme::Theme;
 
@@ -47,7 +47,7 @@ pub(super) fn render_xychart(
             "<text x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"end\" font-family=\"{}\" font-size=\"{:.1}\" fill=\"{}\">{}</text>",
             layout.plot_x - 5.0, y + theme.font_size / 3.0,
             normalize_font_family(&theme.font_family), theme.font_size * 0.8,
-            theme.primary_text_color, escape_xml(label)
+            theme.primary_text_color, text_content_svg(label, &theme.font_family)
         ));
     }
 
@@ -57,7 +57,7 @@ pub(super) fn render_xychart(
             "<text x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"middle\" font-family=\"{}\" font-size=\"{:.1}\" fill=\"{}\">{}</text>",
             x, layout.plot_y + layout.plot_height + 20.0,
             normalize_font_family(&theme.font_family), theme.font_size * 0.9,
-            theme.primary_text_color, escape_xml(label)
+            theme.primary_text_color, text_content_svg(label, &theme.font_family)
         ));
     }
 
@@ -69,7 +69,7 @@ pub(super) fn render_xychart(
             normalize_font_family(&theme.font_family), theme.font_size,
             theme.primary_text_color,
             layout.y_axis_label_x, layout.plot_y + layout.plot_height / 2.0,
-            escape_xml(&y_label.lines.join(" "))
+            text_content_svg(&y_label.lines.join(" "), &theme.font_family)
         ));
     }
 
@@ -80,7 +80,7 @@ pub(super) fn render_xychart(
             layout.plot_x + layout.plot_width / 2.0, layout.x_axis_label_y,
             normalize_font_family(&theme.font_family), theme.font_size,
             theme.primary_text_color,
-            escape_xml(&x_label.lines.join(" "))
+            text_content_svg(&x_label.lines.join(" "), &theme.font_family)
         ));
     }
 

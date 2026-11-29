@@ -1,9 +1,9 @@
-use super::util::{escape_xml, normalize_font_family};
+use super::util::{normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
 use crate::layout::ErrorLayout;
 use crate::theme::Theme;
 
-pub(super) fn render_error(layout: &ErrorLayout, _theme: &Theme, _config: &LayoutConfig) -> String {
+pub(super) fn render_error(layout: &ErrorLayout, theme: &Theme, _config: &LayoutConfig) -> String {
     // Mermaid CLI renders a dedicated error diagram for unsupported syntax.
     // We mirror that here so treemap diagrams can match CLI output closely.
     const ERROR_ICON_PATHS: [&str; 6] = [
@@ -44,8 +44,12 @@ pub(super) fn render_error(layout: &ErrorLayout, _theme: &Theme, _config: &Layou
         svg.push_str("</g>");
     }
 
-    let message = escape_xml(&layout.message);
-    let version = escape_xml(&format!("mermaid version {}", layout.version));
+    // The text takes its font-family from `error_style_block`'s root style.
+    let message = text_content_svg(&layout.message, &theme.font_family);
+    let version = text_content_svg(
+        &format!("mermaid version {}", layout.version),
+        &theme.font_family,
+    );
     svg.push_str(&format!(
         "<text class=\"error-text\" x=\"{}\" y=\"{}\" font-size=\"{}px\" style=\"text-anchor: middle;\">{}</text>",
         fmt(layout.text_x),

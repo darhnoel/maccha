@@ -1,4 +1,4 @@
-use super::util::{escape_xml, normalize_font_family};
+use super::util::{normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
 use crate::layout::TextBlock;
 use crate::theme::Theme;
@@ -68,9 +68,9 @@ pub(super) fn text_block_svg_with_font_size(
     let default_fill = theme.primary_text_color.as_str();
     let fill = override_color.unwrap_or(default_fill);
 
+    let font_family = normalize_font_family(&theme.font_family);
     text.push_str(&format!(
-        "<text x=\"{x:.2}\" y=\"{start_y:.2}\" text-anchor=\"{anchor}\" font-family=\"{}\" font-size=\"{}\" fill=\"{}\">",
-        normalize_font_family(&theme.font_family),
+        "<text x=\"{x:.2}\" y=\"{start_y:.2}\" text-anchor=\"{anchor}\" font-family=\"{font_family}\" font-size=\"{}\" fill=\"{}\">",
         font_size,
         fill
     ));
@@ -81,7 +81,7 @@ pub(super) fn text_block_svg_with_font_size(
         let rendered = if is_divider_line(line) {
             String::new()
         } else {
-            escape_xml(line)
+            text_content_svg(line, &font_family)
         };
         text.push_str(&format!(
             "<tspan x=\"{x:.2}\" dy=\"{dy:.2}\">{}</tspan>",
@@ -119,9 +119,9 @@ pub(super) fn text_block_svg_with_font_size_weight(
         .map(|w| format!(" font-weight=\"{}\"", w))
         .unwrap_or_default();
 
+    let font_family = normalize_font_family(&theme.font_family);
     text.push_str(&format!(
-        "<text x=\"{x:.2}\" y=\"{start_y:.2}\" text-anchor=\"{anchor}\" font-family=\"{}\" font-size=\"{}\" fill=\"{}\"{weight_attr}>",
-        normalize_font_family(&theme.font_family),
+        "<text x=\"{x:.2}\" y=\"{start_y:.2}\" text-anchor=\"{anchor}\" font-family=\"{font_family}\" font-size=\"{}\" fill=\"{}\"{weight_attr}>",
         font_size,
         fill
     ));
@@ -132,7 +132,7 @@ pub(super) fn text_block_svg_with_font_size_weight(
         let rendered = if is_divider_line(line) {
             String::new()
         } else {
-            escape_xml(line)
+            text_content_svg(line, &font_family)
         };
         text.push_str(&format!(
             "<tspan x=\"{x:.2}\" dy=\"{dy:.2}\">{}</tspan>",
@@ -153,12 +153,12 @@ pub(super) fn text_line_svg_with_font_size(
     fill: &str,
     anchor: &str,
 ) -> String {
+    let font_family = normalize_font_family(&theme.font_family);
     format!(
-        "<text x=\"{x:.2}\" y=\"{y:.2}\" text-anchor=\"{anchor}\" font-family=\"{}\" font-size=\"{}\" fill=\"{}\">{}</text>",
-        normalize_font_family(&theme.font_family),
+        "<text x=\"{x:.2}\" y=\"{y:.2}\" text-anchor=\"{anchor}\" font-family=\"{font_family}\" font-size=\"{}\" fill=\"{}\">{}</text>",
         font_size,
         fill,
-        escape_xml(text)
+        text_content_svg(text, &font_family)
     )
 }
 
@@ -170,12 +170,12 @@ pub(super) fn text_line_svg(
     fill: &str,
     anchor: &str,
 ) -> String {
+    let font_family = normalize_font_family(&theme.font_family);
     format!(
-        "<text x=\"{x:.2}\" y=\"{y:.2}\" text-anchor=\"{anchor}\" font-family=\"{}\" font-size=\"{}\" fill=\"{}\">{}</text>",
-        normalize_font_family(&theme.font_family),
+        "<text x=\"{x:.2}\" y=\"{y:.2}\" text-anchor=\"{anchor}\" font-family=\"{font_family}\" font-size=\"{}\" fill=\"{}\">{}</text>",
         theme.font_size,
         fill,
-        escape_xml(text)
+        text_content_svg(text, &font_family)
     )
 }
 
@@ -274,9 +274,9 @@ pub(super) fn text_lines_svg(
     };
     let first_y = start_y + *first_idx as f32 * line_height;
     let mut text = String::new();
+    let font_family = normalize_font_family(&theme.font_family);
     text.push_str(&format!(
-        "<text x=\"{x:.2}\" y=\"{first_y:.2}\" text-anchor=\"{anchor}\" font-family=\"{}\" font-size=\"{}\" fill=\"{}\">",
-        normalize_font_family(&theme.font_family),
+        "<text x=\"{x:.2}\" y=\"{first_y:.2}\" text-anchor=\"{anchor}\" font-family=\"{font_family}\" font-size=\"{}\" fill=\"{}\">",
         theme.font_size,
         fill
     ));
@@ -295,7 +295,7 @@ pub(super) fn text_lines_svg(
         };
         text.push_str(&format!(
             "<tspan x=\"{x:.2}\" dy=\"{dy:.2}\"{weight}>{}</tspan>",
-            escape_xml(line)
+            text_content_svg(line, &font_family)
         ));
         prev_idx = *idx;
     }

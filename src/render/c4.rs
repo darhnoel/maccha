@@ -1,4 +1,4 @@
-use super::util::{escape_xml, normalize_font_family};
+use super::util::{escape_xml, normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
 use crate::layout::{C4BoundaryLayout, C4Layout, C4RelLayout, C4ShapeLayout};
 
@@ -121,7 +121,7 @@ fn render_c4_shape(shape: &C4ShapeLayout, conf: &crate::config::C4Config) -> Str
         shape.type_label.width.round(),
         shape.x + shape.width / 2.0 - shape.type_label.width / 2.0,
         shape.y + shape.type_label.y,
-        escape_xml(&shape.type_label.text)
+        text_content_svg(&shape.type_label.text, type_font_family)
     ));
 
     if let Some(image_y) = shape.image_y
@@ -396,7 +396,7 @@ fn c4_text_svg(
             escape_xml(font_weight),
             normalize_font_family(font_family),
             if italic { " font-style=\"italic\"" } else { "" },
-            escape_xml(line)
+            text_content_svg(line, font_family)
         ));
     }
     out

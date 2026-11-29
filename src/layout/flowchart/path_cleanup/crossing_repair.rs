@@ -14,6 +14,57 @@ use crate::layout::NodeLayout;
 use crate::layout::routing::{Segment, compress_path, edge_crossings_with_existing, path_length};
 use crate::layout::types::SubgraphLayout;
 
+/// The segments of every route except `repair_idx`, and that route's crossing
+/// count against them. Both are pure functions of `routed_points`, so a
+/// baseline stays valid until any route changes.
+struct RepairBaseline {
+    other_segments: Vec<Segment>,
+    crossings: usize,
+}
+
+impl RepairBaseline {
+    fn new(routed_points: &[Vec<(f32, f32)>], repair_idx: usize) -> Self {
+        let mut other_segments = Vec::new();
+        for (idx, points) in routed_points.iter().enumerate() {
+            if idx != repair_idx {
+                append_path_segments(points, &mut other_segments);
+            }
+        }
+        let crossings = edge_crossings_with_existing(&routed_points[repair_idx], &other_segments).0;
+        Self {
+            other_segments,
+            crossings,
+        }
+    }
+}
+
+/// A route's bounding box as `(min_x, min_y, max_x, max_y)`, built with
+/// `f32::min`/`f32::max` so NaN coordinates are skipped.
+type RouteBox = (f32, f32, f32, f32);
+
+fn route_box(points: &[(f32, f32)]) -> RouteBox {
+    points.iter().fold(
+        (
+            f32::INFINITY,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::NEG_INFINITY,
+        ),
+        |(min_x, min_y, max_x, max_y), &(x, y)| {
+            (min_x.min(x), min_y.min(y), max_x.max(x), max_y.max(y))
+        },
+    )
+}
+
+/// Whether two route boxes are disjoint. `orthogonal_crossing` only returns a
+/// point `(x, y)` whose coordinates are taken from the two segments and lie
+/// strictly inside their ranges, so it lies in both (closed) boxes: disjoint
+/// boxes can never produce one. A NaN coordinate never takes part in an
+/// `orthogonal_crossing` result, and the boxes skip NaN.
+fn route_boxes_disjoint(a: RouteBox, b: RouteBox) -> bool {
+    a.2 < b.0 || b.2 < a.0 || a.3 < b.1 || b.3 < a.1
+}
+
 pub(in crate::layout) fn repair_flowchart_orthogonal_crossings(
     graph: &Graph,
     nodes: &BTreeMap<String, NodeLayout>,
@@ -32,47 +83,7 @@ pub(in crate::layout) fn repair_flowchart_orthogonal_crossings(
     // inputs while scaling the budget with the number of edges.
     let repair_budget = graph.edges.len().saturating_mul(2).clamp(4, 64);
     for _ in 0..repair_budget {
-        let mut changed = false;
-        'pairs: for fixed_idx in 0..routed_points.len() {
-            for repair_idx in 0..routed_points.len() {
-                if fixed_idx == repair_idx || routed_points[repair_idx].len() < 2 {
-                    continue;
-                }
-                let Some(edge) = graph.edges.get(repair_idx) else {
-                    continue;
-                };
-                if edge.from == edge.to {
-                    continue;
-                }
-                for fixed_segment in routed_points[fixed_idx].windows(2) {
-                    for seg_idx in 0..routed_points[repair_idx].len().saturating_sub(1) {
-                        let a = routed_points[repair_idx][seg_idx];
-                        let b = routed_points[repair_idx][seg_idx + 1];
-                        let Some(crossing) =
-                            orthogonal_crossing(a, b, fixed_segment[0], fixed_segment[1])
-                        else {
-                            continue;
-                        };
-                        if let Some(candidate) = best_crossing_notch_candidate(
-                            graph,
-                            nodes,
-                            subgraphs,
-                            routed_points,
-                            repair_idx,
-                            seg_idx,
-                            crossing,
-                            (fixed_segment[0], fixed_segment[1]),
-                            margin,
-                        ) {
-                            routed_points[repair_idx] = candidate;
-                            changed = true;
-                            break 'pairs;
-                        }
-                    }
-                }
-            }
-        }
-        if !changed {
+        if !repair_first_orthogonal_crossing(graph, nodes, subgraphs, routed_points, margin) {
             break;
         }
     }
@@ -84,6 +95,10 @@ pub(in crate::layout) fn repair_flowchart_orthogonal_crossings(
     // edge take a tightly bounded tradeoff to preserve a short interior edge.
     // Consider local notches before outer lanes to avoid graph-wide detours.
     let mut pair_priority_repaired = HashSet::new();
+    // Baselines are cached per repair route and dropped whenever any route
+    // changes, since every baseline reads every other route.
+    let mut baselines: Vec<Option<RepairBaseline>> =
+        (0..routed_points.len()).map(|_| None).collect();
     for fixed_idx in 0..routed_points.len() {
         for repair_idx in 0..routed_points.len() {
             if fixed_idx == repair_idx
@@ -92,7 +107,7 @@ pub(in crate::layout) fn repair_flowchart_orthogonal_crossings(
             {
                 continue;
             }
-            if let Some(candidate) = best_pair_priority_crossing_candidate(
+            if let Some(candidate) = pair_priority_crossing_candidate(
                 graph,
                 nodes,
                 subgraphs,
@@ -100,14 +115,86 @@ pub(in crate::layout) fn repair_flowchart_orthogonal_crossings(
                 fixed_idx,
                 repair_idx,
                 margin,
+                &mut baselines[repair_idx],
             ) {
                 routed_points[repair_idx] = candidate;
                 pair_priority_repaired.insert(repair_idx);
+                baselines.iter_mut().for_each(|baseline| *baseline = None);
             }
         }
     }
 }
 
+/// One rescan of the first repair loop: scans `(fixed, repair)` route pairs
+/// in order and applies the first accepted notch candidate. Returns whether a
+/// route changed. Nothing changes before the accepted candidate, so each
+/// repair route's baseline and every route box hold for the whole rescan.
+fn repair_first_orthogonal_crossing(
+    graph: &Graph,
+    nodes: &BTreeMap<String, NodeLayout>,
+    subgraphs: &[SubgraphLayout],
+    routed_points: &mut [Vec<(f32, f32)>],
+    margin: f32,
+) -> bool {
+    let boxes: Vec<RouteBox> = routed_points
+        .iter()
+        .map(|points| route_box(points))
+        .collect();
+    let mut baselines: Vec<Option<RepairBaseline>> =
+        (0..routed_points.len()).map(|_| None).collect();
+    for fixed_idx in 0..routed_points.len() {
+        for repair_idx in 0..routed_points.len() {
+            if fixed_idx == repair_idx || routed_points[repair_idx].len() < 2 {
+                continue;
+            }
+            let Some(edge) = graph.edges.get(repair_idx) else {
+                continue;
+            };
+            if edge.from == edge.to {
+                continue;
+            }
+            if route_boxes_disjoint(boxes[fixed_idx], boxes[repair_idx]) {
+                continue;
+            }
+            let baseline = baselines[repair_idx]
+                .get_or_insert_with(|| RepairBaseline::new(routed_points, repair_idx));
+            // `best_crossing_notch_candidate` returns `None` for every
+            // fixed segment and crossing when the baseline has no crossings.
+            if baseline.crossings == 0 {
+                continue;
+            }
+            for fixed_segment in routed_points[fixed_idx].windows(2) {
+                for seg_idx in 0..routed_points[repair_idx].len().saturating_sub(1) {
+                    let a = routed_points[repair_idx][seg_idx];
+                    let b = routed_points[repair_idx][seg_idx + 1];
+                    let Some(crossing) =
+                        orthogonal_crossing(a, b, fixed_segment[0], fixed_segment[1])
+                    else {
+                        continue;
+                    };
+                    if let Some(candidate) = best_crossing_notch_candidate(
+                        graph,
+                        nodes,
+                        subgraphs,
+                        routed_points,
+                        repair_idx,
+                        seg_idx,
+                        crossing,
+                        (fixed_segment[0], fixed_segment[1]),
+                        margin,
+                        baseline,
+                    ) {
+                        routed_points[repair_idx] = candidate;
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+#[cfg(test)]
 pub(super) fn best_pair_priority_crossing_candidate(
     graph: &Graph,
     nodes: &BTreeMap<String, NodeLayout>,
@@ -116,6 +203,31 @@ pub(super) fn best_pair_priority_crossing_candidate(
     fixed_idx: usize,
     repair_idx: usize,
     margin: f32,
+) -> Option<Vec<(f32, f32)>> {
+    pair_priority_crossing_candidate(
+        graph,
+        nodes,
+        subgraphs,
+        routed_points,
+        fixed_idx,
+        repair_idx,
+        margin,
+        &mut None,
+    )
+}
+
+/// The pair-priority candidate for `repair_idx` against `fixed_idx`. The
+/// repair route's baseline is built on first use into `baseline`, which the
+/// caller must clear whenever any route changes.
+fn pair_priority_crossing_candidate(
+    graph: &Graph,
+    nodes: &BTreeMap<String, NodeLayout>,
+    subgraphs: &[SubgraphLayout],
+    routed_points: &[Vec<(f32, f32)>],
+    fixed_idx: usize,
+    repair_idx: usize,
+    margin: f32,
+    baseline: &mut Option<RepairBaseline>,
 ) -> Option<Vec<(f32, f32)>> {
     const LONG_EDGE_RATIO: f32 = 1.5;
     const MAX_CROSSING_TRADEOFF: usize = 2;
@@ -133,13 +245,9 @@ pub(super) fn best_pair_priority_crossing_candidate(
         return None;
     }
 
-    let mut other_segments = Vec::new();
-    for (idx, points) in routed_points.iter().enumerate() {
-        if idx != repair_idx {
-            append_path_segments(points, &mut other_segments);
-        }
-    }
-    let baseline_crossings = edge_crossings_with_existing(repair_points, &other_segments).0;
+    let baseline = baseline.get_or_insert_with(|| RepairBaseline::new(routed_points, repair_idx));
+    let other_segments = &baseline.other_segments;
+    let baseline_crossings = baseline.crossings;
     let baseline_subgraph_hits =
         flowchart_path_foreign_subgraph_hit_count(repair_points, &edge.from, &edge.to, subgraphs);
     let baseline_len = path_length(repair_points);
@@ -187,7 +295,7 @@ pub(super) fn best_pair_priority_crossing_candidate(
             if pair_crossings >= baseline_pair_crossings {
                 continue;
             }
-            let candidate_crossings = edge_crossings_with_existing(&candidate, &other_segments).0;
+            let candidate_crossings = edge_crossings_with_existing(&candidate, other_segments).0;
             let bounded_long_edge_tradeoff = baseline_len >= fixed_len * LONG_EDGE_RATIO
                 && candidate_len <= baseline_len * LONG_EDGE_RATIO
                 && candidate_crossings <= baseline_crossings.saturating_add(MAX_CROSSING_TRADEOFF);
@@ -206,7 +314,7 @@ pub(super) fn best_pair_priority_crossing_candidate(
     best.map(|(_, _, candidate)| candidate)
 }
 
-fn orthogonal_crossing(
+pub(super) fn orthogonal_crossing(
     a1: (f32, f32),
     a2: (f32, f32),
     b1: (f32, f32),
@@ -247,17 +355,11 @@ fn best_crossing_notch_candidate(
     crossing: (f32, f32),
     fixed_segment: Segment,
     margin: f32,
+    baseline: &RepairBaseline,
 ) -> Option<Vec<(f32, f32)>> {
     let edge = graph.edges.get(repair_idx)?;
-    let mut other_segments = Vec::new();
-    for (idx, points) in routed_points.iter().enumerate() {
-        if idx == repair_idx {
-            continue;
-        }
-        append_path_segments(points, &mut other_segments);
-    }
-    let baseline_crossings =
-        edge_crossings_with_existing(&routed_points[repair_idx], &other_segments).0;
+    let other_segments = &baseline.other_segments;
+    let baseline_crossings = baseline.crossings;
     if baseline_crossings == 0 {
         return None;
     }
@@ -297,7 +399,7 @@ fn best_crossing_notch_candidate(
             if candidate_len > baseline_len * 2.4 {
                 continue;
             }
-            let candidate_crossings = edge_crossings_with_existing(&candidate, &other_segments).0;
+            let candidate_crossings = edge_crossings_with_existing(&candidate, other_segments).0;
             if candidate_crossings >= baseline_crossings {
                 continue;
             }
@@ -313,7 +415,7 @@ fn best_crossing_notch_candidate(
     best.map(|(_, _, candidate)| candidate)
 }
 
-fn crossing_candidate_clearance_variants(
+pub(super) fn crossing_candidate_clearance_variants(
     candidate: &[(f32, f32)],
     edge: &crate::ir::Edge,
     nodes: &BTreeMap<String, NodeLayout>,
@@ -356,7 +458,7 @@ fn crossing_candidate_clearance_variants(
     variants
 }
 
-fn crossing_notch_candidates(
+pub(super) fn crossing_notch_candidates(
     points: &[(f32, f32)],
     seg_idx: usize,
     crossing: (f32, f32),
@@ -475,7 +577,7 @@ fn crossing_notch_candidates(
     out
 }
 
-fn outer_crossing_detour_candidates(
+pub(super) fn outer_crossing_detour_candidates(
     points: &[(f32, f32)],
     nodes: &BTreeMap<String, NodeLayout>,
     margin: f32,

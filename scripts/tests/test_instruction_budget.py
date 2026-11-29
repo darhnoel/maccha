@@ -1,5 +1,6 @@
 import io
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
@@ -96,6 +97,39 @@ class GateTest(unittest.TestCase):
         )
         self.assertIn("[cold, info only]", out)
         self.assertIn("2.000 x ascii", out)
+
+
+class ProfileTest(unittest.TestCase):
+    def test_profile_defaults_to_release_fast(self):
+        self.assertEqual(ib.parse_args(["--base", "m0"]).profile, "release-fast")
+
+    def test_profile_accepts_release(self):
+        self.assertEqual(ib.parse_args(["--base", "m0", "--profile", "release"]).profile, "release")
+
+    def test_profile_rejects_unknown(self):
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            ib.parse_args(["--base", "m0", "--profile", "dev"])
+
+    def test_probe_path_follows_profile(self):
+        t = Path("/t")
+        self.assertEqual(ib.probe_path(t, "release-fast"), t / "release-fast/examples/perf_probe")
+        self.assertEqual(ib.probe_path(t, "release"), t / "release/examples/perf_probe")
+
+    def test_build_probe_passes_profile_and_returns_matching_path(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(
+            ib.cr, "cargo_build"
+        ) as build, mock.patch.object(ib, "PROBE_SRC", Path(__file__)):
+            tree, target = Path(d), Path(d) / "target"
+            path = ib.build_probe(tree, target, "release")
+        self.assertEqual(build.call_args.kwargs, {"profile": "release"})
+        self.assertEqual(path, target / "release/examples/perf_probe")
+
+    def test_table_header_names_profile(self):
+        out = ib.table(
+            counts(1000.0), counts(1050.0), cold(2000.0, 0.0) | {KM: 0.0},
+            cold(2200.0, 4400.0), 0.10, 3.0, "release",
+        )
+        self.assertIn("profile release", out.splitlines()[0])
 
 
 class MainTest(unittest.TestCase):

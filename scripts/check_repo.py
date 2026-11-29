@@ -161,7 +161,10 @@ def check_workflows(errors: list[str]) -> None:
         "sudo apt-get update && sudo apt-get install -y valgrind",
         "budget_base:",
         "BUDGET_BASE: ${{ inputs.budget_base || 'm0' }}",
-        'python3 scripts/instruction_budget.py --base "$BUDGET_BASE"',
+        "budget_profile:",
+        "BUDGET_PROFILE: ${{ inputs.budget_profile || 'release-fast' }}",
+        'python3 scripts/instruction_budget.py --base "$BUDGET_BASE" --profile "$BUDGET_PROFILE"',
+        "timeout-minutes: 90",
     ]
     for item in required_ci:
         if item not in ci:

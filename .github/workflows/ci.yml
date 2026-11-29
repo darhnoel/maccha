@@ -13,6 +13,13 @@ on:
         description: git ref the instruction budget compares against
         type: string
         default: m0
+      budget_profile:
+        description: cargo profile the instruction budget builds and measures with
+        type: choice
+        options:
+          - release-fast
+          - release
+        default: release-fast
 
 jobs:
   build:
@@ -131,7 +138,7 @@ jobs:
   instruction-budget:
     name: Instruction budget (valgrind)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       # The base ref (tag m0) is built in a temporary worktree, so it needs
       # full history and tags.
@@ -146,7 +153,8 @@ jobs:
       - name: ASCII within +10% of the base, Khmer under 3x ASCII
         env:
           BUDGET_BASE: ${{ inputs.budget_base || 'm0' }}
-        run: python3 scripts/instruction_budget.py --base "$BUDGET_BASE"
+          BUDGET_PROFILE: ${{ inputs.budget_profile || 'release-fast' }}
+        run: python3 scripts/instruction_budget.py --base "$BUDGET_BASE" --profile "$BUDGET_PROFILE"
 
   layout-quality-gate:
     runs-on: ubuntu-latest

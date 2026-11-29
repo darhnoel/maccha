@@ -2,8 +2,10 @@
 """Instruction-count performance gate (valgrind/cachegrind).
 
 Wall-clock timings are too noisy, so this counts executed instructions. It
-builds `scripts/perf_probe.rs` as a release-fast example at --base REF (in a
-temporary git worktree outside the repo) and at the current checkout, and runs
+builds `scripts/perf_probe.rs` as an example, with the cargo profile chosen by
+--profile (default release-fast; `release` is the shipped profile), at --base
+REF (in a temporary git worktree outside the repo) and at the current checkout,
+and runs
 it under cachegrind with 0, 1 and 11 renders. Two different numbers come out:
 
   * steady-state cost = (Ir(11) - Ir(1)) / 10: one render once process-wide
@@ -25,7 +27,8 @@ only; ASCII cold-start drift is reported but not gated.
 Prints one table. Exit codes: 0 pass, 1 budget exceeded, 2 tool error
 (valgrind missing, build failed, probe failed).
 
-Usage: python3 scripts/instruction_budget.py --base REF [--slack 0.10] [--ratio 3.0]
+Usage: python3 scripts/instruction_budget.py --base REF [--profile release-fast|release]
+       [--slack 0.10] [--ratio 3.0]
 """
 
 from __future__ import annotations
@@ -49,6 +52,8 @@ ASCII_FIXTURES = (
     "benches/fixtures/sequence_medium.mmd",
     "benches/fixtures/class_medium.mmd",
 )
+PROFILES = ("release-fast", "release")
+DEFAULT_PROFILE = "release-fast"
 WARM_RENDERS = 1
 MEASURED_RENDERS = 11
 IR_RE = re.compile(r"I\s+refs:\s+([\d,]+)")
@@ -115,9 +120,10 @@ def table(
     head_cold: Counts,
     slack: float,
     ratio: float,
+    profile: str = DEFAULT_PROFILE,
 ) -> str:
     """One aligned table of the measurements and their limits."""
-    rows = [("fixture (instr per render)", "base", "head", "head/base", "limit")]
+    rows = [(f"fixture (instr per render, profile {profile})", "base", "head", "head/base", "limit")]
     for f in ASCII_FIXTURES:
         rows.append(
             (
@@ -154,8 +160,18 @@ def table(
     )
 
 
-def build_probe(tree: Path, target_dir: Path) -> Path:
-    """Build the probe example in `tree`; return the binary path.
+def probe_path(target_dir: Path, profile: str) -> Path:
+    """Where cargo puts the probe example built with `profile`.
+
+    Cargo names a profile's output directory after the profile, except that
+    the built-in `dev` profile uses `debug`; `release` and `release-fast` map
+    to themselves.
+    """
+    return target_dir / profile / "examples" / "perf_probe"
+
+
+def build_probe(tree: Path, target_dir: Path, profile: str = DEFAULT_PROFILE) -> Path:
+    """Build the probe example in `tree` with `profile`; return the binary path.
 
     `scripts/perf_probe.rs` is copied to `<tree>/examples/perf_probe.rs` for
     the build and removed afterwards, so no checkout keeps a stray example.
@@ -166,10 +182,10 @@ def build_probe(tree: Path, target_dir: Path) -> Path:
     dest.parent.mkdir(exist_ok=True)
     shutil.copyfile(PROBE_SRC, dest)
     try:
-        cr.cargo_build(tree, target_dir, "-p", "mermaidrs", "--example", "perf_probe")
+        cr.cargo_build(tree, target_dir, "-p", "mermaidrs", "--example", "perf_probe", profile=profile)
     finally:
         dest.unlink(missing_ok=True)
-    return target_dir / "release-fast" / "examples" / "perf_probe"
+    return probe_path(target_dir, profile)
 
 
 def instructions(probe: Path, fixture: str, iterations: int) -> int:
@@ -209,12 +225,22 @@ def measure(probe: Path, steady: list[str], cold: list[str]) -> tuple[Counts, Co
     return steady_out, cold_out
 
 
-def main(argv: list[str] | None = None) -> int:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--base", required=True, help="commit/ref to compare against (e.g. m0)")
+    ap.add_argument(
+        "--profile",
+        choices=PROFILES,
+        default=DEFAULT_PROFILE,
+        help="cargo profile to build and measure with (default release-fast)",
+    )
     ap.add_argument("--slack", type=float, default=0.10, help="allowed ASCII growth (default 0.10)")
     ap.add_argument("--ratio", type=float, default=3.0, help="max Khmer/ASCII cost (default 3.0)")
-    args = ap.parse_args(argv)
+    return ap.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
 
     if shutil.which("valgrind") is None:
         print("error: valgrind not found (install it; it is unsupported on macOS arm64)", file=sys.stderr)
@@ -225,8 +251,8 @@ def main(argv: list[str] | None = None) -> int:
     tmp = base_tree = None
     try:
         tmp, base_tree = cr.add_worktree(args.base)
-        base_probe = build_probe(base_tree, compare_dir / "target-base")
-        head_probe = build_probe(ROOT, compare_dir / "target-head")
+        base_probe = build_probe(base_tree, compare_dir / "target-base", args.profile)
+        head_probe = build_probe(ROOT, compare_dir / "target-head", args.profile)
         base, base_cold = measure(base_probe, list(ASCII_FIXTURES), [ASCII_FIXTURE])
         head, head_cold = measure(
             head_probe, list(ASCII_FIXTURES), [ASCII_FIXTURE, KM_FIXTURE]
@@ -242,7 +268,7 @@ def main(argv: list[str] | None = None) -> int:
         if tmp is not None and base_tree is not None:
             cr.remove_worktree(tmp, base_tree)
 
-    print(table(base, head, base_cold, head_cold, args.slack, args.ratio))
+    print(table(base, head, base_cold, head_cold, args.slack, args.ratio, args.profile))
     failures = gate(base, head, head_cold, args.slack, args.ratio)
     for msg in failures:
         print(f"FAIL {msg}")

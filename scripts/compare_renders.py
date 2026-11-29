@@ -53,11 +53,11 @@ def exit_code(total: int, diffs: int) -> int:
     return 1 if diffs > 0 else 0
 
 
-def cargo_build(worktree: Path, target_dir: Path, *args: str) -> None:
-    """Run `cargo build --locked --profile release-fast <args>` in `worktree`."""
+def cargo_build(worktree: Path, target_dir: Path, *args: str, profile: str = "release-fast") -> None:
+    """Run `cargo build --locked --profile <profile> <args>` in `worktree`."""
     env = dict(os.environ, CARGO_TARGET_DIR=str(target_dir))
     subprocess.run(
-        ["cargo", "build", "--locked", "--profile", "release-fast", *args],
+        ["cargo", "build", "--locked", "--profile", profile, *args],
         cwd=worktree,
         env=env,
         check=True,

@@ -47,7 +47,7 @@
   - every file is at most 1,000 lines;
   - a new file should be at most 800 lines, except one that holds a single unsplittable function (only `edge_pipeline/routed_edges.rs`, about 930 lines);
   - `scripts/file_size_budget.json` entries may only shrink, and an entry is removed when its file drops under the limit;
-  - by the end of Part A, no `src/layout` entry remains; the only exceptions left are `src/config/load.rs`, `src/config/merge.rs` and `src/render/graph.rs`.
+  - by the end of Part A, no `src/layout` entry remains; the only exceptions left are `src/config/load.rs`, `src/config/merge.rs` and `src/render/graph.rs`, which Part D removes.
 - **Visibility mapping:**
   - Shared types, consts and structs stay in `X/mod.rs`. Children can see the parent's private items, so no struct field or method widens.
   - A function moved into a child and called by the parent or a sibling becomes `pub(super)`.
@@ -776,6 +776,23 @@ Expected:
 - [ ] **Step 6: Tag and hand to the owner.** Run `git tag m25-split`. Ask the owner to push the branch, so that CI runs the snapshot gate (ubuntu-24.04, `tests/snapshots/` unchanged), the instruction budget and the three-OS tests. Part B starts only after that CI run is green.
 
 ---
+
+# Part D – Break up the three giant functions (output-neutral, added 2026-11-29 at the owner's request)
+
+Three files outside `src/layout` stay over 1,000 lines because each is essentially one function: `src/config/load.rs` (`load_config_with_theme`, 1,270 lines), `src/config/merge.rs` (`merge_init_config`, 1,050 lines) and `src/render/graph.rs` (`render_svg_with_dimensions`, 1,434 lines). Moving whole items cannot shrink them, so Part D changes the code *inside* the functions — extracting per-section/per-stage helpers — under a stronger proof than Part A. `src/config/diagrams.rs` (989 lines, 11 under the limit) is split by moving whole items (Part A rules, `check_split.py`).
+
+Part D runs after Part A's exit gate (tag `m25-split`) and before Part B. It must not change any output or behaviour:
+- `compare_renders --base m25-split` → 293 fixtures, 0 differences; snapshots untouched; `tests/i18n_suite.rs` green.
+- **Golden behaviour for the config functions.** Before refactoring, record the `Debug` output of the resulting `Config` (theme + layout + render) for a corpus of inputs into `target/m25/config-golden/` at the task base: every `%%{init}%%` directive found in `tests/fixtures`, `docs/comparison_sources`, `benches/fixtures` and `tests/i18n/fixtures`; every `--configFile` JSON under `tests/` and `docs/`; every theme name; plus a generated set that sets each documented config key (one key per input, valid and invalid values, wrong JSON types, nested objects, null). The refactored function must reproduce every recorded `Debug` string byte for byte (a test `config_refactor_matches_golden` that is run at the task head against the base's recorded files; the recorder and the corpus generator are committed under `tests/config_golden/`, the recorded outputs are not).
+- Helpers are extracted by cut-and-paste of contiguous statement blocks with the same order of side effects; no reordering, no deduplication of similar blocks in the same task (a later task may deduplicate with its own golden proof).
+- File sizes: each resulting file ≤ 800 lines; the three budget entries are removed.
+
+### Task D1: Split `config/diagrams.rs` (move whole items, Part A rules)
+### Task D2: `config/load.rs` — extract one helper per config section from `load_config_with_theme` (golden proof above)
+### Task D3: `config/merge.rs` — extract one helper per init-directive section from `merge_init_config` (golden proof above)
+### Task D4: `render/graph.rs` — extract one function per drawing stage (clusters, edges, nodes, labels, defs/markers, final assembly) from `render_svg_with_dimensions`; proof = byte-identical renders + snapshots + `tests/i18n_suite.rs`
+
+Each D task follows SP-1…SP-4 where applicable (SP-3's `check_split` only for D1) and records the golden files in SP-1.
 
 # Part B – Routing speed
 

@@ -26,10 +26,12 @@ type FontBytes = Arc<dyn AsRef<[u8]> + Send + Sync>;
 pub(crate) struct ShapeCache {
     /// `(text, face, font_size.to_bits())` → width in px.
     widths: Mutex<HashMap<(String, ID, u32), f32>>,
-    /// The bytes of each font file read from disk, by path, so a file is
-    /// read once however many of its faces shape text. In-memory sources
-    /// share the database's bytes and are not stored here.
-    files: Mutex<HashMap<PathBuf, Option<FontBytes>>>,
+    /// Each font file shaping read from disk, by path, as fontdb's
+    /// memory-mapped `SharedFile` source (`None` when it could not be
+    /// mapped), so a file is mapped once however many of its faces shape
+    /// text, and never copied onto the heap. In-memory sources share the
+    /// database's bytes and are not stored here.
+    files: Mutex<HashMap<PathBuf, Option<Source>>>,
 }
 
 /// The advance width of `text` drawn with `face` at `font_size` px: the sum
@@ -90,7 +92,7 @@ fn shape_units(bytes: FontBytes, index: u32, text: &str) -> Option<(i64, i32)> {
 
 /// The bytes of the file that holds `id` in the draw database, and the
 /// face's index in it. `Binary` and `SharedFile` sources share their bytes;
-/// a `File` source is read once per path.
+/// a `File` source is memory-mapped once per path and never copied.
 fn face_bytes(fonts: &FontSet, id: ID) -> Option<(FontBytes, u32)> {
     let db = fonts.draw_db();
     let (source, index) = db.face_source(id)?;
@@ -99,17 +101,44 @@ fn face_bytes(fonts: &FontSet, id: ID) -> Option<(FontBytes, u32)> {
         Source::File(path) => path,
     };
     let files = &fonts.shape_cache().files;
-    if let Some(hit) = files.lock().ok().and_then(|map| map.get(&path).cloned()) {
-        return hit.map(|bytes| (bytes, index));
-    }
-    // Read without the lock. `with_face_data` hands over the whole file.
-    let bytes = db.with_face_data(id, |data, _| Arc::new(data.to_vec()) as FontBytes);
-    let bytes = match files.lock() {
-        // Another thread may have read the file meanwhile; keep one copy.
-        Ok(mut map) => map.entry(path).or_insert(bytes).clone(),
-        Err(_) => bytes,
+    let cached = files.lock().ok().and_then(|map| map.get(&path).cloned());
+    let mapped = match cached {
+        Some(mapped) => mapped,
+        None => {
+            // Map without the lock.
+            let mapped = map_font_file(&db, id);
+            match files.lock() {
+                // Another thread may have mapped the file meanwhile; keep one.
+                Ok(mut map) => map.entry(path).or_insert(mapped).clone(),
+                Err(_) => mapped,
+            }
+        }
     };
-    bytes.map(|bytes| (bytes, index))
+    match mapped? {
+        Source::SharedFile(_, bytes) => Some((bytes, index)),
+        _ => None,
+    }
+}
+
+/// The file that holds `id`, memory-mapped read-only by fontdb: a one-face
+/// database turns the face's `File` source into a `SharedFile` one, so
+/// shaping reads the file's pages in place instead of a heap copy.
+#[cfg(not(target_arch = "wasm32"))]
+fn map_font_file(db: &fontdb::Database, id: ID) -> Option<Source> {
+    let mut scratch = fontdb::Database::new();
+    let scratch_id = scratch.push_face_info(db.face(id)?.clone());
+    // SAFETY: the mapping is read-only and lives as long as the FontSet.
+    // As fontdb documents, a font file changed on disk while mapped may
+    // show the change or fault; usvg's own `File` sources map files the
+    // same way to read them.
+    unsafe { scratch.make_shared_face_data(scratch_id) }?;
+    scratch.face_source(scratch_id).map(|(source, _)| source)
+}
+
+/// There are no font files on wasm32.
+#[cfg(target_arch = "wasm32")]
+fn map_font_file(_db: &fontdb::Database, _id: ID) -> Option<Source> {
+    None
 }
 
 #[cfg(test)]
@@ -234,6 +263,26 @@ mod tests {
         assert!(Arc::ptr_eq(&a, &b), "one allocation for both faces");
         assert_eq!(set.shape_cache().files.lock().unwrap().len(), 1);
         assert!(shape_width(&set, ids[1], "ok", 16.0) > 0.0);
+    }
+
+    #[test]
+    fn file_faces_are_memory_mapped_not_copied() {
+        let path = repo_path(KHMER_FONT);
+        let set = FontSet::builder()
+            .system_fonts(false)
+            .bundled_fonts(false)
+            .add_font_file(&path)
+            .build();
+        let face = set.draw_db().faces().next().unwrap().id;
+        assert!(shape_width(&set, face, "ក", 16.0) > 0.0);
+        let (bytes, _) = face_bytes(&set, face).unwrap();
+        let files = set.shape_cache().files.lock().unwrap();
+        let Some(Some(Source::SharedFile(mapped_path, mapped))) = files.get(&path) else {
+            panic!("the file is held as fontdb's memory-mapped source: {files:?}");
+        };
+        assert_eq!(mapped_path, &path);
+        assert!(Arc::ptr_eq(&bytes, mapped), "shaping reads the mapping");
+        assert_eq!((*bytes).as_ref(), std::fs::read(&path).unwrap());
     }
 
     #[test]

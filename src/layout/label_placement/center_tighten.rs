@@ -10,13 +10,14 @@ use super::geom::{
 };
 use super::penalties::{candidate_better, label_penalties};
 use super::{
-    CLASS_OWN_EDGE_HARD_MAX_GAP, DEFAULT_OWN_EDGE_HARD_MAX_GAP, FLOWCHART_LABEL_CLEARANCE_PAD,
-    FLOWCHART_OWN_EDGE_HARD_MAX_GAP, FLOWCHART_OWN_EDGE_SOFT_MAX_GAP, LABEL_ANCHOR_FRACTIONS,
-    LABEL_EXTRA_SEGMENT_ANCHORS, LabelPenaltyContext, OWN_EDGE_GAP_TARGET_FLOWCHART, ObstacleGrid,
-    Rect, STATE_OWN_EDGE_HARD_MAX_GAP, center_label_node_obstacle_pad, edge_target_distance,
+    CLASS_OWN_EDGE_HARD_MAX_GAP, DEFAULT_OWN_EDGE_HARD_MAX_GAP, EdgeObstacle,
+    FLOWCHART_LABEL_CLEARANCE_PAD, FLOWCHART_OWN_EDGE_HARD_MAX_GAP,
+    FLOWCHART_OWN_EDGE_SOFT_MAX_GAP, LABEL_ANCHOR_FRACTIONS, LABEL_EXTRA_SEGMENT_ANCHORS,
+    LabelPenaltyContext, OWN_EDGE_GAP_TARGET_FLOWCHART, ObstacleGrid, Rect,
+    STATE_OWN_EDGE_HARD_MAX_GAP, center_label_node_obstacle_pad, edge_target_distance,
 };
 use crate::ir::DiagramKind;
-use crate::layout::{EdgeLayout, NodeLayout, SubgraphLayout};
+use crate::layout::{EdgeLayout, NodeLayout, SubgraphLayout, TextBlock};
 use crate::theme::Theme;
 use std::collections::{BTreeMap, HashSet};
 
@@ -191,6 +192,31 @@ fn center_label_tighten_candidates(
     candidates
 }
 
+/// Inputs shared by every label tightened in one `tighten_center_label_gaps` run.
+struct TightenPass<'a> {
+    kind: DiagramKind,
+    bounds: Option<(f32, f32)>,
+    label_pad_x: f32,
+    label_pad_y: f32,
+    target_gap: f32,
+    soft_max_gap: f32,
+    hard_max_gap: f32,
+    static_obstacles: &'a Vec<Rect>,
+    node_obstacle_count: usize,
+    edge_obstacles: &'a [EdgeObstacle],
+    edge_grid: &'a ObstacleGrid,
+}
+
+/// Inputs for scoring one tightening candidate of a single label.
+struct TightenCandidateCtx<'a> {
+    pass: &'a TightenPass<'a>,
+    edge: &'a EdgeLayout,
+    label: &'a TextBlock,
+    current_center: (f32, f32),
+    edge_points: &'a [(f32, f32)],
+    penalty_ctx: &'a LabelPenaltyContext<'a>,
+}
+
 pub(super) fn tighten_center_label_gaps(
     edges: &mut [EdgeLayout],
     nodes: &BTreeMap<String, NodeLayout>,
@@ -236,32 +262,23 @@ pub(super) fn tighten_center_label_gaps(
     let edge_obstacles = build_edge_obstacles(edges, edge_obstacle_pad);
     let edge_obs_rects: Vec<Rect> = edge_obstacles.iter().map(|(_, r)| *r).collect();
     let edge_grid = ObstacleGrid::new(48.0, &edge_obs_rects);
+    let pass = TightenPass {
+        kind,
+        bounds,
+        label_pad_x,
+        label_pad_y,
+        target_gap,
+        soft_max_gap,
+        hard_max_gap,
+        static_obstacles: &static_obstacles,
+        node_obstacle_count,
+        edge_obstacles: &edge_obstacles,
+        edge_grid: &edge_grid,
+    };
 
     for _ in 0..iterations {
-        let mut order: Vec<(usize, f32)> = edges
-            .iter()
-            .enumerate()
-            .filter_map(|(idx, edge)| {
-                if locked_indices.contains(&idx) {
-                    return None;
-                }
-                let (Some(label), Some(center)) = (&edge.label, edge.label_anchor) else {
-                    return None;
-                };
-                let rect = (
-                    center.0 - label.width * 0.5 - label_pad_x,
-                    center.1 - label.height * 0.5 - label_pad_y,
-                    label.width + 2.0 * label_pad_x,
-                    label.height + 2.0 * label_pad_y,
-                );
-                let gap = polyline_rect_distance(&edge.points, &rect);
-                if gap.is_finite() && gap > target_gap + 0.3 {
-                    Some((idx, gap))
-                } else {
-                    None
-                }
-            })
-            .collect();
+        let mut order =
+            loose_center_labels(edges, locked_indices, label_pad_x, label_pad_y, target_gap);
         if order.is_empty() {
             break;
         }
@@ -269,163 +286,233 @@ pub(super) fn tighten_center_label_gaps(
 
         let mut moved = false;
         for (idx, _) in order {
-            let (label, current_center, edge_points) = {
-                let edge = &edges[idx];
-                let (Some(label), Some(center)) = (&edge.label, edge.label_anchor) else {
-                    continue;
-                };
-                (label.clone(), center, edge.points.clone())
-            };
-            if edge_points.len() < 2 {
-                continue;
-            }
-
-            let mut occupied = static_obstacles.clone();
-            for (other_idx, other) in edges.iter().enumerate() {
-                if other_idx == idx {
-                    continue;
-                }
-                let (Some(other_label), Some(other_center)) = (&other.label, other.label_anchor)
-                else {
-                    continue;
-                };
-                occupied.push(center_label_obstacle_rect(
-                    kind,
-                    other_center,
-                    other_label.width,
-                    other_label.height,
-                    label_pad_x,
-                    label_pad_y,
-                ));
-            }
-            let occupied_grid = ObstacleGrid::new(48.0, &occupied);
-            let current_rect = (
-                current_center.0 - label.width * 0.5 - label_pad_x,
-                current_center.1 - label.height * 0.5 - label_pad_y,
-                label.width + 2.0 * label_pad_x,
-                label.height + 2.0 * label_pad_y,
-            );
-            let current_anchor = edge_label_anchor_from_point(&edges[idx], current_center)
-                .unwrap_or_else(|| edge_label_anchor(&edges[idx]));
-            let current_gap = polyline_rect_distance(&edge_points, &current_rect);
-            let penalty_ctx = LabelPenaltyContext {
-                kind,
-                occupied: &occupied,
-                occupied_grid: &occupied_grid,
-                node_obstacle_count,
-                edge_obstacles: &edge_obstacles,
-                edge_grid: &edge_grid,
-                edge_idx: idx,
-                own_edge_points: &edge_points,
-                bounds,
-            };
-            let mut current_cost = label_penalties(
-                current_rect,
-                (current_anchor.0, current_anchor.1),
-                label.width,
-                label.height,
-                &penalty_ctx,
-            );
-            current_cost.0 +=
-                center_label_gap_penalty(current_gap, target_gap, soft_max_gap, hard_max_gap);
-
-            let candidates = center_label_tighten_candidates(
-                &edges[idx],
-                current_center,
-                label.width,
-                label.height,
-                label_pad_x,
-                label_pad_y,
-                kind,
-                bounds,
-            );
-            let mut best_center = current_center;
-            let mut best_cost = current_cost;
-            let mut best_gap = current_gap;
-            let evaluate = |center: (f32, f32),
-                            allow_above_hard: bool,
-                            best_center: &mut (f32, f32),
-                            best_cost: &mut (f32, f32),
-                            best_gap: &mut f32| {
-                if (center.0 - current_center.0).abs() <= 0.2
-                    && (center.1 - current_center.1).abs() <= 0.2
-                {
-                    return;
-                }
-                let rect = (
-                    center.0 - label.width * 0.5 - label_pad_x,
-                    center.1 - label.height * 0.5 - label_pad_y,
-                    label.width + 2.0 * label_pad_x,
-                    label.height + 2.0 * label_pad_y,
-                );
-                let gap = polyline_rect_distance(&edge_points, &rect);
-                if !allow_above_hard && gap.is_finite() && gap > hard_max_gap {
-                    return;
-                }
-                let anchor = edge_label_anchor_from_point(&edges[idx], center)
-                    .unwrap_or_else(|| edge_label_anchor(&edges[idx]));
-                let mut cost = label_penalties(
-                    rect,
-                    (anchor.0, anchor.1),
-                    label.width,
-                    label.height,
-                    &penalty_ctx,
-                );
-                cost.0 += center_label_gap_penalty(gap, target_gap, soft_max_gap, hard_max_gap);
-                let dx = center.0 - current_center.0;
-                let dy = center.1 - current_center.1;
-                cost.1 += (dx * dx + dy * dy).sqrt() / (label.width + label.height + 1.0) * 0.35;
-                if candidate_better(cost, *best_cost) {
-                    *best_center = center;
-                    *best_cost = cost;
-                    *best_gap = gap;
-                }
-            };
-
-            for center in candidates.iter().copied() {
-                evaluate(
-                    center,
-                    false,
-                    &mut best_center,
-                    &mut best_cost,
-                    &mut best_gap,
-                );
-            }
-            if (best_center.0 - current_center.0).abs() <= 0.2
-                && (best_center.1 - current_center.1).abs() <= 0.2
-            {
-                for center in candidates {
-                    evaluate(
-                        center,
-                        true,
-                        &mut best_center,
-                        &mut best_cost,
-                        &mut best_gap,
-                    );
-                }
-            }
-
-            if (best_center.0 - current_center.0).abs() <= 0.2
-                && (best_center.1 - current_center.1).abs() <= 0.2
-            {
-                continue;
-            }
-            let gap_improved = best_gap + 0.05 < current_gap;
-            let needs_tightening = current_gap > soft_max_gap + 0.2;
-            let cost_improved = candidate_better(best_cost, current_cost);
-            let acceptable = if gap_improved {
-                best_cost.0 <= current_cost.0 + 0.35
-            } else {
-                false
-            };
-            if (cost_improved && (gap_improved || needs_tightening)) || acceptable {
-                edges[idx].label_anchor = Some(best_center);
+            if tighten_one_center_label(edges, idx, &pass) {
                 moved = true;
             }
         }
         if !moved {
             break;
         }
+    }
+}
+
+/// Unlocked labels whose own-edge gap exceeds the target, as `(edge index, gap)`.
+fn loose_center_labels(
+    edges: &[EdgeLayout],
+    locked_indices: &HashSet<usize>,
+    label_pad_x: f32,
+    label_pad_y: f32,
+    target_gap: f32,
+) -> Vec<(usize, f32)> {
+    edges
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, edge)| {
+            if locked_indices.contains(&idx) {
+                return None;
+            }
+            let (Some(label), Some(center)) = (&edge.label, edge.label_anchor) else {
+                return None;
+            };
+            let rect = (
+                center.0 - label.width * 0.5 - label_pad_x,
+                center.1 - label.height * 0.5 - label_pad_y,
+                label.width + 2.0 * label_pad_x,
+                label.height + 2.0 * label_pad_y,
+            );
+            let gap = polyline_rect_distance(&edge.points, &rect);
+            if gap.is_finite() && gap > target_gap + 0.3 {
+                Some((idx, gap))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// Try to move one label closer to its own edge. Returns `true` when the
+/// label's anchor was moved (the loop's `moved = true`), `false` when the
+/// label was skipped or kept (the loop's `continue` cases and no-move exit).
+fn tighten_one_center_label(edges: &mut [EdgeLayout], idx: usize, pass: &TightenPass) -> bool {
+    let (label_pad_x, label_pad_y) = (pass.label_pad_x, pass.label_pad_y);
+    let (target_gap, soft_max_gap, hard_max_gap) =
+        (pass.target_gap, pass.soft_max_gap, pass.hard_max_gap);
+    let (label, current_center, edge_points) = {
+        let edge = &edges[idx];
+        let (Some(label), Some(center)) = (&edge.label, edge.label_anchor) else {
+            return false;
+        };
+        (label.clone(), center, edge.points.clone())
+    };
+    if edge_points.len() < 2 {
+        return false;
+    }
+
+    let occupied = tighten_occupied_obstacles(edges, idx, pass);
+    let occupied_grid = ObstacleGrid::new(48.0, &occupied);
+    let current_rect = (
+        current_center.0 - label.width * 0.5 - label_pad_x,
+        current_center.1 - label.height * 0.5 - label_pad_y,
+        label.width + 2.0 * label_pad_x,
+        label.height + 2.0 * label_pad_y,
+    );
+    let current_anchor = edge_label_anchor_from_point(&edges[idx], current_center)
+        .unwrap_or_else(|| edge_label_anchor(&edges[idx]));
+    let current_gap = polyline_rect_distance(&edge_points, &current_rect);
+    let penalty_ctx = LabelPenaltyContext {
+        kind: pass.kind,
+        occupied: &occupied,
+        occupied_grid: &occupied_grid,
+        node_obstacle_count: pass.node_obstacle_count,
+        edge_obstacles: pass.edge_obstacles,
+        edge_grid: pass.edge_grid,
+        edge_idx: idx,
+        own_edge_points: &edge_points,
+        bounds: pass.bounds,
+    };
+    let mut current_cost = label_penalties(
+        current_rect,
+        (current_anchor.0, current_anchor.1),
+        label.width,
+        label.height,
+        &penalty_ctx,
+    );
+    current_cost.0 += center_label_gap_penalty(current_gap, target_gap, soft_max_gap, hard_max_gap);
+
+    let candidates = center_label_tighten_candidates(
+        &edges[idx],
+        current_center,
+        label.width,
+        label.height,
+        label_pad_x,
+        label_pad_y,
+        pass.kind,
+        pass.bounds,
+    );
+    let mut best_center = current_center;
+    let mut best_cost = current_cost;
+    let mut best_gap = current_gap;
+    let candidate_ctx = TightenCandidateCtx {
+        pass,
+        edge: &edges[idx],
+        label: &label,
+        current_center,
+        edge_points: &edge_points,
+        penalty_ctx: &penalty_ctx,
+    };
+
+    for center in candidates.iter().copied() {
+        evaluate_tighten_candidate(
+            &candidate_ctx,
+            center,
+            false,
+            &mut best_center,
+            &mut best_cost,
+            &mut best_gap,
+        );
+    }
+    if (best_center.0 - current_center.0).abs() <= 0.2
+        && (best_center.1 - current_center.1).abs() <= 0.2
+    {
+        for center in candidates {
+            evaluate_tighten_candidate(
+                &candidate_ctx,
+                center,
+                true,
+                &mut best_center,
+                &mut best_cost,
+                &mut best_gap,
+            );
+        }
+    }
+
+    if (best_center.0 - current_center.0).abs() <= 0.2
+        && (best_center.1 - current_center.1).abs() <= 0.2
+    {
+        return false;
+    }
+    let gap_improved = best_gap + 0.05 < current_gap;
+    let needs_tightening = current_gap > soft_max_gap + 0.2;
+    let cost_improved = candidate_better(best_cost, current_cost);
+    let acceptable = if gap_improved {
+        best_cost.0 <= current_cost.0 + 0.35
+    } else {
+        false
+    };
+    if (cost_improved && (gap_improved || needs_tightening)) || acceptable {
+        edges[idx].label_anchor = Some(best_center);
+        return true;
+    }
+    false
+}
+
+/// Static obstacles plus the obstacle rects of every other placed label.
+fn tighten_occupied_obstacles(edges: &[EdgeLayout], idx: usize, pass: &TightenPass) -> Vec<Rect> {
+    let mut occupied = pass.static_obstacles.clone();
+    for (other_idx, other) in edges.iter().enumerate() {
+        if other_idx == idx {
+            continue;
+        }
+        let (Some(other_label), Some(other_center)) = (&other.label, other.label_anchor) else {
+            continue;
+        };
+        occupied.push(center_label_obstacle_rect(
+            pass.kind,
+            other_center,
+            other_label.width,
+            other_label.height,
+            pass.label_pad_x,
+            pass.label_pad_y,
+        ));
+    }
+    occupied
+}
+
+/// Score one tightening candidate and keep it in `best_*` when it is better.
+/// Candidates at the current center, or past the hard gap limit unless
+/// `allow_above_hard`, are skipped.
+fn evaluate_tighten_candidate(
+    ctx: &TightenCandidateCtx,
+    center: (f32, f32),
+    allow_above_hard: bool,
+    best_center: &mut (f32, f32),
+    best_cost: &mut (f32, f32),
+    best_gap: &mut f32,
+) {
+    let pass = ctx.pass;
+    let label = ctx.label;
+    let current_center = ctx.current_center;
+    let (label_pad_x, label_pad_y) = (pass.label_pad_x, pass.label_pad_y);
+    if (center.0 - current_center.0).abs() <= 0.2 && (center.1 - current_center.1).abs() <= 0.2 {
+        return;
+    }
+    let rect = (
+        center.0 - label.width * 0.5 - label_pad_x,
+        center.1 - label.height * 0.5 - label_pad_y,
+        label.width + 2.0 * label_pad_x,
+        label.height + 2.0 * label_pad_y,
+    );
+    let gap = polyline_rect_distance(ctx.edge_points, &rect);
+    if !allow_above_hard && gap.is_finite() && gap > pass.hard_max_gap {
+        return;
+    }
+    let anchor = edge_label_anchor_from_point(ctx.edge, center)
+        .unwrap_or_else(|| edge_label_anchor(ctx.edge));
+    let mut cost = label_penalties(
+        rect,
+        (anchor.0, anchor.1),
+        label.width,
+        label.height,
+        ctx.penalty_ctx,
+    );
+    cost.0 += center_label_gap_penalty(gap, pass.target_gap, pass.soft_max_gap, pass.hard_max_gap);
+    let dx = center.0 - current_center.0;
+    let dy = center.1 - current_center.1;
+    cost.1 += (dx * dx + dy * dy).sqrt() / (label.width + label.height + 1.0) * 0.35;
+    if candidate_better(cost, *best_cost) {
+        *best_center = center;
+        *best_cost = cost;
+        *best_gap = gap;
     }
 }
 

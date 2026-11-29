@@ -5,7 +5,6 @@
     "src/layout/flowchart/edge_pipeline.rs": 3511,
     "src/layout/label_placement.rs": 4530,
     "src/layout/mod.rs": 3096,
-    "src/layout/routing.rs": 3002,
     "src/render/graph.rs": 1601
   },
   "limit": 1000

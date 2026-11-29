@@ -90,6 +90,11 @@ def _scan_literals(text):
     return spans
 
 
+def literal_spans(text):
+    """Public form of the scanner: [(start, end, kind)], kind in comment/string/char."""
+    return _scan_literals(text)
+
+
 def _string_end(text, i):
     """`text[i]` is an opening quote; return the offset after the closing quote."""
     j = i + 1
@@ -325,6 +330,28 @@ def _finish(raw, lines, prefix="", line_offset=0):
 def is_test_module(item: Item) -> bool:
     """True for an inline `mod tests { ... }` item (any prefix)."""
     return item.key.rsplit("::", 1)[-1] == "mod tests" and "{" in code_mask(item.text)
+
+
+def test_module_declaration(item: Item) -> Item:
+    """The declaration part of a `mod tests` item, as the body-less form it would take.
+
+    For an inline `mod tests { ... }` this is the text before `{` (attributes,
+    leading comments, visibility) followed by `;`, then whatever follows `{` on
+    the opening line and `}` on the closing line, so that dropping any of them
+    is a change. A body-less `mod tests;` is returned unchanged.
+    """
+    text = item.text
+    mask = code_mask(text)
+    if "{" not in mask:
+        return item
+    head = _MOD_TESTS.search(mask)
+    open_ = mask.find("{", head.end())
+    close = mask.rfind("}")
+    eol = text.find("\n", open_)
+    open_tail = text[open_ + 1:eol if eol >= 0 else len(text)]
+    close_tail = text[close + 1:].rstrip("\n")
+    decl = text[:open_].rstrip() + ";" + open_tail.rstrip() + close_tail.rstrip() + "\n"
+    return Item(item.key, item.start, item.start + text.count("\n", 0, open_), decl)
 
 
 def test_module_items(item: Item) -> list:

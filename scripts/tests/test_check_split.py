@@ -82,13 +82,84 @@ class CompareTextsTest(unittest.TestCase):
 
     def test_inline_test_module_body_edit_is_reported(self):
         old = {"x.rs": "#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() { 1; }\n}\n"}
-        new = {"x/tests.rs": "#[test]\nfn t() { 2; }\n"}
+        new = {"x/mod.rs": "#[cfg(test)]\nmod tests;\n", "x/tests.rs": "#[test]\nfn t() { 2; }\n"}
         self.assertEqual(cs.compare_texts(old, new), ["CHANGED tests::fn t"])
 
     def test_tests_directory_files_are_prefixed(self):
         old = {"x.rs": "#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n"}
-        new = {"x/tests/part.rs": "#[test]\nfn t() {}\n"}
+        new = {"x/mod.rs": "#[cfg(test)]\nmod tests;\n", "x/tests/mod.rs": "mod part;\n",
+               "x/tests/part.rs": "#[test]\nfn t() {}\n"}
         self.assertEqual(cs.compare_texts(old, new), [])
+
+    # Fix round 1 (F1): the test module's declaration is compared, and a
+    # tests file must be declared by its parent.
+
+    T = "#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n"
+    TESTS_RS = "#[test]\nfn t() {}\n"
+
+    def test_attribute_dropped_from_test_module_is_reported(self):  # probe 3
+        old = {"x.rs": "#[cfg(test)]\n#[allow(clippy::float_cmp)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n"}
+        new = {"x/mod.rs": "#[cfg(test)]\nmod tests;\n", "x/tests.rs": self.TESTS_RS}
+        self.assertEqual(cs.compare_texts(old, new), ["CHANGED mod tests"])
+
+    def test_attribute_kept_on_test_module_declaration_is_clean(self):
+        old = {"x.rs": "#[cfg(test)]\n#[allow(clippy::float_cmp)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n"}
+        new = {"x/mod.rs": "#[cfg(test)]\n#[allow(clippy::float_cmp)]\nmod tests;\n", "x/tests.rs": self.TESTS_RS}
+        self.assertEqual(cs.compare_texts(old, new), [])
+
+    def test_cfg_test_dropped_from_declaration_is_reported(self):  # probe 4
+        new = {"x/mod.rs": "mod tests;\n", "x/tests.rs": self.TESTS_RS}
+        self.assertEqual(cs.compare_texts({"x.rs": self.T}, new), ["CHANGED mod tests"])
+
+    def test_comment_before_test_module_dropped_is_reported(self):  # probe 5
+        new = {"x/mod.rs": "#[cfg(test)]\nmod tests;\n", "x/tests.rs": self.TESTS_RS}
+        self.assertEqual(cs.compare_texts({"x.rs": "// keep me\n" + self.T}, new), ["CHANGED mod tests"])
+
+    def test_comments_on_brace_lines_dropped_are_reported(self):  # probe 6
+        old = {"x.rs": "#[cfg(test)]\nmod tests { // why\n    #[test]\n    fn t() {}\n} // end\n"}
+        new = {"x/mod.rs": "#[cfg(test)]\nmod tests;\n", "x/tests.rs": self.TESTS_RS}
+        self.assertEqual(cs.compare_texts(old, new), ["CHANGED mod tests"])
+
+    def test_comments_on_brace_lines_kept_on_declaration_are_clean(self):
+        old = {"x.rs": "#[cfg(test)]\nmod tests { // why\n    #[test]\n    fn t() {}\n} // end\n"}
+        new = {"x/mod.rs": "#[cfg(test)]\nmod tests; // why // end\n", "x/tests.rs": self.TESTS_RS}
+        self.assertEqual(cs.compare_texts(old, new), [])
+
+    def test_undeclared_tests_file_is_reported(self):  # probe 15
+        out = cs.compare_texts({"x.rs": self.T}, {"x/mod.rs": "", "x/tests.rs": self.TESTS_RS})
+        self.assertEqual(out, ["MISSING mod tests", "ORPHAN x/tests.rs (no `mod tests;` in x/mod.rs)"])
+
+    def test_tests_file_without_its_parent_is_reported(self):
+        out = cs.compare_texts({"x.rs": self.T}, {"x/tests.rs": self.TESTS_RS})
+        self.assertEqual(out, ["MISSING mod tests", "ORPHAN x/tests.rs (no `mod tests;` in x/mod.rs or x.rs)"])
+
+    def test_tests_file_declared_by_sibling_module_file(self):
+        new = {"x.rs": "#[cfg(test)]\nmod tests;\n", "x/tests.rs": self.TESTS_RS}
+        self.assertEqual(cs.compare_texts({"x.rs": self.T}, new), [])
+
+    def test_undeclared_file_in_tests_directory_is_reported(self):
+        new = {"x/mod.rs": "#[cfg(test)]\nmod tests;\n", "x/tests/mod.rs": "", "x/tests/part.rs": self.TESTS_RS}
+        self.assertEqual(cs.compare_texts({"x.rs": self.T}, new),
+                         ["ORPHAN x/tests/part.rs (no `mod part;` in x/tests/mod.rs)"])
+
+    def test_inline_test_module_kept_inline_is_clean(self):
+        self.assertEqual(cs.compare_texts({"x.rs": "// c\n" + self.T}, {"x/mod.rs": "// c\n" + self.T}), [])
+
+    def test_path_prefix_inside_a_string_is_a_change(self):  # reviewer probe 1
+        old = {"x.rs": 'fn a() { let s = "super::x"; }\n'}
+        new = {"x/c.rs": 'fn a() { let s = "crate::layout::x"; }\n'}
+        self.assertEqual(cs.compare_texts(old, new), ["CHANGED fn a"])
+
+    def test_path_prefix_in_a_doc_comment_is_a_path_edit(self):
+        old = {"x.rs": "/// See [`super::f`].\nfn a() {}\n"}
+        new = {"x/c.rs": "/// See [`crate::layout::f`].\nfn a() {}\n"}
+        self.assertEqual(cs.compare_texts(old, new), [])
+
+    def test_lossy_path_match_is_noted_but_not_a_finding(self):
+        old = {"src/layout/x.rs": "fn a() { super::f() }\nfn b() { super::g() }\n"}
+        new = {"src/layout/x/c.rs": "fn a() { super::f() }\nfn b() { crate::layout::g() }\n"}
+        findings, notes, _, _ = cs.compare(old, new)
+        self.assertEqual((findings, notes), ([], ["PATHS fn a"]))
 
     def test_identical_files_compare_clean(self):
         text = Path(__file__).resolve().parents[2].joinpath("src/layout/geometry.rs").read_text()

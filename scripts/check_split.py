@@ -11,10 +11,16 @@
       recursively for *.rs). `use` items and body-less `mod x;` declarations
       are ignored, inline `mod tests` modules are expanded, and every item of
       a `tests.rs` file or of a file under a `tests/` directory is keyed
-      `tests::...`.
+      `tests::...`. A test module's declaration (its attributes, leading
+      comments and brace-line tails) is compared with the body-less
+      `mod tests;` that replaces it, and every new tests file must be declared
+      by its parent module file (`ORPHAN` otherwise, counted as missing).
+      `PATHS <key>` notes (not findings) mark items that match only under the
+      lossy prefix rule, not with `super::`/`self::` resolved.
 
 Allowed edits: visibility on the declaration line, `use` lines, path prefixes
-(`super::`, `self::`, `crate::layout::`), the `../` depth of `include_str!`,
+(`super::`, `self::`, `crate::layout::`; not inside string literals), the
+`../` depth of `include_str!`,
 trailing whitespace, and a test module body losing its 4-space indent.
 
 Exit codes: 0 no finding, 1 findings, 2 tool error.
@@ -64,6 +70,17 @@ def _strip_visibility(text):
     return text[:i] + text[m.end():] if m else text
 
 
+def _sub_outside_strings(pattern, repl, text):
+    """`pattern.sub(repl, text)`, skipping matches that start inside a string literal."""
+    strings = [(a, b) for a, b, kind in ri.literal_spans(text) if kind == "string"]
+
+    def sub(m):
+        inside = any(a <= m.start() < b for a, b in strings)
+        return m.group(0) if inside else (repl(m) if callable(repl) else repl)
+
+    return pattern.sub(sub, text)
+
+
 def _finish(text):
     text = _INCLUDE_STR.sub(r"\1⟨r⟩", text)
     return "".join(line.rstrip() + "\n" for line in text.splitlines())
@@ -72,7 +89,7 @@ def _finish(text):
 def normalized(item_text: str) -> str:
     """Item text with the allowed edits undone (see module docstring)."""
     text = _strip_visibility(item_text)
-    text = _PATH_RUN.sub("⟨p⟩::", text)
+    text = _sub_outside_strings(_PATH_RUN, "⟨p⟩::", text)
     return _finish(text)
 
 
@@ -92,7 +109,7 @@ def normalized_absolute(item_text: str, module: str) -> str:
         return "::".join(parts[:len(parts) - ups]) + "::"
 
     text = _strip_visibility(item_text)
-    text = _RELATIVE_RUN.sub(resolve, text)
+    text = _sub_outside_strings(_RELATIVE_RUN, resolve, text)
     return _finish(text)
 
 
@@ -134,26 +151,60 @@ def compared_items(path, text):
     for item in ri.top_level_items(text):
         if item.key.startswith("use#"):
             continue
+        key = "tests::" + item.key if tests_file else item.key
         if ri.is_test_module(item):
+            # The declaration (attributes, comments, brace-line tails) is an
+            # item of its own; it matches a body-less `mod tests;` after a move.
+            out.append((key, module, ri.test_module_declaration(item)))
             for sub in ri.test_module_items(item):
                 if not sub.key.startswith("tests::use#"):
                     out.append((sub.key, module + "::tests", sub))
             continue
         if item.key.startswith("mod ") and "{" not in ri.code_mask(item.text):
+            if _SUFFIX.sub("", item.key) == "mod tests":
+                out.append((key, module, item))
             continue
-        key = "tests::" + item.key if tests_file else item.key
         out.append((key, module, item))
     return out
 
 
 def _same(old, new):
+    """"absolute" if the items match with paths resolved, "lossy" if only under `⟨p⟩`, else None."""
     (_, omod, oitem), (_, nmod, nitem) = old, new
-    return (normalized(oitem.text) == normalized(nitem.text)
-            or normalized_absolute(oitem.text, omod) == normalized_absolute(nitem.text, nmod))
+    if normalized_absolute(oitem.text, omod) == normalized_absolute(nitem.text, nmod):
+        return "absolute"
+    if normalized(oitem.text) == normalized(nitem.text):
+        return "lossy"
+    return None
+
+
+def _declared_mods(text):
+    return {_SUFFIX.sub("", i.key)[4:] for i in ri.top_level_items(text)
+            if i.key.startswith("mod ") and "{" not in ri.code_mask(i.text)}
+
+
+def orphans(new_files):
+    """Tests files whose parent module file is absent or lacks a body-less `mod NAME;`."""
+    out = []
+    for path in sorted(new_files):
+        p = PurePosixPath(path)
+        if not _is_tests_file(path) or p.parts[0] == "tests":
+            continue
+        name, folder = (p.parent.name, p.parent.parent) if p.name == "mod.rs" else (p.stem, p.parent)
+        parents = [(folder / "mod.rs").as_posix(), (folder.parent / f"{folder.name}.rs").as_posix()]
+        present = [q for q in parents if q in new_files]
+        if not any(name in _declared_mods(new_files[q]) for q in present):
+            where = " or ".join(present or parents)
+            out.append(f"ORPHAN {path} (no `mod {name};` in {where})")
+    return out
 
 
 def compare(old_files, new_files):
-    """Return (findings, item_count, counts); a finding is (header, diff_lines)."""
+    """Return (findings, notes, item_count, counts); a finding is (header, diff_lines).
+
+    A note `PATHS <key>` marks an item that matches only under the lossy `⟨p⟩`
+    rule, not with its paths resolved; it is not a finding.
+    """
     def collect(files):
         groups = {}
         for path in sorted(files):
@@ -167,16 +218,21 @@ def compare(old_files, new_files):
 
     old, new = collect(old_files), collect(new_files)
     findings = []
+    notes = []
     counts = {"missing": 0, "added": 0, "changed": 0}
     n_items = sum(len(v) for v in old.values())
     for base in list(old) + [b for b in new if b not in old]:
         olds, news = list(old.get(base, [])), list(new.get(base, []))
-        # Pair identical items first, then pair the rest in order as changed.
-        for o in list(olds):
-            match = next((n for n in news if _same(o[1], n[1])), None)
-            if match is not None:
-                olds.remove(o)
-                news.remove(match)
+        # Pair identical items first (resolved paths before the lossy rule),
+        # then pair the rest in order as changed.
+        for mode in ("absolute", "lossy"):
+            for o in list(olds):
+                match = next((n for n in news if _same(o[1], n[1]) == mode), None)
+                if match is not None:
+                    olds.remove(o)
+                    news.remove(match)
+                    if mode == "lossy":
+                        notes.append(f"PATHS {o[1][0]}")
         for o, n in zip(olds, news):
             okey, oitem, nitem = o[1][0], o[1][2], n[1][2]
             diff = difflib.unified_diff(
@@ -196,7 +252,10 @@ def compare(old_files, new_files):
             for n in extra:
                 findings.append((f"ADDED {n[1][0]}", []))
                 counts["added"] += 1
-    return findings, n_items, counts
+    for line in orphans(new_files):
+        findings.append((line, []))
+        counts["missing"] += 1
+    return findings, notes, n_items, counts
 
 
 def compare_texts(old: dict, new: dict) -> list:
@@ -255,7 +314,7 @@ def main(argv=None):
             rel = _repo_relative(p)
             old[rel] = _git(["show", f"{args.base}:{rel}"])
         new = _read_new(args.new)
-        findings, n_items, counts = compare(old, new)
+        findings, notes, n_items, counts = compare(old, new)
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"check_split: {exc}", file=sys.stderr)
         return 2
@@ -263,6 +322,8 @@ def main(argv=None):
         print(header)
         for line in diff:
             print(line)
+    for note in notes:
+        print(note)
     print(f"{n_items} items, {counts['missing']} missing, {counts['added']} added, {counts['changed']} changed")
     return 1 if findings else 0
 

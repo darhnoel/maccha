@@ -63,12 +63,12 @@ impl FontSet {
     }
 }
 
-/// The first family of a CSS `font-family` list, unquoted; `Inter` when the
-/// list is empty.
+/// The first family of a CSS `font-family` list, unquoted (single or double
+/// quotes); `Inter` when the list is empty.
 fn primary_font(fonts: &str) -> String {
     fonts
         .split(',')
-        .map(|s| s.trim().trim_matches('"'))
+        .map(|s| s.trim().trim_matches(['"', '\'']))
         .find(|s| !s.is_empty())
         .unwrap_or("Inter")
         .to_string()
@@ -79,17 +79,32 @@ fn primary_font(fonts: &str) -> String {
 /// A placeholder result is skipped and the search goes on with the next
 /// family. One family at a time is the same as fontdb's multi-family query,
 /// which also stops at the first family with any face.
+///
+/// Unlike fontdb, which compares family names exactly, a named family
+/// matches a face's family whatever its ASCII case, as CSS and measurement
+/// do: the theme's `trebuchet ms` draws with Trebuchet MS, the face layout
+/// measured, not with the `serif` fallback.
 fn select_font(font: &Font, db: &Database) -> Option<ID> {
-    let families = font
+    let names: Vec<Option<String>> = font
         .families()
         .iter()
         .map(|family| match family {
-            FontFamily::Serif => Family::Serif,
-            FontFamily::SansSerif => Family::SansSerif,
-            FontFamily::Cursive => Family::Cursive,
-            FontFamily::Fantasy => Family::Fantasy,
-            FontFamily::Monospace => Family::Monospace,
-            FontFamily::Named(name) => Family::Name(name),
+            FontFamily::Named(name) => Some(canonical_family(db, name)),
+            _ => None,
+        })
+        .collect();
+    let families = font
+        .families()
+        .iter()
+        .zip(&names)
+        .map(|(family, name)| match (family, name) {
+            (_, Some(name)) => Family::Name(name),
+            (FontFamily::Named(name), None) => Family::Name(name),
+            (FontFamily::Serif, None) => Family::Serif,
+            (FontFamily::SansSerif, None) => Family::SansSerif,
+            (FontFamily::Cursive, None) => Family::Cursive,
+            (FontFamily::Fantasy, None) => Family::Fantasy,
+            (FontFamily::Monospace, None) => Family::Monospace,
         })
         .chain([Family::Serif]);
     let stretch = match font.stretch() {
@@ -118,6 +133,22 @@ fn select_font(font: &Font, db: &Database) -> Option<ID> {
             })
         })
         .find(|&id| !is_placeholder_face(db, id))
+}
+
+/// `name` as `db` spells it: the first face family equal to it ignoring
+/// ASCII case, else `name` itself.
+fn canonical_family(db: &Database, name: &str) -> String {
+    db.faces()
+        .flat_map(|face| &face.families)
+        .map(|(family, _)| family)
+        .find(|family| family.as_str() == name)
+        .or_else(|| {
+            db.faces()
+                .flat_map(|face| &face.families)
+                .map(|(family, _)| family)
+                .find(|family| family.eq_ignore_ascii_case(name))
+        })
+        .map_or_else(|| name.to_string(), Clone::clone)
 }
 
 #[cfg(test)]
@@ -351,5 +382,23 @@ mod tests {
         assert_eq!(options.font_family, "trebuchet ms");
         assert!(Arc::ptr_eq(&options.fontdb, &fonts.draw_db()));
         assert_eq!(fonts.usvg_options(" , ").font_family, "Inter");
+        // The default theme quotes its first family with single quotes.
+        let options = fonts.usvg_options("'trebuchet ms', verdana, arial");
+        assert_eq!(options.font_family, "trebuchet ms");
+    }
+
+    /// Family names match whatever their case, as in measurement: the
+    /// theme's `trebuchet ms` draws with Trebuchet MS.
+    #[test]
+    fn select_font_matches_family_names_case_insensitively() {
+        let fonts = test_font_set();
+        for family in ["noto sans jp", "'NOTO SANS JP'", "Noto Sans JP"] {
+            let svg = text_svg(&format!(r#"font-family="{family}, sans-serif""#), "Hello");
+            let drawn = glyphs(&svg, &fonts.usvg_options("sans-serif"));
+            assert!(!drawn.is_empty());
+            for (face, _, _) in drawn {
+                assert_eq!(face, "Noto Sans JP", "{family}");
+            }
+        }
     }
 }

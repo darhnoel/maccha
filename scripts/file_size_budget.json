@@ -7,7 +7,6 @@
     "src/layout/flowchart/path_cleanup.rs": 2471,
     "src/layout/flowchart/subgraph_spacing.rs": 1066,
     "src/layout/gitgraph.rs": 1137,
-    "src/layout/invariants.rs": 1083,
     "src/layout/label_placement.rs": 4530,
     "src/layout/mindmap.rs": 1214,
     "src/layout/mod.rs": 3096,

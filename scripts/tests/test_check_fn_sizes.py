@@ -3,6 +3,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import check_fn_sizes as cfs
@@ -88,6 +89,52 @@ class FnSizesTest(unittest.TestCase):
         text = "trait T {\n    fn m(&self);\n}\n"
         self.assertEqual(cfs.fn_sizes(text), {})
 
+    def test_fn_in_macro_rules_body_is_counted(self):
+        text = "macro_rules! m {\n    () => {\n" + func("big", 250, indent="        ") + "    };\n}\n"
+        self.assertEqual(cfs.fn_sizes(text), {"m::big": 252})
+
+    def test_fn_in_macro_invocation_item_is_counted(self):
+        text = (
+            "thread_local! {\n    static X: u8 = {\n"
+            + func("big", 250, indent="        ")
+            + "        1\n    };\n}\n"
+        )
+        self.assertEqual(cfs.fn_sizes(text), {"thread_local!::big": 252})
+
+    def test_fn_in_const_initializer_is_counted(self):
+        text = "const X: u8 = {\n" + func("big", 250, indent="    ") + "    1\n};\n"
+        self.assertEqual(cfs.fn_sizes(text), {"X::big": 252})
+
+    def test_fn_in_static_and_in_impl_const_is_counted(self):
+        text = "static S: u8 = {\n" + func("a", 1, indent="    ") + "    1\n};\n"
+        text += "impl Foo {\n    const C: u8 = {\n" + func("b", 2, indent="        ") + "        1\n    };\n}\n"
+        self.assertEqual(cfs.fn_sizes(text), {"S::a": 3, "Foo::C::b": 4})
+
+    def test_test_attribute_on_macro_item_skips_its_fns(self):
+        text = "#[cfg(test)]\nmacro_rules! m {\n    () => {\n" + func("big", 250, indent="        ") + "    };\n}\n"
+        self.assertEqual(cfs.fn_sizes(text), {})
+
+    def test_extern_block_declarations_are_accounted_for(self):
+        text = 'extern "C" {\n    fn ffi(x: i32);\n}\n' + func("a", 1)
+        self.assertEqual(cfs.fn_sizes(text), {"a": 3})
+
+    def test_cross_check_fires_on_a_construct_the_walker_misses(self):
+        text = func("a", 1) + func("b", 1)
+        with mock.patch.object(cfs, "_walk_item", lambda item, prefix, out: None):
+            with self.assertRaisesRegex(ValueError, "unaccounted fn"):
+                cfs.fn_sizes(text)
+
+    def test_unaccounted_fn_exits_2(self):
+        with tempfile.TemporaryDirectory() as d:
+            make_tree(d, {"src/a.rs": func("a", 1)})
+            with mock.patch.object(cfs, "ROOT", Path(d)), mock.patch.object(
+                cfs, "_walk_item", lambda item, prefix, out: None
+            ):
+                budget = Path(d, "b.json")
+                budget.write_text('{"limit": 200, "exceptions": {}}')
+                with mock.patch.object(cfs, "BUDGET_PATH", budget):
+                    self.assertEqual(cfs.main([]), 2)
+
 
 def make_tree(root, files):
     for rel, text in files.items():
@@ -167,6 +214,11 @@ class RepoTest(unittest.TestCase):
         budget = json.loads(cfs.BUDGET_PATH.read_text())
         self.assertEqual(budget["limit"], 200)
         self.assertIsInstance(budget["exceptions"], dict)
+
+    def test_budget_keeps_the_seeded_exceptions(self):
+        budget = json.loads(cfs.BUDGET_PATH.read_text())
+        self.assertEqual(len(budget["exceptions"]), 40)
+        self.assertEqual(sum(budget["exceptions"].values()), 13940)
 
     def test_repository_passes_its_own_budget(self):
         budget = json.loads(cfs.BUDGET_PATH.read_text())

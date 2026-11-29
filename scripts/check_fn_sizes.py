@@ -105,47 +105,71 @@ def _qualified(prefix: str, name: str) -> str:
 
 
 def _item_kind(key: str) -> str:
-    return re.match(r"[a-z_]+", key).group(0)
+    m = re.match(r"[a-z_]+", key)
+    return m.group(0) if m else ""
 
 
-def _walk_item(item: ri.Item, prefix: str, out: list) -> None:
+class _Found(list):
+    """(qualified name, lines) entries, plus a count of `fn` headers accounted for otherwise.
+
+    `other` counts headers that are deliberately not measured: bodiless trait or
+    extern declarations and anything inside skipped test code. `fn_sizes` checks
+    it against a raw count of `fn <name>` headers so a construct the walker does
+    not understand fails loudly instead of hiding a function.
+    """
+
+    other = 0
+
+
+_LEADING_ATTRS = re.compile(r"(?:\s*#\[[^\]]*\])*")
+
+
+def _item_name(key: str) -> str:
+    """`name` of a key like `const NAME`, `macro_rules! name`, `thread_local!`."""
+    rest = key.split(" ", 1)[1] if " " in key else key
+    return rest.split("#", 1)[0].strip()
+
+
+def _walk_item(item: ri.Item, prefix: str, out: _Found) -> None:
     """Record `item` (a top-level item of some body) and everything inside it."""
     text = item.text
-    head = ri.declaration_header(text)
-    if head is None:
-        return
     mask = ri.code_mask(text)
-    attrs = mask[: head[0]]
+    head = ri.declaration_header(text)
+    attrs = mask[: head[0]] if head is not None else _LEADING_ATTRS.match(mask).group(0)
     if _is_test_attr(attrs):
+        out.other += len(_FN.findall(mask))
         return
     kind = _item_kind(item.key)
-    span = _body_span(mask, head[1])
-    if span is None:
+    if kind == "fn" and (head is None or _FN.search(mask, head[0], head[1]) is None):
+        kind = "extern"  # `extern "C" { fn f(); }` is cut as a fn by rust_items
+    span = _body_span(mask, head[1]) if head is not None else None
+    if span is None and kind == "fn":
+        out.other += 1  # a declaration without a body (trait method)
         return
-    inner = text[span[0] + 1 : span[1]]
-    if kind == "mod":
-        name = item.key.split(" ", 1)[1].split("#", 1)[0]
-        for sub in ri.top_level_items(inner):
-            _walk_item(sub, _qualified(prefix, name), out)
-    elif kind in ("impl", "trait"):
-        if kind == "trait":
-            name = item.key.split(" ", 1)[1].split("#", 1)[0]
-        else:
+    if span is not None and kind in ("mod", "impl", "trait"):
+        inner = text[span[0] + 1 : span[1]]
+        if kind == "impl":
             name = _type_name(mask[head[0] : head[1]])
+        else:
+            name = _item_name(item.key)
         for sub in ri.top_level_items(inner):
             _walk_item(sub, _qualified(prefix, name), out)
-    elif kind == "fn":
-        name = item.key.split(" ", 1)[1].split("#", 1)[0]
+    elif span is not None and kind == "fn":
+        name = _item_name(item.key)
         qual = _qualified(prefix, name)
         lines = text.splitlines()
         first = _attached_start_line(lines, _line_of(text, head[0]))
         last = _line_of(text, span[1])
         out.append((qual, last - first + 1))
-        _nested_fns(inner, qual, out)
+        _nested_fns(text[span[0] + 1 : span[1]], qual, out)
+    else:
+        # Macro calls, `macro_rules!`, const/static initialisers, extern blocks and
+        # anything else: fns may be defined in their bodies. Scan the whole item.
+        _nested_fns(text, _qualified(prefix, _item_name(item.key)), out)
 
 
-def _nested_fns(body: str, prefix: str, out: list) -> None:
-    """Record fns declared inside a fn body (and in theirs)."""
+def _nested_fns(body: str, prefix: str, out: _Found) -> None:
+    """Record fns declared inside a body (and in theirs)."""
     mask = ri.code_mask(body)
     pos = 0
     while True:
@@ -165,6 +189,7 @@ def _nested_fns(body: str, prefix: str, out: list) -> None:
                 break
             j += 1
         if end is None or mask[end] == ";":
+            out.other += 1
             pos = m.end()
             continue
         close = _match_close(mask, end)
@@ -173,7 +198,9 @@ def _nested_fns(body: str, prefix: str, out: list) -> None:
         decl_line = _line_of(body, m.start())
         first = _attached_start_line(lines, decl_line)
         attrs = ri.code_mask("\n".join(lines[first:decl_line]))
-        if not _is_test_attr(attrs):
+        if _is_test_attr(attrs):
+            out.other += len(_FN.findall(mask, m.start(), close + 1))
+        else:
             qual = _qualified(prefix, m.group(1))
             out.append((qual, _line_of(body, close) - first + 1))
             _nested_fns(body[end + 1 : close], qual, out)
@@ -181,10 +208,18 @@ def _nested_fns(body: str, prefix: str, out: list) -> None:
 
 
 def fn_sizes(text: str) -> dict:
-    """Map qualified fn name -> line count for one source file's text (tests skipped)."""
-    found = []
+    """Map qualified fn name -> line count for one source file's text (tests skipped).
+
+    Raises ValueError("unaccounted fn ...") if the file holds more `fn <name>`
+    headers than the walk measured or deliberately skipped.
+    """
+    found = _Found()
     for item in ri.top_level_items(text):
         _walk_item(item, "", found)
+    headers = len(_FN.findall(ri.code_mask(text)))
+    accounted = len(found) + found.other
+    if headers != accounted:
+        raise ValueError(f"unaccounted fn: {headers} `fn` headers, {accounted} accounted for")
     sizes, seen = {}, {}
     for name, n in found:
         seen[name] = seen.get(name, 0) + 1

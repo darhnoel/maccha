@@ -215,10 +215,12 @@ class RepoTest(unittest.TestCase):
         self.assertEqual(budget["limit"], 200)
         self.assertIsInstance(budget["exceptions"], dict)
 
-    def test_budget_keeps_the_seeded_exceptions(self):
+    def test_budget_has_no_exceptions(self):
+        # M2.5 Part E emptied the budget: every fn is <= the limit, and the
+        # shrink-only rule means no exception may ever be added back.
         budget = json.loads(cfs.BUDGET_PATH.read_text())
-        self.assertEqual(len(budget["exceptions"]), 40)
-        self.assertEqual(sum(budget["exceptions"].values()), 13940)
+        self.assertEqual(budget["exceptions"], {})
+        self.assertEqual(budget["limit"], 200)
 
     def test_repository_passes_its_own_budget(self):
         budget = json.loads(cfs.BUDGET_PATH.read_text())

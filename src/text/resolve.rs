@@ -372,7 +372,6 @@ fn usvg_families(font_family: &str) -> Vec<FamilyName> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::text::fonts::is_placeholder_family;
     use crate::text::test_support::{repo_path, test_font_set};
     use fontdb::{FaceInfo, Language, Source, Stretch, Style, Weight};
     use std::sync::Arc;

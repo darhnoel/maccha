@@ -13,17 +13,21 @@ default config (grid router on) and with the grid router disabled
 Subcommands (all first write the generated inputs to
 `target/dense-outputs/inputs/<case>.mmd` and `heuristic.json`):
 
-  record [--ref REF] [--name NAME] [--profile P]
+  record [--ref REF] [--name NAME] [--profile P] [--jobs N]
       Build REF (default HEAD) in a temporary worktree, render every case and
       write `benches/baselines/<NAME>-dense-outputs-<machine>-<system>.json`
       ({name, ref, profile, machine, system, cases: {case: {sha256, bytes,
       total_us, layout_stage_us}}}). SVGs go to `target/dense-outputs/<sha>/`.
-  check --baseline FILE [--profile P]
+  check --baseline FILE [--profile P] [--jobs N]
       Build HEAD, render every case, print `DIFF <case>` lines and
       `<N> cases, <D> differences`. Exit 1 if D > 0, 2 if the baseline was
       recorded on another machine or a tool failed.
   time [--runs 3] [--case NAME]... [--json OUT] [--profile P]
       Build HEAD and print the median per-stage time (ms) of every case.
+
+`record` and `check` render the cases on `--jobs N` threads (default: one per
+core); the report and the recorded JSON match a serial run. `time` is always
+serial, because parallel runs would skew the timings.
 
 `--profile` is `release-fast` (default, quick iteration) or `release` (the
 shipped profile, on which the speed target is judged).
@@ -165,13 +169,27 @@ def parse_timing(stderr: str) -> dict:
     raise ValueError("no --timing JSON in mmdr stderr")
 
 
-def render_all(binary: Path, svg_dir: Path, names: "list[str] | None" = None) -> dict[str, dict]:
-    out = {}
-    for name, _, cfg in CASES:
-        if names is not None and name not in names:
-            continue
-        out[name] = render_case(binary, name, cfg, svg_dir / f"{name}.svg")
-    return out
+def worker_count(args: argparse.Namespace) -> int:
+    """Render threads for a subcommand: `time` is always 1, else `--jobs` or one per core."""
+    if args.cmd == "time":
+        return 1
+    return cr.resolve_jobs(getattr(args, "jobs", None))
+
+
+def render_all(
+    binary: Path, svg_dir: Path, names: "list[str] | None" = None, jobs: int = 1
+) -> dict[str, dict]:
+    """Render the cases on `jobs` threads, each to its own SVG path.
+
+    The dict keeps `CASES` order, whatever order the renders finish in.
+    """
+    selected = [(n, c) for n, _, c in CASES if names is None or n in names]
+    results = cr.parallel_map(
+        lambda case: render_case(binary, case[0], case[1], svg_dir / f"{case[0]}.svg"),
+        selected,
+        jobs,
+    )
+    return {case[0]: r for case, r in zip(selected, results)}
 
 
 def head_sha() -> str:
@@ -199,7 +217,7 @@ def cmd_record(args: argparse.Namespace) -> int:
     try:
         tmp, tree = cr.add_worktree(args.ref)
         binary = build_binary(tree, compare_dir / "target-base", args.profile)
-        cases = render_all(binary, OUT_DIR / sha)
+        cases = render_all(binary, OUT_DIR / sha, jobs=worker_count(args))
     finally:
         if tmp is not None and tree is not None:
             cr.remove_worktree(tmp, tree)
@@ -233,7 +251,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     compare_dir = ROOT / "target" / "compare"
     compare_dir.mkdir(parents=True, exist_ok=True)
     binary = build_binary(ROOT, compare_dir / "target-head", args.profile)
-    head = render_all(binary, OUT_DIR / "head")
+    head = render_all(binary, OUT_DIR / "head", jobs=worker_count(args))
     base_hashes = {k: v["sha256"] for k, v in baseline["cases"].items()}
     head_hashes = {k: v["sha256"] for k, v in head.items()}
     diffs = differences(base_hashes, head_hashes)
@@ -244,6 +262,7 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 
 def cmd_time(args: argparse.Namespace) -> int:
+    assert worker_count(args) == 1, "time mode must render serially"
     known = [name for name, _, _ in CASES]
     for c in args.case or []:
         if c not in known:
@@ -299,9 +318,11 @@ def parse_args(argv: "list[str] | None" = None) -> argparse.Namespace:
     rec.add_argument("--ref", default="HEAD")
     rec.add_argument("--name", help="baseline name (default: the ref)")
     add_profile(rec)
+    cr.add_jobs_arg(rec)
     chk = sub.add_parser("check", help="compare HEAD's outputs with a baseline")
     chk.add_argument("--baseline", required=True)
     add_profile(chk)
+    cr.add_jobs_arg(chk)
     tm = sub.add_parser("time", help="median per-stage timings at HEAD")
     tm.add_argument("--runs", type=int, default=3)
     tm.add_argument("--case", action="append")

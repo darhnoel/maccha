@@ -119,8 +119,8 @@ mod tests {
     use fontdb::{FaceInfo, Language, Source};
 
     /// `(family, weight, glyph id)` of every glyph usvg laid out.
-    fn glyphs(svg: &str, options: &usvg::Options<'_>) -> Vec<(String, u16, u16)> {
-        fn walk(group: &usvg::Group, out: &mut Vec<(fontdb::ID, u16)>) {
+    fn glyphs(svg: &str, options: &usvg::Options<'_>) -> Vec<(String, u16, u32)> {
+        fn walk(group: &usvg::Group, out: &mut Vec<(fontdb::ID, u32)>) {
             for node in group.children() {
                 match node {
                     usvg::Node::Group(g) => walk(g, out),

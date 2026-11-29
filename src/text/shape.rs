@@ -1,4 +1,5 @@
-//! Shaping with rustybuzz: how wide a run is in one face.
+//! Shaping with HarfRust, the shaper usvg draws with: how wide a run is in
+//! one face.
 //!
 //! [`shape_width`] shapes a run with the face's default OpenType features
 //! (so Khmer coeng clusters, ligatures and kerning apply) and sums the glyph
@@ -9,7 +10,6 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use fontdb::{ID, Source};
-use rustybuzz::UnicodeBuffer;
 
 use crate::text::fonts::FontSet;
 use crate::text::width::fallback_text_width;
@@ -33,7 +33,7 @@ pub(crate) struct ShapeCache {
 }
 
 /// The advance width of `text` drawn with `face` at `font_size` px: the sum
-/// of rustybuzz's `x_advance` over the shaped glyphs, scaled by
+/// of HarfRust's `x_advance` over the shaped glyphs, scaled by
 /// `font_size / units_per_em`. A face that cannot be read or parsed measures
 /// with the calibrated fallback estimate.
 pub(crate) fn shape_width(fonts: &FontSet, face: ID, text: &str, font_size: f32) -> f32 {
@@ -53,7 +53,7 @@ pub(crate) fn shape_width(fonts: &FontSet, face: ID, text: &str, font_size: f32)
     // Shape without holding a lock: loading the face reads the set's lazy
     // databases.
     let width = face_bytes(fonts, face)
-        .and_then(|(bytes, index)| shape_units(bytes.as_ref().as_ref(), index, text))
+        .and_then(|(bytes, index)| shape_units(bytes, index, text))
         .map(|(advance, units_per_em)| advance as f32 * font_size / units_per_em as f32)
         .unwrap_or_else(|| fallback_text_width(text, font_size));
     if let Ok(mut map) = cache.widths.lock() {
@@ -65,19 +65,22 @@ pub(crate) fn shape_width(fonts: &FontSet, face: ID, text: &str, font_size: f32)
     width
 }
 
-/// Shape `text` with the face at `index` of `data`: the summed `x_advance`
-/// in font units, and the face's units per em.
-fn shape_units(data: &[u8], index: u32, text: &str) -> Option<(i64, i32)> {
-    let face = rustybuzz::Face::from_slice(data, index)?;
-    let units_per_em = face.units_per_em();
+/// Shape `text` left to right with the face at `index` of `bytes`, as usvg
+/// shapes a left-to-right run: the summed `x_advance` in font units, and the
+/// face's units per em.
+fn shape_units(bytes: FontBytes, index: u32, text: &str) -> Option<(i64, i32)> {
+    let font = harfrust::Font::new(bytes, index)?;
+    let units_per_em = i32::from(font.units_per_em());
     if units_per_em <= 0 {
         return None;
     }
-    let mut buffer = UnicodeBuffer::new();
+    let shaper = harfrust::ShaperFont::new(&font);
+    let mut buffer = harfrust::Buffer::new();
     buffer.push_str(text);
+    buffer.set_direction(harfrust::Direction::LeftToRight);
     buffer.guess_segment_properties();
-    let glyphs = rustybuzz::shape(&face, &[], buffer);
-    let advance = glyphs
+    harfrust::shape(&shaper, &mut buffer, harfrust::ShapeOptions::new()).ok()?;
+    let advance = buffer
         .glyph_positions()
         .iter()
         .map(|pos| i64::from(pos.x_advance))
@@ -117,16 +120,17 @@ mod tests {
 
     const KHMER_FONT: &str = "assets/fonts/NotoSansKhmer/NotoSansKhmer-Regular.ttf";
 
-    /// rustybuzz on the font file itself, with no FontSet involved.
+    /// HarfRust on the font file itself, with no FontSet involved.
     fn direct_width(path: &str, text: &str, font_size: f32) -> f32 {
         let data = std::fs::read(repo_path(path)).unwrap();
-        let face = rustybuzz::Face::from_slice(&data, 0).unwrap();
-        let mut buffer = UnicodeBuffer::new();
+        let font = harfrust::Font::new(data, 0).unwrap();
+        let shaper = harfrust::ShaperFont::new(&font);
+        let mut buffer = harfrust::Buffer::new();
         buffer.push_str(text);
         buffer.guess_segment_properties();
-        let glyphs = rustybuzz::shape(&face, &[], buffer);
-        let units: i32 = glyphs.glyph_positions().iter().map(|p| p.x_advance).sum();
-        units as f32 * font_size / face.units_per_em() as f32
+        harfrust::shape(&shaper, &mut buffer, harfrust::ShapeOptions::new()).unwrap();
+        let units: i32 = buffer.glyph_positions().iter().map(|p| p.x_advance).sum();
+        units as f32 * font_size / font.units_per_em() as f32
     }
 
     fn khmer_face(text: &str) -> ID {
@@ -138,7 +142,7 @@ mod tests {
     }
 
     #[test]
-    fn measure_matches_direct_rustybuzz() {
+    fn measure_matches_direct_harfrust() {
         let set = test_font_set();
         for text in ["ប្រព័ន្ធ", "អ្នកប្រើប្រាស់", "ពាក្យសម្ងាត់ ត្រឹមត្រូវ"]
         {

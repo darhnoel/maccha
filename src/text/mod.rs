@@ -17,7 +17,7 @@
 //!   clusters and UAX #14 line break opportunities.
 //! * `measure` and `shape`: [`measure_line`], the width of one line. ASCII
 //!   lines measure as they always have; other lines are shaped run by run
-//!   with rustybuzz.
+//!   with HarfRust, the shaper usvg draws with.
 //! * `wrap`: [`wrap`], line breaking for non-ASCII lines (ASCII lines keep
 //!   `width::wrap_line`'s word-then-char wrapper).
 

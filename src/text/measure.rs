@@ -7,7 +7,7 @@
 //!   table, else the calibrated estimate;
 //! * any other line, with U+200B removed and whitespace normalised as the SVG
 //!   draws it, is split into resolved runs ([`resolve_runs`]). A run with a
-//!   face is shaped with rustybuzz ([`shape_width`]); a run no face covers
+//!   face is shaped with HarfRust ([`shape_width`]); a run no face covers
 //!   costs one em per grapheme, its whitespace excluded.
 //!
 //! `fast_metrics` only changes ASCII lines. Measuring records no warnings;

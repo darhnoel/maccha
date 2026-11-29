@@ -1,12 +1,4 @@
 {
-  "exceptions": {
-    "src/layout/flowchart/edge_pipeline/port_refine.rs::refine_flowchart_ports_with_route_candidates": 222,
-    "src/layout/flowchart/edge_pipeline/routed_edges.rs::build_routed_edges": 890,
-    "src/layout/flowchart/manual_layout/mod.rs::assign_positions_manual": 518,
-    "src/layout/label_placement/center.rs::resolve_center_labels": 504,
-    "src/layout/label_placement/center_deoverlap.rs::deoverlap_flowchart_center_labels": 444,
-    "src/layout/label_placement/center_tighten.rs::tighten_center_label_gaps": 237,
-    "src/layout/routing/avoidance.rs::route_edge_with_avoidance": 598
-  },
+  "exceptions": {},
   "limit": 200
 }

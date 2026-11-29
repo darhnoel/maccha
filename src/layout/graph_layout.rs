@@ -1,7 +1,9 @@
+use super::flowchart::layered_engine::LayeredLayoutSnapshot;
+use super::flowchart::manual_layout::ManualLayoutRanks;
 use super::nodes::{build_node_layout, resolve_node_style, shape_size};
 use super::{
     FLOWCHART_EDGE_LABEL_WRAP_MAX_CHARS, FLOWCHART_EDGE_LABEL_WRAP_TRIGGER_CHARS, Layout,
-    LayoutStageMetrics, NodeLayout, STATE_MARKER_SIZE_SCALE, TextBlock,
+    LayoutStageMetrics, NodeLayout, STATE_MARKER_SIZE_SCALE, SubgraphAnchorInfo, TextBlock,
     apply_subgraph_anchor_sizes, apply_subgraph_anchors, apply_subgraph_direction_overrides,
     apply_subgraph_node_layout_passes, build_subgraph_layouts, flowchart, is_horizontal,
     mark_subgraph_anchor_nodes_hidden, measure_label, measure_label_with_font_size,
@@ -15,6 +17,25 @@ use crate::theme::Theme;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Instant;
 
+/// Edge labels measured once and reused by layout, routing and edge building.
+struct MeasuredEdgeLabels {
+    route: Vec<Option<TextBlock>>,
+    start: Vec<Option<TextBlock>>,
+    end: Vec<Option<TextBlock>>,
+}
+
+/// The read-only inputs of the layered node-placement engines.
+#[derive(Clone, Copy)]
+struct LayeredLayoutInputs<'a> {
+    graph: &'a Graph,
+    theme: &'a Theme,
+    config: &'a LayoutConfig,
+    layout_node_ids: &'a [String],
+    layout_set: &'a HashSet<String>,
+    layout_edges: &'a [crate::ir::Edge],
+    edge_route_labels: &'a [Option<TextBlock>],
+}
+
 pub(super) fn compute_flowchart_layout(
     graph: &Graph,
     theme: &Theme,
@@ -23,6 +44,121 @@ pub(super) fn compute_flowchart_layout(
 ) -> Layout {
     let mut effective_config = flowchart::policy::apply_initial_config_heuristics(graph, config);
     let tiny_graph = flowchart::policy::is_tiny_graph_layout(graph);
+    let mut nodes = measure_flowchart_nodes(graph, theme, &effective_config);
+
+    flowchart::policy::apply_measured_spacing_heuristics(
+        graph,
+        theme,
+        &mut effective_config,
+        &nodes,
+    );
+
+    let config = &effective_config;
+
+    let anchor_ids = mark_subgraph_anchor_nodes_hidden(graph, &mut nodes);
+    let mut anchor_info = apply_subgraph_anchor_sizes(graph, &mut nodes, theme, config);
+    let mut anchored_subgraph_nodes = anchored_subgraph_node_ids(graph, &anchor_info);
+
+    let anchored_indices: HashSet<usize> = anchor_info.values().map(|info| info.sub_idx).collect();
+    let edge_redirects =
+        subgraph_anchor_edge_redirects(graph, &nodes, &anchored_indices, &anchor_ids);
+    let layout_edges = redirect_layout_edges(graph, &edge_redirects);
+
+    let mut layout_node_ids = ordered_layout_node_ids(graph, &anchored_subgraph_nodes);
+    let mut layout_set: HashSet<String> = layout_node_ids.iter().cloned().collect();
+
+    if anchor_info.is_empty() {
+        anchor_info = apply_subgraph_anchor_sizes(graph, &mut nodes, theme, config);
+        anchored_subgraph_nodes.clear();
+        for info in anchor_info.values() {
+            if let Some(sub) = graph.subgraphs.get(info.sub_idx) {
+                anchored_subgraph_nodes.extend(sub.nodes.iter().cloned());
+            }
+        }
+        if !anchored_subgraph_nodes.is_empty() {
+            layout_node_ids.retain(|id| !anchored_subgraph_nodes.contains(id));
+        }
+        layout_set = layout_node_ids.iter().cloned().collect();
+    }
+
+    let edge_labels = measure_flowchart_edge_labels(graph, theme, config);
+
+    let mut label_dummy_ids: Vec<Option<String>> = vec![None; graph.edges.len()];
+    let layered_layout_started = Instant::now();
+    let (rank_info, layered_snapshot) = run_layered_layout(
+        &LayeredLayoutInputs {
+            graph,
+            theme,
+            config,
+            layout_node_ids: &layout_node_ids,
+            layout_set: &layout_set,
+            layout_edges: &layout_edges,
+            edge_route_labels: &edge_labels.route,
+        },
+        &mut nodes,
+        &mut label_dummy_ids,
+    );
+    if let Some(metrics) = stage_metrics.as_deref_mut() {
+        metrics.layered_layout_us = layered_layout_started.elapsed().as_micros();
+        metrics.layered_layout = Some(layered_snapshot);
+    }
+
+    // Opt-in aspect-ratio goal: fold over-wide flowcharts into serpentine
+    // bands before the downstream passes see the geometry. No-op unless
+    // `preferred_aspect_ratio` is set and the fold is scored as an
+    // improvement; the stretch pass in `apply_preferred_aspect_ratio_layout`
+    // remains the residual refiner either way.
+    let fold_outcome = flowchart::aspect_fold::apply_aspect_ratio_band_fold(
+        graph,
+        &rank_info,
+        &layout_edges,
+        &mut nodes,
+        config,
+    );
+
+    apply_flowchart_node_passes(
+        graph,
+        &mut nodes,
+        theme,
+        config,
+        &layout_edges,
+        (&anchored_indices, &anchor_info),
+        fold_outcome.is_some(),
+    );
+
+    let subgraphs = build_subgraph_layouts(graph, &nodes, theme, config);
+    apply_subgraph_anchors(graph, &subgraphs, &mut nodes);
+    #[cfg(debug_assertions)]
+    if graph.kind == crate::ir::DiagramKind::Flowchart {
+        let report = flowchart::stage_validation::validate_node_placement(graph, &nodes);
+        flowchart::stage_validation::debug_assert_structural("node-placement", report);
+    }
+
+    let edges = flowchart::edge_pipeline::build_routed_edges(
+        flowchart::edge_pipeline::RoutedEdgeBuildContext {
+            graph,
+            nodes: &nodes,
+            subgraphs: &subgraphs,
+            config,
+            layout_node_count: layout_node_ids.len(),
+            edge_route_labels: &edge_labels.route,
+            edge_start_labels: &edge_labels.start,
+            edge_end_labels: &edge_labels.end,
+            label_dummy_ids: &label_dummy_ids,
+            tiny_graph,
+            stage_metrics,
+        },
+    );
+
+    flowchart::finalize::finalize_graph_layout(graph, nodes, edges, subgraphs, theme, config)
+}
+
+/// Measures every node's label and builds its initial (unplaced) layout.
+fn measure_flowchart_nodes(
+    graph: &Graph,
+    theme: &Theme,
+    effective_config: &LayoutConfig,
+) -> BTreeMap<String, NodeLayout> {
     let mut nodes = BTreeMap::new();
     let measure_font_size = theme.font_size;
     let mut label_config = effective_config.clone();
@@ -40,7 +176,7 @@ pub(super) fn compute_flowchart_layout(
         );
         let label_empty = label.lines.len() == 1 && label.lines[0].trim().is_empty();
         let (mut width, mut height) =
-            shape_size(node.shape, &label, &effective_config, theme, graph.kind);
+            shape_size(node.shape, &label, effective_config, theme, graph.kind);
         if graph.kind == crate::ir::DiagramKind::State
             && label_empty
             && matches!(
@@ -73,43 +209,54 @@ pub(super) fn compute_flowchart_layout(
             build_node_layout(node, label, width, height, style, graph),
         );
     }
+    nodes
+}
 
-    flowchart::policy::apply_measured_spacing_heuristics(
-        graph,
-        theme,
-        &mut effective_config,
-        &nodes,
-    );
-
-    let config = &effective_config;
-
-    let anchor_ids = mark_subgraph_anchor_nodes_hidden(graph, &mut nodes);
-    let mut anchor_info = apply_subgraph_anchor_sizes(graph, &mut nodes, theme, config);
+/// The member nodes of every anchored subgraph.
+fn anchored_subgraph_node_ids(
+    graph: &Graph,
+    anchor_info: &HashMap<String, SubgraphAnchorInfo>,
+) -> HashSet<String> {
     let mut anchored_subgraph_nodes: HashSet<String> = HashSet::new();
     for info in anchor_info.values() {
         if let Some(sub) = graph.subgraphs.get(info.sub_idx) {
             anchored_subgraph_nodes.extend(sub.nodes.iter().cloned());
         }
     }
+    anchored_subgraph_nodes
+}
 
-    let anchored_indices: HashSet<usize> = anchor_info.values().map(|info| info.sub_idx).collect();
+/// Maps the anchor node of each non-anchored subgraph to the child that edges
+/// to it should attach to instead.
+fn subgraph_anchor_edge_redirects(
+    graph: &Graph,
+    nodes: &BTreeMap<String, NodeLayout>,
+    anchored_indices: &HashSet<usize>,
+    anchor_ids: &HashSet<String>,
+) -> HashMap<String, String> {
     let mut edge_redirects: HashMap<String, String> = HashMap::new();
     if !graph.subgraphs.is_empty() {
         for (idx, sub) in graph.subgraphs.iter().enumerate() {
-            let Some(anchor_id) = subgraph_anchor_id(sub, &nodes) else {
+            let Some(anchor_id) = subgraph_anchor_id(sub, nodes) else {
                 continue;
             };
             if anchored_indices.contains(&idx) {
                 continue;
             }
-            if let Some(anchor_child) = pick_subgraph_anchor_child(sub, graph, &anchor_ids)
+            if let Some(anchor_child) = pick_subgraph_anchor_child(sub, graph, anchor_ids)
                 && anchor_child != anchor_id
             {
                 edge_redirects.insert(anchor_id.to_string(), anchor_child);
             }
         }
     }
+    edge_redirects
+}
 
+fn redirect_layout_edges(
+    graph: &Graph,
+    edge_redirects: &HashMap<String, String>,
+) -> Vec<crate::ir::Edge> {
     let mut layout_edges: Vec<crate::ir::Edge> = Vec::with_capacity(graph.edges.len());
     for edge in &graph.edges {
         let mut layout_edge = edge.clone();
@@ -121,7 +268,14 @@ pub(super) fn compute_flowchart_layout(
         }
         layout_edges.push(layout_edge);
     }
+    layout_edges
+}
 
+/// Node ids in declaration order (ties by id), minus anchored subgraph members.
+fn ordered_layout_node_ids(
+    graph: &Graph,
+    anchored_subgraph_nodes: &HashSet<String>,
+) -> Vec<String> {
     let mut layout_node_ids: Vec<String> = graph.nodes.keys().cloned().collect();
     layout_node_ids.sort_by(|a, b| {
         graph
@@ -135,23 +289,16 @@ pub(super) fn compute_flowchart_layout(
     if !anchored_subgraph_nodes.is_empty() {
         layout_node_ids.retain(|id| !anchored_subgraph_nodes.contains(id));
     }
-    let mut layout_set: HashSet<String> = layout_node_ids.iter().cloned().collect();
+    layout_node_ids
+}
 
-    if anchor_info.is_empty() {
-        anchor_info = apply_subgraph_anchor_sizes(graph, &mut nodes, theme, config);
-        anchored_subgraph_nodes.clear();
-        for info in anchor_info.values() {
-            if let Some(sub) = graph.subgraphs.get(info.sub_idx) {
-                anchored_subgraph_nodes.extend(sub.nodes.iter().cloned());
-            }
-        }
-        if !anchored_subgraph_nodes.is_empty() {
-            layout_node_ids.retain(|id| !anchored_subgraph_nodes.contains(id));
-        }
-        layout_set = layout_node_ids.iter().cloned().collect();
-    }
-
-    // Pre-measure all edge labels once (reused across layout, routing, and edge construction).
+/// Pre-measures all edge labels once (reused across layout, routing, and edge
+/// construction).
+fn measure_flowchart_edge_labels(
+    graph: &Graph,
+    theme: &Theme,
+    config: &LayoutConfig,
+) -> MeasuredEdgeLabels {
     let measure_edge_field = |field: &Option<String>| -> Option<TextBlock> {
         field.as_ref().map(|label| {
             let label_text = if graph.kind == crate::ir::DiagramKind::Requirement {
@@ -197,28 +344,48 @@ pub(super) fn compute_flowchart_layout(
         .iter()
         .map(|e| measure_edge_field(&e.end_label))
         .collect();
+    MeasuredEdgeLabels {
+        route: edge_route_labels,
+        start: edge_start_labels,
+        end: edge_end_labels,
+    }
+}
 
-    let mut label_dummy_ids: Vec<Option<String>> = vec![None; graph.edges.len()];
-    let layered_layout_started = Instant::now();
-    let (rank_info, layered_snapshot) = match config.flowchart.engine {
+/// Places the nodes with the configured layered engine and returns its ranks
+/// and snapshot.
+fn run_layered_layout(
+    inputs: &LayeredLayoutInputs<'_>,
+    nodes: &mut BTreeMap<String, NodeLayout>,
+    label_dummy_ids: &mut Vec<Option<String>>,
+) -> (ManualLayoutRanks, LayeredLayoutSnapshot) {
+    let LayeredLayoutInputs {
+        graph,
+        theme,
+        config,
+        layout_node_ids,
+        layout_set,
+        layout_edges,
+        edge_route_labels,
+    } = *inputs;
+    match config.flowchart.engine {
         FlowchartLayoutEngine::Current => {
             let rank_info = flowchart::manual_layout::assign_positions_manual(
                 graph,
-                &layout_node_ids,
-                &layout_set,
-                &mut nodes,
+                layout_node_ids,
+                layout_set,
+                nodes,
                 config,
-                &layout_edges,
+                layout_edges,
                 theme,
-                &edge_route_labels,
-                &mut label_dummy_ids,
+                edge_route_labels,
+                label_dummy_ids,
             );
             let snapshot = flowchart::layered_engine::LayeredLayoutSnapshot::from_stage(
                 FlowchartLayoutEngine::Current,
                 FlowchartLayoutEngine::Current,
                 graph.direction,
-                &nodes,
-                &layout_edges,
+                nodes,
+                layout_edges,
                 &rank_info,
             );
             (rank_info, snapshot)
@@ -226,163 +393,146 @@ pub(super) fn compute_flowchart_layout(
         FlowchartLayoutEngine::Dagre => {
             let rank_info = flowchart::manual_layout::assign_positions_manual(
                 graph,
-                &layout_node_ids,
-                &layout_set,
-                &mut nodes,
+                layout_node_ids,
+                layout_set,
+                nodes,
                 config,
-                &layout_edges,
+                layout_edges,
                 theme,
-                &edge_route_labels,
-                &mut label_dummy_ids,
+                edge_route_labels,
+                label_dummy_ids,
             );
             let snapshot = flowchart::layered_engine::LayeredLayoutSnapshot::from_stage(
                 FlowchartLayoutEngine::Dagre,
                 FlowchartLayoutEngine::Dagre,
                 graph.direction,
-                &nodes,
-                &layout_edges,
+                nodes,
+                layout_edges,
                 &rank_info,
             );
             (rank_info, snapshot)
         }
-        FlowchartLayoutEngine::Auto => {
-            let mut current_nodes = nodes.clone();
-            let mut current_label_dummy_ids = vec![None; graph.edges.len()];
-            let mut current_config = config.clone();
-            current_config.flowchart.engine = FlowchartLayoutEngine::Current;
-            let current_rank_info = flowchart::manual_layout::assign_positions_manual(
-                graph,
-                &layout_node_ids,
-                &layout_set,
-                &mut current_nodes,
-                &current_config,
-                &layout_edges,
-                theme,
-                &edge_route_labels,
-                &mut current_label_dummy_ids,
-            );
-            let current_snapshot = flowchart::layered_engine::LayeredLayoutSnapshot::from_stage(
-                FlowchartLayoutEngine::Auto,
-                FlowchartLayoutEngine::Current,
-                graph.direction,
-                &current_nodes,
-                &layout_edges,
-                &current_rank_info,
-            );
-
-            let candidate_rank_info = flowchart::manual_layout::assign_positions_manual(
-                graph,
-                &layout_node_ids,
-                &layout_set,
-                &mut nodes,
-                config,
-                &layout_edges,
-                theme,
-                &edge_route_labels,
-                &mut label_dummy_ids,
-            );
-            let candidate_snapshot = flowchart::layered_engine::LayeredLayoutSnapshot::from_stage(
-                FlowchartLayoutEngine::Auto,
-                FlowchartLayoutEngine::Dagre,
-                graph.direction,
-                &nodes,
-                &layout_edges,
-                &candidate_rank_info,
-            );
-            if flowchart::layered_engine::candidate_preferred(
-                &current_snapshot,
-                &candidate_snapshot,
-            ) {
-                (candidate_rank_info, candidate_snapshot)
-            } else {
-                nodes = current_nodes;
-                label_dummy_ids = current_label_dummy_ids;
-                (current_rank_info, current_snapshot)
-            }
-        }
-    };
-    if let Some(metrics) = stage_metrics.as_deref_mut() {
-        metrics.layered_layout_us = layered_layout_started.elapsed().as_micros();
-        metrics.layered_layout = Some(layered_snapshot);
+        FlowchartLayoutEngine::Auto => run_auto_layered_layout(inputs, nodes, label_dummy_ids),
     }
+}
 
-    // Opt-in aspect-ratio goal: fold over-wide flowcharts into serpentine
-    // bands before the downstream passes see the geometry. No-op unless
-    // `preferred_aspect_ratio` is set and the fold is scored as an
-    // improvement; the stretch pass in `apply_preferred_aspect_ratio_layout`
-    // remains the residual refiner either way.
-    let fold_outcome = flowchart::aspect_fold::apply_aspect_ratio_band_fold(
+/// The `Auto` engine: runs the current engine on a copy, then the candidate
+/// in place, and keeps the candidate only when it is preferred (otherwise the
+/// copy's nodes and label dummies replace the candidate's).
+fn run_auto_layered_layout(
+    inputs: &LayeredLayoutInputs<'_>,
+    nodes: &mut BTreeMap<String, NodeLayout>,
+    label_dummy_ids: &mut Vec<Option<String>>,
+) -> (ManualLayoutRanks, LayeredLayoutSnapshot) {
+    let LayeredLayoutInputs {
         graph,
-        &rank_info,
-        &layout_edges,
-        &mut nodes,
+        theme,
         config,
+        layout_node_ids,
+        layout_set,
+        layout_edges,
+        edge_route_labels,
+    } = *inputs;
+    let mut current_nodes = nodes.clone();
+    let mut current_label_dummy_ids = vec![None; graph.edges.len()];
+    let mut current_config = config.clone();
+    current_config.flowchart.engine = FlowchartLayoutEngine::Current;
+    let current_rank_info = flowchart::manual_layout::assign_positions_manual(
+        graph,
+        layout_node_ids,
+        layout_set,
+        &mut current_nodes,
+        &current_config,
+        layout_edges,
+        theme,
+        edge_route_labels,
+        &mut current_label_dummy_ids,
+    );
+    let current_snapshot = flowchart::layered_engine::LayeredLayoutSnapshot::from_stage(
+        FlowchartLayoutEngine::Auto,
+        FlowchartLayoutEngine::Current,
+        graph.direction,
+        &current_nodes,
+        layout_edges,
+        &current_rank_info,
     );
 
-    apply_subgraph_node_layout_passes(graph, &mut nodes, config, &anchored_indices, &anchor_info);
-
-    flowchart::subgraph_spacing::apply_flowchart_node_layout_cleanup(
-        graph, &mut nodes, theme, config,
+    let candidate_rank_info = flowchart::manual_layout::assign_positions_manual(
+        graph,
+        layout_node_ids,
+        layout_set,
+        nodes,
+        config,
+        layout_edges,
+        theme,
+        edge_route_labels,
+        label_dummy_ids,
     );
+    let candidate_snapshot = flowchart::layered_engine::LayeredLayoutSnapshot::from_stage(
+        FlowchartLayoutEngine::Auto,
+        FlowchartLayoutEngine::Dagre,
+        graph.direction,
+        nodes,
+        layout_edges,
+        &candidate_rank_info,
+    );
+    if flowchart::layered_engine::candidate_preferred(&current_snapshot, &candidate_snapshot) {
+        (candidate_rank_info, candidate_snapshot)
+    } else {
+        *nodes = current_nodes;
+        *label_dummy_ids = current_label_dummy_ids;
+        (current_rank_info, current_snapshot)
+    }
+}
+
+/// The node passes between the layered layout and subgraph materialisation:
+/// subgraph passes, cleanup, visual objectives, direction overrides, spacing
+/// and eviction, then the state-diagram fix-ups. `anchors` is
+/// `(anchored_indices, anchor_info)`.
+fn apply_flowchart_node_passes(
+    graph: &Graph,
+    nodes: &mut BTreeMap<String, NodeLayout>,
+    theme: &Theme,
+    config: &LayoutConfig,
+    layout_edges: &[crate::ir::Edge],
+    anchors: (&HashSet<usize>, &HashMap<String, SubgraphAnchorInfo>),
+    fold_applied: bool,
+) {
+    let (anchored_indices, anchor_info) = anchors;
+    apply_subgraph_node_layout_passes(graph, nodes, config, anchored_indices, anchor_info);
+
+    flowchart::subgraph_spacing::apply_flowchart_node_layout_cleanup(graph, nodes, theme, config);
     flowchart::objectives::apply_visual_objectives(
         graph,
-        &layout_edges,
-        &mut nodes,
+        layout_edges,
+        nodes,
         theme,
-        &effective_config,
-        fold_outcome.is_some(),
+        config,
+        fold_applied,
     );
-    apply_subgraph_direction_overrides(graph, &mut nodes, config, &anchored_indices);
+    apply_subgraph_direction_overrides(graph, nodes, config, anchored_indices);
     // Objective and direction passes can shift whole top-level groups after the
     // initial subgraph cleanup. Re-apply the non-overlap spacing constraints
     // before subgraph boxes are materialized so dense cross-subgraph flowcharts
     // keep sibling regions visually distinct.
-    flowchart::subgraph_spacing::enforce_top_level_subgraph_gap(graph, &mut nodes, theme, config);
-    flowchart::subgraph_spacing::separate_sibling_subgraphs(graph, &mut nodes, theme, config);
+    flowchart::subgraph_spacing::enforce_top_level_subgraph_gap(graph, nodes, theme, config);
+    flowchart::subgraph_spacing::separate_sibling_subgraphs(graph, nodes, theme, config);
     // Visual-objective and gap passes can pull free nodes back inside
     // subgraph boxes; evict again right before boxes are materialized.
-    flowchart::subgraph_spacing::evict_non_member_nodes_from_subgraphs(
-        graph, &mut nodes, theme, config,
-    );
-    flowchart::subgraph_spacing::debug_assert_flowchart_node_layout_invariants(graph, &nodes);
+    flowchart::subgraph_spacing::evict_non_member_nodes_from_subgraphs(graph, nodes, theme, config);
+    flowchart::subgraph_spacing::debug_assert_flowchart_node_layout_invariants(graph, nodes);
 
     // For state diagrams, push non-member nodes outside subgraph bounds
     if graph.kind == crate::ir::DiagramKind::State && !graph.subgraphs.is_empty() {
-        push_non_members_out_of_subgraphs(graph, &mut nodes, theme, config);
+        push_non_members_out_of_subgraphs(graph, nodes, theme, config);
     }
 
     // State diagrams can leave a terminal/start pseudostate marker sitting on
     // top of a real state when a cyclic predecessor and a tall composite
     // sibling compress its rank. Nudge any visible marker clear of overlaps.
     if graph.kind == crate::ir::DiagramKind::State {
-        separate_state_pseudostate_markers(graph, &mut nodes, config);
+        separate_state_pseudostate_markers(graph, nodes, config);
     }
-
-    let subgraphs = build_subgraph_layouts(graph, &nodes, theme, config);
-    apply_subgraph_anchors(graph, &subgraphs, &mut nodes);
-    #[cfg(debug_assertions)]
-    if graph.kind == crate::ir::DiagramKind::Flowchart {
-        let report = flowchart::stage_validation::validate_node_placement(graph, &nodes);
-        flowchart::stage_validation::debug_assert_structural("node-placement", report);
-    }
-
-    let edges = flowchart::edge_pipeline::build_routed_edges(
-        flowchart::edge_pipeline::RoutedEdgeBuildContext {
-            graph,
-            nodes: &nodes,
-            subgraphs: &subgraphs,
-            config,
-            layout_node_count: layout_node_ids.len(),
-            edge_route_labels: &edge_route_labels,
-            edge_start_labels: &edge_start_labels,
-            edge_end_labels: &edge_end_labels,
-            label_dummy_ids: &label_dummy_ids,
-            tiny_graph,
-            stage_metrics,
-        },
-    );
-
-    flowchart::finalize::finalize_graph_layout(graph, nodes, edges, subgraphs, theme, config)
 }
 
 pub(super) fn assign_positions(

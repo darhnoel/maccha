@@ -1,10 +1,17 @@
 [workspace]
 members = ["crates/mmdr", "crates/mermaidrs-py"]
+# Building the whole workspace (`--workspace`) needs a Python 3 interpreter,
+# because `crates/mermaidrs-py` uses pyo3. `cargo install mmdr` and
+# `-p mermaidrs` do not, so the default members leave it out.
 default-members = [".", "crates/mmdr"]
+
+# One version for the library, the CLI and the Python package.
+[workspace.package]
+version = "0.1.0"
 
 [package]
 name = "mermaidrs"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 description = "Fast Mermaid diagram renderer in pure Rust - 23 diagram types, no browser"
 license = "MIT"

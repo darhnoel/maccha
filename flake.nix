@@ -19,7 +19,7 @@
         cargoToml = builtins.fromTOML (builtins.readFile ./Cargo.toml);
         mmdr = pkgs.rustPlatform.buildRustPackage {
           pname = "mermaidrs";
-          version = cargoToml.package.version;
+          version = cargoToml.workspace.package.version;
           src = ./.;
           cargoLock.lockFile = ./Cargo.lock;
           nativeBuildInputs = [ pkgs.pkg-config ];

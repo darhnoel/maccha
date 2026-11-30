@@ -1,6 +1,6 @@
 [package]
 name = "mermaidrs-py"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 description = "Python bindings for mermaidrs (PyO3, abi3-py39)"
 license = "MIT"
@@ -12,7 +12,9 @@ crate-type = ["cdylib"]
 
 [features]
 # Set by maturin (see pyproject.toml). Off for a plain `cargo build`, so the
-# workspace links against libpython and `cargo test --workspace` still works.
+# crate links against libpython. Building the whole workspace (`--workspace`)
+# therefore needs a Python 3 interpreter; `cargo install mmdr` and
+# `-p mermaidrs` do not, because this crate is not a default member.
 extension-module = ["pyo3/extension-module"]
 # Adds `_debug_panic()` so a test can check that a Rust panic becomes
 # `RenderError`. Never enabled in a published wheel.

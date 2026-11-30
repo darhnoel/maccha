@@ -75,6 +75,16 @@ let png = render_png("flowchart LR; A-->B", RenderOptions::default(), PngOptions
 | `bundled-fonts` | yes | Noto Sans Khmer, so Khmer renders with no font installed |
 | `scene` | no | `render_scene`: vector drawing commands for native/GPU painters |
 
+## Use from Python
+
+After the first release (nothing is on PyPI yet), `pip install mermaidrs` gives you the same renderer with no Rust needed ([details](python/README.md)):
+
+```python
+import mermaidrs
+svg = mermaidrs.render_svg("flowchart LR; A-->B")           # str
+png = mermaidrs.render_png("flowchart LR; A-->B", scale=2)  # bytes
+```
+
 ## Speed
 
 ![Time to render one diagram with mermaid-cli, the original mermaid-rs-renderer and mermaidrs](docs/benchmarks/compare.png)

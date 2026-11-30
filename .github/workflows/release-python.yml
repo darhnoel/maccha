@@ -1,0 +1,155 @@
+# Build the `mermaidrs` Python wheels and publish them to PyPI.
+#
+# One wheel per platform, not one per Python version: `mermaidrs-py` enables
+# pyo3's `abi3-py39`, so a single wheel works on every Python from 3.9 up.
+# The Noto Sans Khmer font is compiled into the binary, so a wheel is
+# self-contained.
+#
+# Publishing is gated twice: the tag must be `py-v*`, AND the repository
+# variable PYPI_ENABLED must be `true`. The owner sets that variable only
+# after creating the PyPI project and its trusted publisher (docs/release.md),
+# so a tag pushed before then builds and tests the wheels but publishes nothing.
+name: release-python
+
+on:
+  push:
+    tags: ["py-v*"]
+  workflow_dispatch:      # build and check the wheels without tagging
+
+permissions:
+  contents: read
+
+jobs:
+  verify-version:
+    # Only a tag run publishes, so only a tag run is checked: `py-vX.Y.Z` must
+    # name the version in `[workspace.package]` of the root Cargo.toml, and the
+    # tagged commit must be on master.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tag matches the workspace version, and the commit is on master
+        if: startsWith(github.ref, 'refs/tags/py-v')
+        run: |
+          python3 - <<'PY'
+          import os, tomllib
+          with open("Cargo.toml", "rb") as f:
+              version = tomllib.load(f)["workspace"]["package"]["version"]
+          tag = os.environ["GITHUB_REF_NAME"].removeprefix("py-v")
+          if tag != version:
+              raise SystemExit(f"Tag version ({tag}) does not match Cargo.toml version ({version})")
+          PY
+          git fetch --no-tags origin master
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/master
+
+  wheels:
+    name: ${{ matrix.name }}
+    needs: [verify-version]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: manylinux-x86_64,  os: ubuntu-latest,    target: x86_64-unknown-linux-gnu,  manylinux: auto,          smoke_python: "3.9" }
+          # A native arm runner, so the wheel is smoke-tested and not only
+          # cross-compiled.
+          - { name: manylinux-aarch64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, manylinux: auto,          smoke_python: "3.12" }
+          # Built here, tested in an Alpine container (the runner is glibc).
+          - { name: musllinux-x86_64,  os: ubuntu-latest,    target: x86_64-unknown-linux-musl, manylinux: musllinux_1_2, smoke_python: "" }
+          - { name: macos-arm64,       os: macos-latest,     target: aarch64-apple-darwin,      manylinux: auto,          smoke_python: "3.9" }
+          # macos-15-intel, not macos-13: the macOS 13 image was retired, and a
+          # job asking for it is never assigned a runner. It queues until the
+          # workflow is cancelled rather than failing.
+          - { name: macos-x86_64,      os: macos-15-intel,   target: x86_64-apple-darwin,       manylinux: auto,          smoke_python: "3.9" }
+          - { name: windows-x64,       os: windows-latest,   target: x86_64-pc-windows-msvc,    manylinux: auto,          smoke_python: "3.9" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          args: --release --locked --out dist
+          # Oldest manylinux the toolchain supports, so the wheel installs on
+          # distributions older than the builder. Linux targets only.
+          manylinux: ${{ matrix.manylinux }}
+
+      - name: Check the wheel carries the font license
+        shell: bash
+        run: |
+          python -m zipfile -l dist/*.whl | tee wheel-files.txt
+          grep -q 'NotoSansKhmer.*OFL.txt' wheel-files.txt
+
+      # A wheel that builds but cannot render is worse than no wheel: the
+      # failure lands on someone's first run. Install the built artifact into a
+      # fresh venv and render something.
+      - uses: actions/setup-python@v5
+        if: matrix.smoke_python != ''
+        with:
+          python-version: ${{ matrix.smoke_python }}
+      - name: Smoke test (fresh venv)
+        if: matrix.smoke_python != ''
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/smoke"
+          PY="$RUNNER_TEMP/smoke/bin/python"
+          [ -x "$PY" ] || PY="$RUNNER_TEMP/smoke/Scripts/python.exe"
+          "$PY" -m pip install dist/*.whl
+          # From another directory, so `import mermaidrs` cannot pick up the
+          # source tree in `python/`.
+          cd "$RUNNER_TEMP"
+          "$PY" "$GITHUB_WORKSPACE/python/tests/smoke_wheel.py"
+      - name: Smoke test (Alpine container)
+        if: matrix.smoke_python == ''
+        run: |
+          docker run --rm -v "$PWD:/src:ro" python:3.12-alpine sh -ec '
+            python -m venv /smoke
+            /smoke/bin/pip install /src/dist/*.whl
+            cd /tmp
+            /smoke/bin/python /src/python/tests/smoke_wheel.py
+          '
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-${{ matrix.name }}
+          path: dist
+
+  sdist:
+    needs: [verify-version]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-sdist
+          path: dist
+
+  publish:
+    needs: [wheels, sdist]
+    # Both conditions: a `py-v*` tag, and the owner's switch (see the header).
+    if: startsWith(github.ref, 'refs/tags/py-v') && vars.PYPI_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write        # trusted publishing: no API token to leak
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wheels-*
+          merge-multiple: true
+          path: dist
+      # Not `maturin upload`: it authenticates with a username/password or
+      # MATURIN_PYPI_TOKEN and has no OIDC support, so it would ignore the
+      # id-token permission above. This is the action that exchanges the OIDC
+      # token with PyPI.
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true

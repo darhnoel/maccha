@@ -5,14 +5,14 @@ build-backend = "maturin"
 [project]
 name = "mermaidrs"
 description = "Fast Mermaid diagram renderer in pure Rust - 23 diagram types, no browser"
-readme = "README.md"
+readme = "python/README.md"
 requires-python = ">=3.9"
 # mermaidrs' own code is MIT. The Noto Sans Khmer font compiled into the wheel
 # is OFL-licensed, and its license must travel with every wheel.
 license = "MIT"
 license-files = ["LICENSE", "assets/fonts/NotoSansKhmer/OFL.txt"]
-# The version is read from crates/mermaidrs-py/Cargo.toml, which must equal the
-# root Cargo.toml (python/tests/test_import.py checks it).
+# The version comes from `[workspace.package]` in the root Cargo.toml, which the
+# binding crate inherits (python/tests/test_import.py checks it).
 dynamic = ["version"]
 # One abi3-py39 wheel per platform serves every version listed.
 classifiers = [
@@ -26,6 +26,16 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Topic :: Multimedia :: Graphics",
 ]
+
+[project.optional-dependencies]
+test = [
+    "pytest",
+    "tomli; python_version < '3.11'",
+]
+
+[project.urls]
+Repository = "https://github.com/darhnoel/mermaid-rs"
+Homepage = "https://github.com/darhnoel/mermaid-rs"
 
 [tool.maturin]
 manifest-path = "crates/mermaidrs-py/Cargo.toml"

@@ -1,6 +1,6 @@
 [package]
 name = "mmdr"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 description = "Fast Mermaid diagram renderer CLI - SVG and PNG output, no browser"
 license = "MIT"

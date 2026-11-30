@@ -22,12 +22,12 @@ use std::path::{Path, PathBuf};
 
 mod common;
 
-use mermaidrs::__internal::config::LayoutConfig;
-use mermaidrs::__internal::ir::{DiagramKind, Graph};
-use mermaidrs::__internal::layout::compute_layout;
-use mermaidrs::__internal::parser::parse_mermaid;
-use mermaidrs::__internal::render::render_svg;
-use mermaidrs::__internal::theme::Theme;
+use maccha::__internal::config::LayoutConfig;
+use maccha::__internal::ir::{DiagramKind, Graph};
+use maccha::__internal::layout::compute_layout;
+use maccha::__internal::parser::parse_mermaid;
+use maccha::__internal::render::render_svg;
+use maccha::__internal::theme::Theme;
 
 /// A single correctness finding for one fixture.
 #[derive(Debug, Clone)]
@@ -331,7 +331,7 @@ fn text_contains_label(
 
 /// Nodes represented entirely by glyph geometry do not contribute visible
 /// text and therefore must not participate in label-parity checks.
-fn is_non_text_node(node: &mermaidrs::__internal::ir::Node) -> bool {
+fn is_non_text_node(node: &maccha::__internal::ir::Node) -> bool {
     let id = node.id.as_str();
     id.starts_with("__start_")
         || id.starts_with("__end_")
@@ -339,7 +339,7 @@ fn is_non_text_node(node: &mermaidrs::__internal::ir::Node) -> bool {
         || id == "__start_root__"
         || id == "__end_root__"
         || (id.starts_with("__") && id.ends_with("__"))
-        || node.shape == mermaidrs::__internal::ir::NodeShape::ForkJoin
+        || node.shape == maccha::__internal::ir::NodeShape::ForkJoin
 }
 
 /// Check that every node label and edge label appears in the rendered text.
@@ -562,7 +562,7 @@ fn viewbox_check_flags_nonpositive_size() {
 
 #[test]
 fn synthetic_state_nodes_are_excluded() {
-    let graph = mermaidrs::__internal::parse_mermaid(
+    let graph = maccha::__internal::parse_mermaid(
         "stateDiagram-v2\nstate Fork <<fork>>\nstate Active\n[*] --> Active",
     )
     .unwrap()

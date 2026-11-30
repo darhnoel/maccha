@@ -5,11 +5,11 @@
 use std::fs;
 use std::path::PathBuf;
 
-use mermaidrs::__internal::config::{load_config_with_theme, merge_init_config};
-use mermaidrs::__internal::layout::compute_layout;
-use mermaidrs::__internal::parse_mermaid;
-use mermaidrs::__internal::render::{render_svg_with_dimensions, write_output_png};
-use mermaidrs::{Error, PngOptions, RenderOptions, Theme, render_png};
+use maccha::__internal::config::{load_config_with_theme, merge_init_config};
+use maccha::__internal::layout::compute_layout;
+use maccha::__internal::parse_mermaid;
+use maccha::__internal::render::{render_svg_with_dimensions, write_output_png};
+use maccha::{Error, PngOptions, RenderOptions, Theme, render_png};
 
 const DARK_INIT: &str = "%%{init: {\"theme\": \"dark\"}}%%\nflowchart LR\n  A[Start] --> B[End]\n";
 

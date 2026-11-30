@@ -183,7 +183,7 @@ def build_probe(tree: Path, target_dir: Path, profile: str = DEFAULT_PROFILE) ->
     dest.parent.mkdir(exist_ok=True)
     shutil.copyfile(PROBE_SRC, dest)
     try:
-        cr.cargo_build(tree, target_dir, "-p", "mermaidrs", "--example", "perf_probe", profile=profile)
+        cr.cargo_build(tree, target_dir, "-p", "maccha", "--example", "perf_probe", profile=profile)
     finally:
         dest.unlink(missing_ok=True)
     return probe_path(target_dir, profile)

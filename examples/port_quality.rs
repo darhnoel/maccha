@@ -1,10 +1,10 @@
 use std::path::{Path, PathBuf};
 
-use mermaidrs::__internal::layout::{
+use maccha::__internal::layout::{
     EdgeLayout, FlowchartQualityMetrics, NodeLayout, flowchart_quality_metrics,
 };
-use mermaidrs::__internal::{DiagramKind, NodeShape, compute_layout, parse_mermaid};
-use mermaidrs::{LayoutConfig, Theme};
+use maccha::__internal::{DiagramKind, NodeShape, compute_layout, parse_mermaid};
+use maccha::{LayoutConfig, Theme};
 use serde::Serialize;
 
 #[derive(Default, Serialize)]

@@ -1,6 +1,6 @@
 # Text pipeline
 
-How `mermaidrs` measures, wraps and draws text that is not plain ASCII:
+How `maccha` measures, wraps and draws text that is not plain ASCII:
 Khmer, Thai, Japanese, Chinese, Korean and any mix of them with Latin.
 
 A line that is entirely ASCII never enters this pipeline. It takes the
@@ -238,8 +238,8 @@ For library callers:
 ```rust
 use std::sync::Arc;
 
-use mermaidrs::text::FontSet;
-use mermaidrs::{RenderOptions, render_with_warnings};
+use maccha::text::FontSet;
+use maccha::{RenderOptions, render_with_warnings};
 
 fn main() -> anyhow::Result<()> {
     let fonts = Arc::new(
@@ -257,33 +257,33 @@ fn main() -> anyhow::Result<()> {
 }
 ```
 
-`mermaidrs::text` exposes `FontSet`, `FontSetBuilder` and
+`maccha::text` exposes `FontSet`, `FontSetBuilder` and
 `with_font_set(fonts, f)`, which runs any code with a font set as the current
 one (it also returns the warnings recorded inside). The lower-level helpers
 `measure_line(fonts, line, size, family, weight, fast)`, `wrap(..)` and
 `resolve_fonts_for(fonts, text, family, weight) -> Vec<TextRun>` give tools the
 same widths, line breaks and runs the renderer uses (`wrap` breaks ASCII lines
 with the renderer's ASCII wrapper too). They are not part of the supported
-API: they live in the hidden `mermaidrs::__internal::text` module and may
-change in any release. `write_output_png` (`mermaidrs::__internal`)
+API: they live in the hidden `maccha::__internal::text` module and may
+change in any release. `write_output_png` (`maccha::__internal`)
 rasterizes with the current `with_font_set` scope's set, or the default set
 outside a scope.
 
 ## Rasterizing the SVG yourself
 
-If you render the SVG with `mermaidrs` and rasterize it yourself, do not
+If you render the SVG with `maccha` and rasterize it yourself, do not
 use `usvg::Options::default()`: its font fallback takes the first face in
 the database that has a char, which on macOS is `.LastResort` (a box for
 every codepoint). Take the options from the font set that rendered the SVG
 instead. `FontSet::usvg_options` needs the `png` or `scene` feature (`png`
-is on by default). Use the re-exported `mermaidrs::usvg` rather than a
+is on by default). Use the re-exported `maccha::usvg` rather than a
 `usvg` you pin yourself, so the options type is the one the set returns:
 
 ```rust
 use std::sync::Arc;
 
-use mermaidrs::text::FontSet;
-use mermaidrs::{RenderOptions, render_with_options, usvg};
+use maccha::text::FontSet;
+use maccha::{RenderOptions, render_with_options, usvg};
 
 fn main() -> anyhow::Result<()> {
     let fonts = FontSet::default_set();

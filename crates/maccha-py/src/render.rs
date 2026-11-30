@@ -2,9 +2,9 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use mermaidrs::__internal::config::{load_config_from_str, load_config_with_theme};
-use mermaidrs::text::with_font_set;
-use mermaidrs::{PngOptions, RenderOptions, RenderWarning};
+use maccha::__internal::config::{load_config_from_str, load_config_with_theme};
+use maccha::text::with_font_set;
+use maccha::{PngOptions, RenderOptions, RenderWarning};
 
 use crate::errors::Failure;
 use crate::fonts::OwnedFonts;
@@ -35,7 +35,7 @@ pub(crate) fn guarded<T>(f: impl FnOnce() -> Result<T, Failure>) -> Result<T, Fa
 /// own `%%{init}%%` (which the render merges on top).
 fn options(
     request: &Request,
-    fonts: std::sync::Arc<mermaidrs::text::FontSet>,
+    fonts: std::sync::Arc<maccha::text::FontSet>,
 ) -> Result<RenderOptions, Failure> {
     let theme = request.theme.as_deref();
     let config = match &request.config_json {
@@ -65,9 +65,8 @@ fn warnings(found: Vec<RenderWarning>) -> Warnings {
 pub(crate) fn svg(mut request: Request) -> Result<(String, Warnings), Failure> {
     let fonts = OwnedFonts::into_set(request.fonts.take());
     let options = options(&request, fonts.clone())?;
-    let (result, found) = with_font_set(fonts, || {
-        mermaidrs::render_with_options(&request.src, options)
-    });
+    let (result, found) =
+        with_font_set(fonts, || maccha::render_with_options(&request.src, options));
     match result {
         Ok(svg) => Ok((svg, warnings(found))),
         Err(err) => Err(Failure::from_error(&err)),
@@ -85,8 +84,7 @@ pub(crate) fn png(
     if let Some(background) = background {
         png = png.with_background(background);
     }
-    let (result, found) =
-        with_font_set(fonts, || mermaidrs::render_png(&request.src, options, png));
+    let (result, found) = with_font_set(fonts, || maccha::render_png(&request.src, options, png));
     match result {
         Ok(bytes) => Ok((bytes, warnings(found))),
         Err(err) => Err(Failure::from_error(&err)),

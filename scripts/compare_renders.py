@@ -147,7 +147,7 @@ def add_worktree(ref: str) -> tuple[Path, Path]:
 
     Returns (tmp, tree); pass both to `remove_worktree` when done.
     """
-    tmp = Path(tempfile.mkdtemp(prefix="mermaidrs-compare-"))
+    tmp = Path(tempfile.mkdtemp(prefix="maccha-compare-"))
     tree = tmp / "base"
     try:
         _git("worktree", "prune")

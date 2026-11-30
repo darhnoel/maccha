@@ -9,7 +9,7 @@
 // The public-API nameability gate (scripts/check_public_api.py, CI "Check
 // public API"): every type a public signature reaches must be nameable.
 #![cfg_attr(
-    mermaidrs_api_check,
+    maccha_api_check,
     deny(unnameable_types),
     allow(dead_code, unused_imports)
 )]
@@ -22,7 +22,7 @@
 //! ## Quick Start
 //!
 //! ```rust
-//! use mermaidrs::{render, render_with_options, RenderOptions};
+//! use maccha::{render, render_with_options, RenderOptions};
 //!
 //! let diagram = r#"
 //! flowchart LR
@@ -76,7 +76,7 @@
 //!
 //! ```toml
 //! [dependencies]
-//! mermaidrs = { version = "0.1.0", default-features = false }
+//! maccha = { version = "0.1.0", default-features = false }
 //! ```
 
 /// Guards that the public configuration types stay `#[non_exhaustive]`: a
@@ -84,19 +84,19 @@
 /// compile, so adding a field is never a breaking change.
 ///
 /// ```compile_fail,E0639
-/// let _ = mermaidrs::LayoutConfig { node_spacing: 1.0, ..Default::default() };
+/// let _ = maccha::LayoutConfig { node_spacing: 1.0, ..Default::default() };
 /// ```
 ///
 /// ```compile_fail,E0639
-/// let _ = mermaidrs::Theme { ..mermaidrs::Theme::modern() };
+/// let _ = maccha::Theme { ..maccha::Theme::modern() };
 /// ```
 ///
 /// The supported way to customize a value:
 ///
 /// ```
-/// let mut layout = mermaidrs::LayoutConfig::default();
+/// let mut layout = maccha::LayoutConfig::default();
 /// layout.node_spacing = 1.0;
-/// let mut theme = mermaidrs::Theme::modern();
+/// let mut theme = maccha::Theme::modern();
 /// theme.font_size = 14.0;
 /// ```
 mod non_exhaustive_struct_guards {}
@@ -106,13 +106,13 @@ mod non_exhaustive_struct_guards {}
 /// change.
 ///
 /// ```compile_fail,E0004
-/// fn count(command: &mermaidrs::SceneCommand) -> u32 {
+/// fn count(command: &maccha::SceneCommand) -> u32 {
 ///     match command {
-///         mermaidrs::SceneCommand::FillPath { .. } => 1,
-///         mermaidrs::SceneCommand::PushClip { .. } => 2,
-///         mermaidrs::SceneCommand::PopClip => 3,
-///         mermaidrs::SceneCommand::PushLayer { .. } => 4,
-///         mermaidrs::SceneCommand::PopLayer => 5,
+///         maccha::SceneCommand::FillPath { .. } => 1,
+///         maccha::SceneCommand::PushClip { .. } => 2,
+///         maccha::SceneCommand::PopClip => 3,
+///         maccha::SceneCommand::PushLayer { .. } => 4,
+///         maccha::SceneCommand::PopLayer => 5,
 ///     }
 /// }
 /// ```
@@ -120,13 +120,13 @@ mod non_exhaustive_struct_guards {}
 /// With a wildcard arm the same match compiles:
 ///
 /// ```
-/// fn count(command: &mermaidrs::SceneCommand) -> u32 {
+/// fn count(command: &maccha::SceneCommand) -> u32 {
 ///     match command {
-///         mermaidrs::SceneCommand::FillPath { .. } => 1,
-///         mermaidrs::SceneCommand::PushClip { .. } => 2,
-///         mermaidrs::SceneCommand::PopClip => 3,
-///         mermaidrs::SceneCommand::PushLayer { .. } => 4,
-///         mermaidrs::SceneCommand::PopLayer => 5,
+///         maccha::SceneCommand::FillPath { .. } => 1,
+///         maccha::SceneCommand::PushClip { .. } => 2,
+///         maccha::SceneCommand::PopClip => 3,
+///         maccha::SceneCommand::PushLayer { .. } => 4,
+///         maccha::SceneCommand::PopLayer => 5,
 ///         _ => 0,
 ///     }
 /// }
@@ -156,7 +156,7 @@ mod warnings;
 /// `mmdr` CLI, tests and benches. Not part of the supported API: it may change
 /// in any release.
 #[doc(hidden)]
-#[cfg(not(mermaidrs_api_check))]
+#[cfg(not(maccha_api_check))]
 #[path = "internal.rs"]
 pub mod __internal;
 
@@ -183,7 +183,7 @@ pub use warnings::{MissingGlyphsError, RenderOutput, RenderWarning};
 
 /// The `usvg` crate this build renders with: the version whose
 /// `usvg::Options` [`text::FontSet::usvg_options`] returns. Rasterize with
-/// `mermaidrs::usvg` (and a `resvg` of the same version) rather than a
+/// `maccha::usvg` (and a `resvg` of the same version) rather than a
 /// separately pinned `usvg`, so the options type matches.
 #[cfg(any(feature = "png", feature = "scene"))]
 pub use usvg;
@@ -289,7 +289,7 @@ impl RenderOptions {
 /// # Example
 ///
 /// ```rust
-/// use mermaidrs::render;
+/// use maccha::render;
 ///
 /// let svg = render("flowchart LR; A-->B-->C").unwrap();
 /// assert!(svg.contains("<svg"));
@@ -310,7 +310,7 @@ pub fn render(input: &str) -> Result<String, Error> {
 /// # Example
 ///
 /// ```rust
-/// use mermaidrs::{render_with_options, RenderOptions};
+/// use maccha::{render_with_options, RenderOptions};
 ///
 /// let opts = RenderOptions::mermaid_default()
 ///     .with_node_spacing(60.0)
@@ -326,7 +326,7 @@ pub fn render_with_options(input: &str, options: RenderOptions) -> Result<String
 /// text that no font in the set covers.
 ///
 /// ```rust
-/// use mermaidrs::{render_with_warnings, RenderOptions};
+/// use maccha::{render_with_warnings, RenderOptions};
 ///
 /// let output = render_with_warnings("flowchart LR; A-->B", RenderOptions::default()).unwrap();
 /// assert!(output.svg.contains("<svg"));

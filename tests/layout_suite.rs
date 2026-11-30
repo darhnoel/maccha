@@ -1,8 +1,8 @@
 use std::path::Path;
 
-use mermaidrs::__internal::layout::{DiagramData, validate_layout_invariants};
-use mermaidrs::__internal::{Direction, Layout, compute_layout, parse_mermaid, render_svg};
-use mermaidrs::{LayoutConfig, Theme};
+use maccha::__internal::layout::{DiagramData, validate_layout_invariants};
+use maccha::__internal::{Direction, Layout, compute_layout, parse_mermaid, render_svg};
+use maccha::{LayoutConfig, Theme};
 
 fn assert_valid_svg(svg: &str, fixture: &str) {
     assert!(svg.contains("<svg"), "{fixture}: missing <svg tag");
@@ -1329,7 +1329,7 @@ fn sequence_frames_keeps_mermaid_like_lane_pitch() {
 
 #[test]
 fn sequence_alt_frame_geometry_matches_mermaid() {
-    use mermaidrs::__internal::layout::DiagramData;
+    use maccha::__internal::layout::DiagramData;
 
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
@@ -1588,7 +1588,7 @@ fn state_block_note_renders_multiline_text() {
 
     let right = state_notes
         .iter()
-        .find(|note| note.position == mermaidrs::__internal::StateNotePosition::RightOf)
+        .find(|note| note.position == maccha::__internal::StateNotePosition::RightOf)
         .expect("right-of block note missing");
     assert_eq!(right.target, "Comp");
     assert!(
@@ -1599,7 +1599,7 @@ fn state_block_note_renders_multiline_text() {
 
     let left = state_notes
         .iter()
-        .find(|note| note.position == mermaidrs::__internal::StateNotePosition::LeftOf)
+        .find(|note| note.position == maccha::__internal::StateNotePosition::LeftOf)
         .expect("left-of block note missing");
     assert_eq!(left.target, "Comp");
 
@@ -1621,7 +1621,7 @@ fn state_block_note_renders_multiline_text() {
         left.x + left.width,
         comp.x
     );
-    let note_rect = |note: &mermaidrs::__internal::layout::StateNoteLayout| {
+    let note_rect = |note: &maccha::__internal::layout::StateNoteLayout| {
         (note.x, note.y, note.width, note.height)
     };
     for note in state_notes {
@@ -1689,7 +1689,7 @@ fn spaced_label(unit: &str, n: usize) -> String {
 /// width limit generous enough that only the flowchart edge-label wrap
 /// trigger can force a second line.
 fn edge_label_line_count(label: &str) -> usize {
-    let fonts = mermaidrs::text::FontSet::builder()
+    let fonts = maccha::text::FontSet::builder()
         .system_fonts(false)
         .bundled_fonts(false)
         .add_font_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fonts"))
@@ -1699,7 +1699,7 @@ fn edge_label_line_count(label: &str) -> usize {
     let parsed = parse_mermaid(&format!("flowchart LR\n  A -->|{label}| B\n")).expect("parse");
     let mut config = LayoutConfig::default();
     config.max_label_width_chars = 100;
-    let (layout, _) = mermaidrs::text::with_font_set(std::sync::Arc::new(fonts), || {
+    let (layout, _) = maccha::text::with_font_set(std::sync::Arc::new(fonts), || {
         compute_layout(&parsed.graph, &Theme::modern(), &config)
     });
     layout.edges[0]

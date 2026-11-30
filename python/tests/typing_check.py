@@ -10,8 +10,8 @@ import warnings
 from pathlib import Path
 from typing import Dict, List
 
-import mermaidrs
-from mermaidrs import (
+import maccha
+from maccha import (
     Fonts,
     MermaidSyntaxError,
     MissingGlyphWarning,
@@ -23,7 +23,7 @@ from mermaidrs import (
 SRC = "flowchart LR\n  A --> B\n"
 
 # Valid usage.
-version: str = mermaidrs.__version__
+version: str = maccha.__version__
 svg: str = render_svg(SRC)
 svg = render_svg(SRC, theme="dark", config={"themeVariables": {"fontSize": "12px"}})
 svg = render_svg(SRC, fonts=Fonts(system=False), strict_fonts=True)
@@ -82,5 +82,5 @@ bad_png: str = render_png(SRC)  # type: ignore[assignment]
 Fonts(system="yes")  # type: ignore[arg-type]
 Fonts(data=["not bytes"])  # type: ignore[list-item]
 Fonts(files=[1])  # type: ignore[list-item]
-mermaidrs.render_gif(SRC)  # type: ignore[attr-defined]
-bad_version: int = mermaidrs.__version__  # type: ignore[assignment]
+maccha.render_gif(SRC)  # type: ignore[attr-defined]
+bad_version: int = maccha.__version__  # type: ignore[assignment]

@@ -4,8 +4,8 @@ import subprocess
 
 import pytest
 
-import mermaidrs
-from mermaidrs import Fonts, MissingGlyphWarning, RenderError, render_png, render_svg
+import maccha
+from maccha import Fonts, MissingGlyphWarning, RenderError, render_png, render_svg
 
 from conftest import CJK_DIR, JAPANESE, ROOT, corpus, read_fixture, run_mmdr
 
@@ -33,10 +33,10 @@ def test_public_names():
         "MissingGlyphWarning",
         "__version__",
     ):
-        assert hasattr(mermaidrs, name), name
+        assert hasattr(maccha, name), name
 
 
-@pytest.mark.filterwarnings("ignore::mermaidrs.MissingGlyphWarning")
+@pytest.mark.filterwarnings("ignore::maccha.MissingGlyphWarning")
 def test_svg_matches_cli_for_every_fixture(mmdr_svgs):
     files = corpus()
     assert len(files) > 100
@@ -46,7 +46,7 @@ def test_svg_matches_cli_for_every_fixture(mmdr_svgs):
         cli = mmdr_svgs[f]
         try:
             ours = render_svg(src)
-        except (mermaidrs.MermaidSyntaxError, RenderError):
+        except (maccha.MermaidSyntaxError, RenderError):
             if cli.returncode == 0:
                 mismatches.append(f"{f}: python raised, mmdr succeeded")
             continue
@@ -243,7 +243,7 @@ def test_invalid_config_value():
 
 
 def test_fonts_reuse_builds_the_font_set_once(tmp_path):
-    native = mermaidrs._mermaidrs
+    native = maccha._maccha
     if not hasattr(native, "_debug_fontset_builds"):
         pytest.skip("built without the test-hooks feature: maturin develop --features test-hooks")
     src = "flowchart LR\n  A --> B\n"

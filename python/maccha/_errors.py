@@ -1,4 +1,4 @@
-"""Exceptions and warnings raised by mermaidrs."""
+"""Exceptions and warnings raised by maccha."""
 
 from __future__ import annotations
 

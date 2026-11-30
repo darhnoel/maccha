@@ -5,7 +5,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use mermaidrs::text::FontSet;
+use maccha::text::FontSet;
 
 /// The most font sets kept; the oldest-used is dropped to make room.
 const CACHE_CAPACITY: usize = 8;

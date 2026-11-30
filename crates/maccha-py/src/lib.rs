@@ -1,5 +1,5 @@
-//! Python bindings for mermaidrs. The importable module is
-//! `mermaidrs._mermaidrs`; the pure-Python package `mermaidrs` re-exports it.
+//! Python bindings for maccha. The importable module is
+//! `maccha._maccha`; the pure-Python package `maccha` re-exports it.
 //!
 //! Every native call releases the GIL and runs under `catch_unwind`, so a Rust
 //! panic reaches Python as `RenderError` instead of aborting the interpreter.
@@ -15,7 +15,7 @@ use errors::Failure;
 use fonts::OwnedFonts;
 use render::{Request, Warnings};
 
-/// `(system, files, dirs, data)`, as `mermaidrs._api._fonts_spec` builds it.
+/// `(system, files, dirs, data)`, as `maccha._api._fonts_spec` builds it.
 type FontsArg<'py> = (bool, Vec<String>, Vec<String>, Vec<Bound<'py, PyBytes>>);
 
 fn request(
@@ -95,7 +95,7 @@ fn _debug_fontset_builds() -> usize {
 }
 
 #[pymodule]
-fn _mermaidrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
+fn _maccha(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     m.add_function(wrap_pyfunction!(render_svg, m)?)?;
     m.add_function(wrap_pyfunction!(render_png, m)?)?;

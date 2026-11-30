@@ -17,7 +17,7 @@ class Fonts:
     add font files and directories (searched recursively for ``.ttf``, ``.otf``,
     ``.ttc`` and ``.otc``); ``data`` adds fonts from their bytes. A path that does
     not exist raises ``ValueError``. The Noto Sans Khmer font bundled with
-    mermaidrs is always included.
+    maccha is always included.
 
     ``Fonts(system=False)`` makes a render independent of the machine's fonts.
     """

@@ -42,11 +42,11 @@ def check_versions(errors: list[str]) -> None:
         )
     expected = {
         "README.md": [
-            rf'mermaidrs = "{re.escape(version)}"',
-            rf'mermaidrs = \{{ version = "{re.escape(version)}", default-features = false \}}',
+            rf'maccha = "{re.escape(version)}"',
+            rf'maccha = \{{ version = "{re.escape(version)}", default-features = false \}}',
         ],
         "src/lib.rs": [
-            rf'mermaidrs = \{{ version = "{re.escape(version)}", default-features = false \}}'
+            rf'maccha = \{{ version = "{re.escape(version)}", default-features = false \}}'
         ],
     }
     for path, patterns in expected.items():
@@ -143,10 +143,10 @@ def check_workflows(errors: list[str]) -> None:
         "python3 scripts/check_repo.py",
         "python3 scripts/check_fn_sizes.py",
         "python3 scripts/check_public_api.py",
-        "RUSTFLAGS: --cfg mermaidrs_api_check",
+        "RUSTFLAGS: --cfg maccha_api_check",
         "CARGO_TARGET_DIR: target/api-check",
-        "cargo check --locked -p mermaidrs --lib --all-features",
-        "cargo check --locked -p mermaidrs --lib --no-default-features",
+        "cargo check --locked -p maccha --lib --all-features",
+        "cargo check --locked -p maccha --lib --no-default-features",
         "python3 scripts/check_layout_imports.py",
         "docker://rhysd/actionlint:1.7.12",
         "shellcheck scripts/remote-cargo.sh",
@@ -157,16 +157,16 @@ def check_workflows(errors: list[str]) -> None:
         "nix build .#packages.x86_64-linux.default --print-build-logs",
         "cargo fmt --all -- --check",
         "cargo clippy --workspace --all-targets --all-features -- -D warnings",
-        "cargo clippy --locked -p mermaidrs --lib --no-default-features -- -D warnings",
-        "cargo check --locked -p mermaidrs --no-default-features",
-        "cargo check --locked -p mermaidrs --no-default-features --features png",
-        'deps="$(cargo tree --locked -p mermaidrs --no-default-features -e normal)"',
-        "cargo test --locked -p mermaidrs --no-default-features --lib",
+        "cargo clippy --locked -p maccha --lib --no-default-features -- -D warnings",
+        "cargo check --locked -p maccha --no-default-features",
+        "cargo check --locked -p maccha --no-default-features --features png",
+        'deps="$(cargo tree --locked -p maccha --no-default-features -e normal)"',
+        "cargo test --locked -p maccha --no-default-features --lib",
         "cargo test --locked --workspace --doc --all-features",
-        "MERMAIDRS_SNAPSHOTS=check cargo test --locked -p mermaidrs --test snapshot_suite -- --ignored",
+        "MACCHA_SNAPSHOTS=check cargo test --locked -p maccha --test snapshot_suite -- --ignored",
         "cargo check --locked -p mmdr --no-default-features",
         "cargo test --locked --workspace --all-features --lib --bins --tests --examples",
-        "cargo package --locked -p mermaidrs -p mmdr",
+        "cargo package --locked -p maccha -p mmdr",
         "cargo build --locked --release --bin mmdr",
         "sudo apt-get update && sudo apt-get install -y valgrind",
         "budget_base:",
@@ -183,7 +183,7 @@ def check_workflows(errors: list[str]) -> None:
         "cargo build --locked --profile release-fast -p mmdr",
         "maturin develop --features test-hooks",
         "pytest python/tests -q",
-        "mypy --strict python/mermaidrs python/tests/typing_check.py",
+        "mypy --strict python/maccha python/tests/typing_check.py",
     ]
     for item in required_ci:
         if item not in ci:
@@ -198,8 +198,8 @@ def check_workflows(errors: list[str]) -> None:
         "git merge-base --is-ancestor",
         "cargo build --locked --release --bin mmdr",
         "cargo build --locked --release --target ${{ matrix.target }} --bin mmdr",
-        "cargo publish --dry-run --locked -p mermaidrs -p mmdr",
-        "cargo publish --locked -p mermaidrs",
+        "cargo publish --dry-run --locked -p maccha -p mmdr",
+        "cargo publish --locked -p maccha",
         "cargo publish --locked -p mmdr",
         'case "$status" in',
     ]

@@ -58,7 +58,7 @@ fn every_i18n_fixture_exists_and_parses() {
         match source {
             Err(err) => failures.push(format!("{name}: cannot read: {err}")),
             Ok(src) => {
-                if let Err(err) = mermaidrs::__internal::parse_mermaid_strict(&src) {
+                if let Err(err) = maccha::__internal::parse_mermaid_strict(&src) {
                     failures.push(format!("{name}: does not parse: {err}"));
                 }
             }

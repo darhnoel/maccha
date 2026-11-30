@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use mermaidrs::__internal::layout::{FlowchartQualityMetrics, flowchart_quality_metrics};
-use mermaidrs::__internal::{compute_layout, parse_mermaid, render_svg};
-use mermaidrs::{LayoutConfig, Theme};
+use maccha::__internal::layout::{FlowchartQualityMetrics, flowchart_quality_metrics};
+use maccha::__internal::{compute_layout, parse_mermaid, render_svg};
+use maccha::{LayoutConfig, Theme};
 
 const DEFAULT_FIXTURES: &[&str] = &[
     "tests/fixtures/flowchart/ports_arrow_pathing_regression.mmd",

@@ -28,58 +28,58 @@ pub use crate::pipeline::{
 pub use crate::render::write_output_png;
 pub use crate::render::{measure_svg_dimensions, render_svg, write_output_svg};
 
-/// The former `mermaidrs::config` module.
+/// The former `maccha::config` module.
 pub mod config {
     pub use crate::config::*;
 }
 
-/// The former `mermaidrs::error` module.
+/// The former `maccha::error` module.
 pub mod error {
     pub use crate::error::*;
 }
 
-/// The former `mermaidrs::ir` module.
+/// The former `maccha::ir` module.
 pub mod ir {
     pub use crate::ir::*;
 }
 
-/// The former `mermaidrs::layout` module.
+/// The former `maccha::layout` module.
 pub mod layout {
     pub use crate::layout::*;
 }
 
-/// The former `mermaidrs::layout_dump` module.
+/// The former `maccha::layout_dump` module.
 pub mod layout_dump {
     pub use crate::layout_dump::*;
 }
 
-/// The former `mermaidrs::parser` module.
+/// The former `maccha::parser` module.
 pub mod parser {
     pub use crate::parser::*;
 }
 
-/// The former `mermaidrs::render` module.
+/// The former `maccha::render` module.
 pub mod render {
     pub use crate::render::*;
 }
 
-/// The former `mermaidrs::scene` module.
+/// The former `maccha::scene` module.
 #[cfg(feature = "scene")]
 pub mod scene {
     pub use crate::scene::*;
 }
 
-/// The former `mermaidrs::theme` module.
+/// The former `maccha::theme` module.
 pub mod theme {
     pub use crate::theme::*;
 }
 
-/// The former `mermaidrs::validator` module.
+/// The former `maccha::validator` module.
 pub mod validator {
     pub use crate::validator::*;
 }
 
-/// The former `mermaidrs::text` module: the items it no longer exports.
+/// The former `maccha::text` module: the items it no longer exports.
 pub mod text {
     pub use crate::text::measure::measure_line;
     pub use crate::text::resolve::{TextRun, resolve_fonts_for};

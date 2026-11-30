@@ -2,8 +2,8 @@ import pickle
 
 import pytest
 
-import mermaidrs
-from mermaidrs import MermaidSyntaxError, MissingGlyphWarning, RenderError, render_png, render_svg
+import maccha
+from maccha import MermaidSyntaxError, MissingGlyphWarning, RenderError, render_png, render_svg
 
 BROKEN = "flowchart LR\n  A[こんにちは] --> B\n  C[[ --> \n"
 
@@ -49,7 +49,7 @@ def test_garbage_input_is_a_syntax_error():
 
 
 def test_rust_panic_becomes_render_error():
-    native = mermaidrs._mermaidrs
+    native = maccha._maccha
     if not hasattr(native, "_debug_panic"):
         pytest.skip("built without the test-hooks feature: maturin develop --features test-hooks")
     with pytest.raises(RenderError, match="panic"):

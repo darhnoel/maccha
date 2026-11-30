@@ -70,10 +70,10 @@ must:
 See `tests/parse_errors.rs::unknown_participant_reports_line_number`
 for a worked example.
 
-## `mermaidrs::Error`
+## `maccha::Error`
 
 The public render and measure functions (`render`, `render_with_options`,
-`render_with_warnings`, `measure` and `render_scene`) return `Result<_, mermaidrs::Error>`. It is `#[non_exhaustive]`, with
+`render_with_warnings`, `measure` and `render_scene`) return `Result<_, maccha::Error>`. It is `#[non_exhaustive]`, with
 `Parse(ParseError)`, `MissingGlyphs(MissingGlyphsError)` and, with the
 `scene` feature, `Scene(SceneError)`. `Display` and `source` forward to the
 wrapped error. `SceneError` is opaque: read its message through `Display`.

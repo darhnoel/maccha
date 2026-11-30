@@ -1,10 +1,10 @@
-//! Golden behaviour harness for `mermaidrs::__internal::merge_init_config`.
+//! Golden behaviour harness for `maccha::__internal::merge_init_config`.
 //!
 //! Record the base behaviour, then check a refactor against it:
 //!
 //! ```text
-//! MERMAIDRS_MERGE_GOLDEN=record cargo test --locked --test merge_golden -- --ignored
-//! MERMAIDRS_MERGE_GOLDEN=check  cargo test --locked --test merge_golden -- --ignored
+//! MACCHA_MERGE_GOLDEN=record cargo test --locked --test merge_golden -- --ignored
+//! MACCHA_MERGE_GOLDEN=check  cargo test --locked --test merge_golden -- --ignored
 //! ```
 //!
 //! Each input is a (base `Config`, init JSON) pair; its merged `{:#?}` goes to
@@ -18,12 +18,12 @@ mod corpus;
 #[path = "config_golden/merge_corpus.rs"]
 mod merge_corpus;
 
+use maccha::__internal::Config;
 use merge_corpus::{Input, NO_INIT};
-use mermaidrs::__internal::Config;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-const ENV: &str = "MERMAIDRS_MERGE_GOLDEN";
+const ENV: &str = "MACCHA_MERGE_GOLDEN";
 
 fn golden_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("target/m25/merge-golden")
@@ -31,13 +31,13 @@ fn golden_dir() -> PathBuf {
 
 fn evaluate(input: &Input, bases: &[(String, Config)]) -> String {
     let merged =
-        mermaidrs::__internal::merge_init_config(bases[input.base].1.clone(), input.init.clone());
+        maccha::__internal::merge_init_config(bases[input.base].1.clone(), input.init.clone());
     let mut out = format!("{merged:#?}");
     out.push('\n');
     out
 }
 
-/// The `MERMAIDRS_MERGE_GOLDEN` mode. These tests only run with `--ignored`,
+/// The `MACCHA_MERGE_GOLDEN` mode. These tests only run with `--ignored`,
 /// so an unset or unknown value is a mistake, not a skip.
 fn mode() -> String {
     match std::env::var(ENV) {
@@ -77,7 +77,7 @@ fn assert_every_key_has_effect(inputs: &[Input], outputs: &[String], bases: &[(S
 }
 
 #[test]
-#[ignore = "run with MERMAIDRS_MERGE_GOLDEN=record"]
+#[ignore = "run with MACCHA_MERGE_GOLDEN=record"]
 fn merge_golden_record() {
     if mode() != "record" {
         eprintln!("skipping: {ENV}=check");
@@ -116,7 +116,7 @@ fn merge_golden_record() {
 }
 
 #[test]
-#[ignore = "run with MERMAIDRS_MERGE_GOLDEN=check"]
+#[ignore = "run with MACCHA_MERGE_GOLDEN=check"]
 fn merge_refactor_matches_golden() {
     if mode() != "check" {
         eprintln!("skipping: {ENV}=record");

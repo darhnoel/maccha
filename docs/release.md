@@ -1,8 +1,8 @@
 # Release and crates.io Publish
 
 This repository publishes binaries and two Rust crates from a version tag: the
-`mermaidrs` library, then the `mmdr` CLI that depends on it. It also publishes
-the `mermaidrs` Python package to PyPI from a separate `py-v*` tag (see
+`maccha` library, then the `mmdr` CLI that depends on it. It also publishes
+the `maccha` Python package to PyPI from a separate `py-v*` tag (see
 [Python package](#python-package-pypi)). All of them share one version number,
 `[workspace.package] version` in the root `Cargo.toml`, which the library, the
 CLI and the Python binding crate inherit; `scripts/check_repo.py` enforces that.
@@ -12,7 +12,7 @@ CLI and the Python binding crate inherit; `scripts/check_repo.py` enforces that.
 Add the release credentials to GitHub repository secrets:
 
 1. `CARGO_REGISTRY_TOKEN`: a crates.io API token with publish permission for
-   the `mermaidrs` and `mmdr` crates.
+   the `maccha` and `mmdr` crates.
 
 Add it under `Settings -> Secrets and variables -> Actions` before creating a
 tag.
@@ -20,7 +20,7 @@ tag.
 ## Release checklist
 
 1. Update `[workspace.package] version` in the root `Cargo.toml`, and the
-   `mermaidrs` dependency version in `crates/mmdr/Cargo.toml`.
+   `maccha` dependency version in `crates/mmdr/Cargo.toml`.
 2. Update `CHANGELOG.md`.
 3. Run local checks:
 ```bash
@@ -28,12 +28,12 @@ python3 scripts/check_repo.py
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace --all-features --lib --bins --tests --examples
-cargo test --locked -p mermaidrs --no-default-features --lib
+cargo test --locked -p maccha --no-default-features --lib
 cargo test --locked --workspace --doc --all-features
-cargo package --locked -p mermaidrs -p mmdr   # mmdr is verified against the locally packaged mermaidrs
+cargo package --locked -p maccha -p mmdr   # mmdr is verified against the locally packaged maccha
 cargo build --locked --release --bin mmdr
 python3 scripts/hard_gate.py
-cargo publish --dry-run --locked -p mermaidrs -p mmdr
+cargo publish --dry-run --locked -p maccha -p mmdr
 ```
 4. Commit and push to `master`.
 5. Verify the tree is clean, derive the version from Cargo metadata, then create
@@ -42,7 +42,7 @@ cargo publish --dry-run --locked -p mermaidrs -p mmdr
 git diff --exit-code
 git diff --cached --exit-code
 version="$(cargo metadata --no-deps --format-version 1 \
-  | python3 -c 'import json, sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "mermaidrs"))')"
+  | python3 -c 'import json, sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "maccha"))')"
 git tag -a "v${version}" -m "Release v${version}"
 git push origin master "v${version}"
 ```
@@ -53,11 +53,11 @@ Workflow: `.github/workflows/release.yml`
 
 - Builds release binaries for Linux/macOS/Windows.
 - Uploads assets to GitHub Release.
-- Publishes `mermaidrs`, then `mmdr`, to crates.io.
+- Publishes `maccha`, then `mmdr`, to crates.io.
 - Verifies tag version matches `Cargo.toml`.
 - Verifies the tagged commit is reachable from `master` and reruns release gates.
 - Dry-run packages and verifies both crates (`mmdr` against the locally packaged
-  `mermaidrs`) before any publish.
+  `maccha`) before any publish.
 - Skips the publish of each crate whose exact version already exists.
 
 ## Python package (PyPI)
@@ -82,7 +82,7 @@ publishing).
 
 Do this once, before the first Python release:
 
-1. On <https://pypi.org>, create the project `mermaidrs`: either register a
+1. On <https://pypi.org>, create the project `maccha`: either register a
    "pending publisher" (Account settings -> Publishing), which creates it on the
    first upload, or upload a first release by hand.
 2. Add a trusted publisher to the project: owner `darhnoel`, repository
@@ -107,12 +107,12 @@ python3 -m venv .venv && .venv/bin/pip install "maturin>=1.9,<2" pytest
 4. Create and push the tag, which must name the same version:
 ```bash
 version="$(cargo metadata --no-deps --format-version 1 \
-  | python3 -c 'import json, sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "mermaidrs"))')"
+  | python3 -c 'import json, sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "maccha"))')"
 git tag -a "py-v${version}" -m "Python release v${version}"
 git push origin "py-v${version}"
 ```
-5. Check <https://pypi.org/project/mermaidrs/> and, in a clean virtualenv,
-   `pip install mermaidrs` and `python -c "import mermaidrs; print(mermaidrs.__version__)"`.
+5. Check <https://pypi.org/project/maccha/> and, in a clean virtualenv,
+   `pip install maccha` and `python -c "import maccha; print(maccha.__version__)"`.
 
 PyPI never accepts the same version twice, and the publish step uses
 `skip-existing`, so re-running a tag after a partial upload is safe. To fix a
@@ -121,8 +121,8 @@ bad release, bump the version.
 ## Verify publish
 
 ```bash
-cargo search mermaidrs --limit 1
-cargo info mermaidrs
+cargo search maccha --limit 1
+cargo info maccha
 cargo info mmdr
 ```
 
@@ -134,8 +134,8 @@ token only for the current shell and publish the locked dependency graph:
 ```bash
 read -rsp "crates.io token: " CARGO_REGISTRY_TOKEN && echo
 export CARGO_REGISTRY_TOKEN
-cargo publish --dry-run --locked -p mermaidrs -p mmdr
-cargo publish --locked -p mermaidrs
+cargo publish --dry-run --locked -p maccha -p mmdr
+cargo publish --locked -p maccha
 cargo publish --locked -p mmdr
 unset CARGO_REGISTRY_TOKEN
 ```

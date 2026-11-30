@@ -1,7 +1,7 @@
 import sys
 from pathlib import Path
 
-import mermaidrs
+import maccha
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -13,4 +13,4 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def test_version_matches_crate():
     manifest = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
-    assert mermaidrs.__version__ == manifest["workspace"]["package"]["version"]
+    assert maccha.__version__ == manifest["workspace"]["package"]["version"]

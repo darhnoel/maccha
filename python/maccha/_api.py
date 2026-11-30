@@ -8,9 +8,9 @@ import os
 import warnings
 from typing import Any, Dict, List, Optional, Tuple
 
-from mermaidrs import _mermaidrs
-from mermaidrs._errors import MissingGlyphWarning
-from mermaidrs._fonts import Fonts
+from maccha import _maccha
+from maccha._errors import MissingGlyphWarning
+from maccha._fonts import Fonts
 
 THEMES = ("default", "dark", "forest", "neutral", "modern")
 
@@ -104,7 +104,7 @@ def render_svg(
     theme = _check_theme(theme)
     config_json = _config_json(config)
     spec = _fonts_spec(fonts)
-    svg, warns = _mermaidrs._render_svg(src, theme, config_json, spec, bool(strict_fonts))
+    svg, warns = _maccha._render_svg(src, theme, config_json, spec, bool(strict_fonts))
     _warn(warns, 2)
     return svg
 
@@ -140,7 +140,7 @@ def render_png(
     theme = _check_theme(theme)
     config_json = _config_json(config)
     spec = _fonts_spec(fonts)
-    png, warns = _mermaidrs._render_png(
+    png, warns = _maccha._render_png(
         src, theme, config_json, spec, bool(strict_fonts), float(scale), background
     )
     _warn(warns, 2)

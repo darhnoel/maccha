@@ -3,7 +3,7 @@
 Library code (`src/`, outside `#[cfg(test)]`) may not call `unwrap()` or
 `expect()` unless the call site says why it cannot fail.
 
-**Scope.** The lint covers the `mermaidrs` library crate only, not `crates/mmdr`.
+**Scope.** The lint covers the `maccha` library crate only, not `crates/mmdr`.
 
 **The lint enforces this.** `src/lib.rs` has
 `#![deny(clippy::unwrap_used, clippy::expect_used)]`, and `clippy.toml` sets

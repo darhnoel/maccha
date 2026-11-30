@@ -2,16 +2,19 @@
 
 ## Unreleased
 
+### Renamed to maccha
+- Renamed to maccha (from mermaidrs) before the first release; the CLI stays `mmdr`. The Rust crate is `maccha`, the Python package and import are `maccha`, the cfg flag is `maccha_api_check` and the test environment variables are `MACCHA_*`. Rendered output is unchanged.
+
 ### PNG from the library
 - New with the `png` feature: `render_png(input, RenderOptions, PngOptions) -> Result<Vec<u8>, Error>`, `PngOptions { scale, background }` (`#[non_exhaustive]`, with `Default`, `with_scale`, `with_background`) and `PngError`, returned as `Error::Png`. With `PngOptions::default()` the bytes equal the file `mmdr -e png` writes for the same theme and layout; the effective theme after a `%%{init}%%` directive supplies the font family and background. `scale` multiplies the whole-pixel size (`2.0` is exactly twice `1.0`); `background` replaces the theme background (`#rgb`, `#rrggbb` or `#rrggbbaa`). The library refuses an image of more than 2^27 pixels (512 MiB of RGBA, for example 11585 x 11585) with `Error::Png` naming the size and the limit, before allocating anything; there is no limit on a single side. `mmdr -e png` has no such limit and behaves as before.
 
 ### Breaking: the public API is narrowed
-Every root module is now private, and the crate root exports only what a renderer needs. Everything else moved behind `#[doc(hidden)] mermaidrs::__internal`, which keeps the old module paths and the old root names. It exists for the `mmdr` CLI, tests and benches, and is not covered by semver. `scripts/public_api.txt` pins the supported surface and CI checks it.
+Every root module is now private, and the crate root exports only what a renderer needs. Everything else moved behind `#[doc(hidden)] maccha::__internal`, which keeps the old module paths and the old root names. It exists for the `mmdr` CLI, tests and benches, and is not covered by semver. `scripts/public_api.txt` pins the supported surface and CI checks it.
 
 - Public: `render`, `render_with_options`, `render_with_warnings`, `render_strict`, `measure`, `render_scene` (feature `scene`), `RenderOptions`, `RenderOutput`, `RenderWarning`, `MissingGlyphsError`, `ParseError`, `Error`, `SceneError` (feature `scene`), `SvgDimensions`, `Theme`, `LayoutConfig` and the config types its fields use (`FlowchartLayoutEngine`, `C4Config`, `GitGraphConfig`, `MindmapConfig`, `PieConfig`, `PieRenderMode`, `RequirementConfig`, `TimelineConfig`, `TreemapConfig`, `TreemapRenderMode`, `FlowchartLayoutConfig`, `FlowchartObjectiveConfig`, `FlowchartAutoSpacingConfig`, `FlowchartAutoSpacingBucket`, `FlowchartRoutingConfig`), the scene types (`Scene`, `SceneCommand`, `PathCommand`, `FillRule`, `Color`, `BlendMode`, `GradientStop`, `Paint`), `text::{FontSet, FontSetBuilder, with_font_set}` and `usvg`.
-- Functions return `mermaidrs::Error` (`Parse`, `MissingGlyphs`, and `Scene` with the `scene` feature) instead of `anyhow::Error`. `render_strict` still returns `ParseError`.
-- No longer public, now `mermaidrs::__internal::<name>`: `parse_mermaid`, `parse_mermaid_strict`, `compute_layout`, `compute_layout_with_metrics`, `render_svg`, `measure_svg_dimensions`, `write_output_svg`, `write_output_png`, `write_layered_layout_dump`, `merge_init_config`, `measure_with_dimensions`, `render_with_timing`, `render_with_detailed_timing`, `RenderResult`, `RenderDetailedResult`, `Config`, `RenderConfig`, `Graph`, `Layout`, `ParseOutput`, `NodeLayout`, `EdgeLayout`, `SubgraphLayout`, `LayoutStageMetrics`, the `Layered*Snapshot` and `LayeredLayoutMetrics` types, and the `ir` types (`DiagramKind`, `Direction`, `Edge`, `Node`, `NodeShape`, `Subgraph`, ...).
-- No longer public, now `mermaidrs::__internal::<module>::...`: the modules `config`, `error`, `ir`, `layout`, `layout_dump`, `parser`, `render`, `scene`, `theme` and `validator`, and the items of `text` other than `FontSet`, `FontSetBuilder` and `with_font_set` (`measure_line`, `wrap`, `resolve_fonts_for`, `TextRun`).
+- Functions return `maccha::Error` (`Parse`, `MissingGlyphs`, and `Scene` with the `scene` feature) instead of `anyhow::Error`. `render_strict` still returns `ParseError`.
+- No longer public, now `maccha::__internal::<name>`: `parse_mermaid`, `parse_mermaid_strict`, `compute_layout`, `compute_layout_with_metrics`, `render_svg`, `measure_svg_dimensions`, `write_output_svg`, `write_output_png`, `write_layered_layout_dump`, `merge_init_config`, `measure_with_dimensions`, `render_with_timing`, `render_with_detailed_timing`, `RenderResult`, `RenderDetailedResult`, `Config`, `RenderConfig`, `Graph`, `Layout`, `ParseOutput`, `NodeLayout`, `EdgeLayout`, `SubgraphLayout`, `LayoutStageMetrics`, the `Layered*Snapshot` and `LayeredLayoutMetrics` types, and the `ir` types (`DiagramKind`, `Direction`, `Edge`, `Node`, `NodeShape`, `Subgraph`, ...).
+- No longer public, now `maccha::__internal::<module>::...`: the modules `config`, `error`, `ir`, `layout`, `layout_dump`, `parser`, `render`, `scene`, `theme` and `validator`, and the items of `text` other than `FontSet`, `FontSetBuilder` and `with_font_set` (`measure_line`, `wrap`, `resolve_fonts_for`, `TextRun`).
 
 ### Japanese, Khmer and other non-Latin text
 - Khmer, Thai, Japanese, Chinese and Korean labels are now measured with a font that covers them. PNG and scene output always draw with those measured fonts; SVG names them, so browsers use them when installed. Each part of a label takes the first font with all its glyphs: the theme list, then a per-script list, then any installed font. Placeholder fonts such as macOS's `.LastResort` are never chosen.
@@ -19,17 +22,17 @@ Every root module is now private, and the crate root exports only what a rendere
 - Long labels wrap at Unicode line break opportunities (`icu_segmenter`, dictionary mode): Khmer and Thai words, Japanese kinsoku, Chinese and Korean text. A Khmer consonant never separates from its coeng subscript. U+200B forces a break opportunity and is never drawn.
 - Text that no font covers is drawn at 1 em per character and reported: `warning: missing glyphs for Khmer text "..."` on stderr, and `RenderWarning` / `render_with_warnings` in the library. `--strictFonts` (`RenderOptions::with_strict_fonts`) fails instead of rendering.
 - New CLI flags: `--fontDir DIR` (repeatable) adds fonts, `--noSystemFonts` ignores installed fonts, `--strictFonts` fails on missing glyphs.
-- New library API: `text::{FontSet, FontSetBuilder, with_font_set}` (and `measure_line`, `wrap`, `resolve_fonts_for`, `TextRun` under the hidden `mermaidrs::__internal::text`), `RenderOptions::{with_fonts, with_strict_fonts}`, `render_with_warnings`, `RenderOutput`, `RenderWarning`, `MissingGlyphsError`, and `FontSet::usvg_options` for callers who rasterize the SVG themselves.
+- New library API: `text::{FontSet, FontSetBuilder, with_font_set}` (and `measure_line`, `wrap`, `resolve_fonts_for`, `TextRun` under the hidden `maccha::__internal::text`), `RenderOptions::{with_fonts, with_strict_fonts}`, `render_with_warnings`, `RenderOutput`, `RenderWarning`, `MissingGlyphsError`, and `FontSet::usvg_options` for callers who rasterize the SVG themselves.
 - Noto Sans Khmer Regular and Bold are bundled (cargo feature `bundled-fonts`, on by default; SIL OFL), so Khmer renders with no Khmer font installed. They are never used for ASCII or for generic font families.
 - Markdown input with several diagrams is now all-or-nothing: if any diagram fails to render, no output file is written.
 - Output for ASCII text is byte-identical to before.
 - `usvg` and `resvg` are now 0.50 (were 0.47).
 - Docs: `docs/text-pipeline.md`; `scripts/contact_sheet.py` renders the Khmer fixtures into an HTML page for review.
 
-## mermaidrs v0.1.0 (unreleased)
+## maccha v0.1.0 (unreleased)
 
-- Forked from mermaid-rs-renderer v0.3.1 (https://github.com/1jehuang/mermaid-rs-renderer) and renamed to `mermaidrs`. Entries below this one are the upstream project's history.
-- The CLI moved to the `mmdr` crate; `mermaidrs::run` and the `cli` feature are gone.
+- Forked from mermaid-rs-renderer v0.3.1 (https://github.com/1jehuang/mermaid-rs-renderer) and renamed to `maccha`. Entries below this one are the upstream project's history.
+- The CLI moved to the `mmdr` crate; `maccha::run` and the `cli` feature are gone.
 
 ## v0.3.0 (2026-07-02)
 

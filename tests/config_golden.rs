@@ -1,10 +1,10 @@
-//! Golden behaviour harness for `mermaidrs::__internal::config::load_config_with_theme`.
+//! Golden behaviour harness for `maccha::__internal::config::load_config_with_theme`.
 //!
 //! Record the base behaviour, then check a refactor against it:
 //!
 //! ```text
-//! MERMAIDRS_CONFIG_GOLDEN=record cargo test --locked --test config_golden -- --ignored
-//! MERMAIDRS_CONFIG_GOLDEN=check  cargo test --locked --test config_golden -- --ignored
+//! MACCHA_CONFIG_GOLDEN=record cargo test --locked --test config_golden -- --ignored
+//! MACCHA_CONFIG_GOLDEN=check  cargo test --locked --test config_golden -- --ignored
 //! ```
 //!
 //! Each input's `{:#?}` result (the `Config`, or the error chain's `Display`
@@ -18,14 +18,14 @@ use corpus::{FileSpec, Input};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-const ENV: &str = "MERMAIDRS_CONFIG_GOLDEN";
+const ENV: &str = "MACCHA_CONFIG_GOLDEN";
 
 fn golden_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("target/m25/config-golden")
 }
 
 fn scratch_dir() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("mermaidrs-config-golden-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("maccha-config-golden-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     dir
 }
@@ -41,7 +41,7 @@ fn evaluate(input: &Input, scratch: &Path) -> String {
         }
         FileSpec::Missing => Some(scratch.join("does-not-exist.json")),
     };
-    let result = mermaidrs::__internal::config::load_config_with_theme(
+    let result = maccha::__internal::config::load_config_with_theme(
         path.as_deref(),
         input.cli_theme.as_deref(),
     )
@@ -51,7 +51,7 @@ fn evaluate(input: &Input, scratch: &Path) -> String {
     out
 }
 
-/// The `MERMAIDRS_CONFIG_GOLDEN` mode. These tests only run with
+/// The `MACCHA_CONFIG_GOLDEN` mode. These tests only run with
 /// `--ignored`, so an unset or unknown value is a mistake, not a skip.
 fn mode() -> String {
     match std::env::var(ENV) {
@@ -95,7 +95,7 @@ fn assert_every_key_has_effect(outputs: &[(String, String)]) {
 }
 
 #[test]
-#[ignore = "run with MERMAIDRS_CONFIG_GOLDEN=record"]
+#[ignore = "run with MACCHA_CONFIG_GOLDEN=record"]
 fn config_golden_record() {
     if mode() != "record" {
         eprintln!("skipping: {ENV}=check");
@@ -135,7 +135,7 @@ fn config_golden_record() {
 }
 
 #[test]
-#[ignore = "run with MERMAIDRS_CONFIG_GOLDEN=check"]
+#[ignore = "run with MACCHA_CONFIG_GOLDEN=check"]
 fn config_refactor_matches_golden() {
     if mode() != "check" {
         eprintln!("skipping: {ENV}=record");

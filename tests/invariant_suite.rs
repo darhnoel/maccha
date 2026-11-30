@@ -3,15 +3,15 @@ use std::path::{Path, PathBuf};
 
 mod common;
 
-use mermaidrs::__internal::ir::{BlockDiagram, QuadrantPoint};
-use mermaidrs::__internal::layout::{
+use maccha::__internal::ir::{BlockDiagram, QuadrantPoint};
+use maccha::__internal::layout::{
     DiagramData, EdgeLayout, Layout, QuadrantLayout, QuadrantPointLayout, TextBlock,
     flowchart_quality_metrics, validate_layout_invariants,
 };
-use mermaidrs::__internal::{
+use maccha::__internal::{
     DiagramKind, EdgeStyle, Graph, compute_layout, parse_mermaid, render_svg,
 };
-use mermaidrs::{LayoutConfig, Theme};
+use maccha::{LayoutConfig, Theme};
 
 fn empty_text_block() -> TextBlock {
     TextBlock {

@@ -1,13 +1,13 @@
 //! Reference SVG snapshot gate.
 //!
-//! Every fixture in the corpus is rendered with `mermaidrs::render` and compared
+//! Every fixture in the corpus is rendered with `maccha::render` and compared
 //! byte-for-byte with `tests/snapshots/<flattened path>.snap`. Rendering depends on
 //! the installed fonts, so the gate is only enforced on the reference runner
-//! (GitHub Actions `ubuntu-24.04`), selected with `MERMAIDRS_SNAPSHOTS`:
+//! (GitHub Actions `ubuntu-24.04`), selected with `MACCHA_SNAPSHOTS`:
 //!
 //! * `check`  – compare and fail on any missing, orphan or differing snapshot
 //! * `update` – rewrite `tests/snapshots/*.snap` from the current renderer;
-//!   refused off Linux unless `MERMAIDRS_SNAPSHOTS_FORCE=1`
+//!   refused off Linux unless `MACCHA_SNAPSHOTS_FORCE=1`
 //!
 //! The gate test is `#[ignore]`d, so a plain `cargo test` on another machine
 //! reports it as ignored instead of passing it; CI runs it with `-- --ignored`.
@@ -24,9 +24,9 @@ const CORPUS_DIRS: [&str; 3] = [
     "benches/fixtures",
 ];
 const CONTEXT_CHARS: usize = 40;
-const FORCE_VAR: &str = "MERMAIDRS_SNAPSHOTS_FORCE";
+const FORCE_VAR: &str = "MACCHA_SNAPSHOTS_FORCE";
 const SNAPSHOT_DIR: &str = "tests/snapshots";
-const ENV_VAR: &str = "MERMAIDRS_SNAPSHOTS";
+const ENV_VAR: &str = "MACCHA_SNAPSHOTS";
 const LENIENT_MARKER: &str = "--- lenient render (strict validation failed) ---\n";
 
 #[derive(Debug)]
@@ -51,7 +51,7 @@ fn snapshot_name(rel: &str) -> String {
 }
 
 fn render_snapshot(source: &str) -> String {
-    match mermaidrs::render(source) {
+    match maccha::render(source) {
         Ok(svg) => svg,
         Err(err) => {
             let lenient = match lenient_render(source) {
@@ -63,26 +63,26 @@ fn render_snapshot(source: &str) -> String {
     }
 }
 
-/// `mermaidrs::render` without the strict validator: the same parse, init
+/// `maccha::render` without the strict validator: the same parse, init
 /// directive merge, layout and SVG steps, through the lenient parser the CLI
 /// uses. Keeps fixtures the validator rejects under the snapshot gate.
 fn lenient_render(source: &str) -> anyhow::Result<String> {
-    let parsed = mermaidrs::__internal::parse_mermaid(source)?;
-    let options = mermaidrs::RenderOptions::default();
+    let parsed = maccha::__internal::parse_mermaid(source)?;
+    let options = maccha::RenderOptions::default();
     let (theme, layout) = match parsed.init_config {
         Some(init) => {
-            let config = mermaidrs::__internal::Config {
+            let config = maccha::__internal::Config {
                 theme: options.theme,
                 layout: options.layout,
-                render: mermaidrs::__internal::RenderConfig::default(),
+                render: maccha::__internal::RenderConfig::default(),
             };
-            let merged = mermaidrs::__internal::merge_init_config(config, init);
+            let merged = maccha::__internal::merge_init_config(config, init);
             (merged.theme, merged.layout)
         }
         None => (options.theme, options.layout),
     };
-    let layout_result = mermaidrs::__internal::compute_layout(&parsed.graph, &theme, &layout);
-    Ok(mermaidrs::__internal::render_svg(
+    let layout_result = maccha::__internal::compute_layout(&parsed.graph, &theme, &layout);
+    Ok(maccha::__internal::render_svg(
         &layout_result,
         &theme,
         &layout,
@@ -222,7 +222,7 @@ fn load_snapshots(dir: &Path) -> BTreeMap<String, String> {
 }
 
 #[test]
-#[ignore = "reference runner only (ubuntu-24.04): MERMAIDRS_SNAPSHOTS=check cargo test --test snapshot_suite -- --ignored"]
+#[ignore = "reference runner only (ubuntu-24.04): MACCHA_SNAPSHOTS=check cargo test --test snapshot_suite -- --ignored"]
 fn fixture_svgs_match_reference_snapshots() {
     let mode = mode_from_env(std::env::var(ENV_VAR).ok().as_deref());
     assert!(
@@ -280,7 +280,7 @@ fn snapshot_name_flattens_relative_path() {
 
 #[test]
 fn render_snapshot_keeps_lenient_svg_when_strict_validation_fails() {
-    // The strict validator in `mermaidrs::render` rejects an unclosed
+    // The strict validator in `maccha::render` rejects an unclosed
     // subgraph that the lenient parser (used by the CLI) renders; the snapshot
     // must still guard that SVG.
     let source = "flowchart LR\nsubgraph S\n  A --> B\n";
@@ -374,7 +374,7 @@ fn unset_mode_skips_with_message() {
 }
 
 #[test]
-#[should_panic(expected = "MERMAIDRS_SNAPSHOTS")]
+#[should_panic(expected = "MACCHA_SNAPSHOTS")]
 fn unknown_mode_panics() {
     mode_from_env(Some("chek"));
 }

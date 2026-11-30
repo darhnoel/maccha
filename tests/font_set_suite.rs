@@ -1,9 +1,9 @@
 //! `FontSet` construction from the committed fonts, with system fonts off so
 //! the result does not depend on the machine.
 
-use mermaidrs::__internal::render_with_timing;
-use mermaidrs::__internal::text::{FontSet, TextRun, resolve_fonts_for, with_font_set};
-use mermaidrs::{
+use maccha::__internal::render_with_timing;
+use maccha::__internal::text::{FontSet, TextRun, resolve_fonts_for, with_font_set};
+use maccha::{
     ParseError, RenderOptions, RenderOutput, RenderWarning, measure, render_strict,
     render_with_options, render_with_warnings,
 };
@@ -139,7 +139,7 @@ fn every_km_fixture_svg_names_noto_sans_khmer() {
     let mut failures = Vec::new();
     for path in fixtures {
         let input = std::fs::read_to_string(&path).unwrap();
-        let svg = mermaidrs::render_with_options(&input, options.clone())
+        let svg = maccha::render_with_options(&input, options.clone())
             .unwrap_or_else(|err| panic!("{}: {err}", path.display()));
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         if !svg.contains("font-family=\"Noto Sans Khmer,") {
@@ -247,8 +247,8 @@ fn an_outer_font_scope_applies_when_options_name_no_fonts() {
     assert_one_khmer_warning_per_drawn_line(&output);
 }
 
-fn is_missing_glyphs(err: &mermaidrs::Error) -> bool {
-    matches!(err, mermaidrs::Error::MissingGlyphs(err) if !err.warnings.is_empty())
+fn is_missing_glyphs(err: &maccha::Error) -> bool {
+    matches!(err, maccha::Error::MissingGlyphs(err) if !err.warnings.is_empty())
 }
 
 #[test]
@@ -283,9 +283,9 @@ fn strict_fonts_errors_with_missing_glyphs_error() {
 fn strict_fonts_errors_in_render_scene() {
     let input = fixture("km/flowchart.mmd");
     let lenient = RenderOptions::default().with_fonts(noto_sans_only());
-    let err = mermaidrs::render_scene(&input, lenient.clone().with_strict_fonts(true)).unwrap_err();
+    let err = maccha::render_scene(&input, lenient.clone().with_strict_fonts(true)).unwrap_err();
     assert!(is_missing_glyphs(&err), "{err}");
-    assert!(mermaidrs::render_scene(&input, lenient).is_ok());
+    assert!(maccha::render_scene(&input, lenient).is_ok());
 }
 
 #[cfg(feature = "bundled-fonts")]

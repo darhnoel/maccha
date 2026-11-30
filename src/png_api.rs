@@ -53,7 +53,7 @@ impl PngOptions {
 /// `mmdr -e png` writes for the same theme and layout.
 ///
 /// ```rust
-/// use mermaidrs::{render_png, PngOptions, RenderOptions};
+/// use maccha::{render_png, PngOptions, RenderOptions};
 ///
 /// let png = render_png(
 ///     "flowchart LR; A-->B",
@@ -61,7 +61,7 @@ impl PngOptions {
 ///     PngOptions::default().with_scale(2.0),
 /// )?;
 /// assert!(png.starts_with(b"\x89PNG"));
-/// # Ok::<(), mermaidrs::Error>(())
+/// # Ok::<(), maccha::Error>(())
 /// ```
 ///
 /// # Errors

@@ -1,16 +1,16 @@
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 
-use mermaidrs::__internal::ir::{
+use maccha::__internal::ir::{
     BlockDiagram, BlockNode, EdgeStyleOverride, MindmapNode, MindmapNodeType, NodeStyle, PieSlice,
     QuadrantPoint, XYSeries, XYSeriesKind,
 };
-use mermaidrs::__internal::layout::validate_layout_invariants;
-use mermaidrs::__internal::{
+use maccha::__internal::layout::validate_layout_invariants;
+use maccha::__internal::{
     DiagramKind, Direction, Edge, EdgeStyle, Graph, NodeShape, StateNote, StateNotePosition,
     Subgraph, compute_layout, render_svg,
 };
-use mermaidrs::{LayoutConfig, Theme};
+use maccha::{LayoutConfig, Theme};
 
 fn edge(from: &str, to: &str) -> Edge {
     Edge {
@@ -299,7 +299,7 @@ fn issue_37_offscreen_coordinates_from_huge_label_do_not_panic() {
     let big = "M".repeat(20_000);
     let src = format!("flowchart LR\n  A[{big}] --> B[End]\n  B --> A\n");
     let result = panic::catch_unwind(AssertUnwindSafe(|| {
-        mermaidrs::render(&src).expect("diagram should parse")
+        maccha::render(&src).expect("diagram should parse")
     }));
     let svg = result.expect("issue #37 repro: render panicked");
     assert!(svg.contains("<svg"));
@@ -324,7 +324,7 @@ fn issue_37_degenerate_flowcharts_do_not_panic() {
     ];
     for src in cases {
         let result = panic::catch_unwind(AssertUnwindSafe(|| {
-            mermaidrs::render(src).expect("diagram should parse")
+            maccha::render(src).expect("diagram should parse")
         }));
         let svg = result.unwrap_or_else(|_| panic!("render panicked for: {src}"));
         assert!(svg.contains("<svg"), "missing svg for: {src}");
@@ -344,7 +344,7 @@ fn issue_116_decision_nodes_render_without_panic() {
     ];
     for src in cases {
         let result = panic::catch_unwind(AssertUnwindSafe(|| {
-            mermaidrs::render(src).expect("diagram should parse")
+            maccha::render(src).expect("diagram should parse")
         }));
         let svg = result.unwrap_or_else(|_| panic!("render panicked for: {src}"));
         assert!(svg.contains("<svg"), "missing svg for: {src}");
@@ -388,7 +388,7 @@ fn render_never_panics_on_any_fixture() {
             continue;
         };
         let result = panic::catch_unwind(AssertUnwindSafe(|| {
-            let _ = mermaidrs::render(&input);
+            let _ = maccha::render(&input);
         }));
         if result.is_err() {
             panics.push(path.display().to_string());
@@ -449,8 +449,7 @@ fn mindmap_tidy_layouts_never_panic() {
             );
             let mut budget = 30;
             grow(&mut rng, 1, &mut budget, &mut input);
-            let result =
-                panic::catch_unwind(AssertUnwindSafe(|| mermaidrs::render(&input).is_ok()));
+            let result = panic::catch_unwind(AssertUnwindSafe(|| maccha::render(&input).is_ok()));
             match result {
                 Ok(true) => rendered += 1,
                 Ok(false) => failed.push(input),

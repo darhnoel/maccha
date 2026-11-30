@@ -16,5 +16,5 @@ tmp/
 
 # Python package
 .venv/
-python/mermaidrs/*.so
-python/mermaidrs/*.pyd
+python/maccha/*.so
+python/maccha/*.pyd

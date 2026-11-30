@@ -27,7 +27,7 @@ class ApiSurfaceTest(unittest.TestCase):
 
     def test_doc_hidden_module_with_unsupported_cfg_is_skipped(self):
         text = ("pub use error::Error;\n"
-                "#[doc(hidden)]\n#[cfg(not(mermaidrs_api_check))]\n"
+                "#[doc(hidden)]\n#[cfg(not(maccha_api_check))]\n"
                 '#[path = "internal.rs"]\npub mod __internal;\n')
         self.assertEqual(cpa.api_surface(text, {}), ["Error"])
 
@@ -78,7 +78,7 @@ class ApiSurfaceTest(unittest.TestCase):
         self.assertEqual(cpa.api_surface(text, {}), ["x", "z"])
 
     def test_crate_inner_cfg_attr_is_ignored(self):
-        text = ("#![cfg_attr(\n    mermaidrs_api_check,\n"
+        text = ("#![cfg_attr(\n    maccha_api_check,\n"
                 "    deny(unnameable_types),\n    allow(dead_code, unused_imports)\n)]\n"
                 "pub use error::Error;\n")
         self.assertEqual(cpa.api_surface(text, {}), ["Error"])

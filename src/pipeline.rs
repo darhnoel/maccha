@@ -1,6 +1,6 @@
 //! The pipeline entry points that are not part of the public API: strict
 //! parsing, measuring with an output size, and the timing renders. They are
-//! reachable as `mermaidrs::__internal::*` for the CLI, benches and tests.
+//! reachable as `maccha::__internal::*` for the CLI, benches and tests.
 
 use crate::error::{Error, ParseError};
 use crate::layout::{LayoutStageMetrics, compute_layout, compute_layout_with_metrics};
@@ -113,8 +113,8 @@ impl RenderDetailedResult {
 /// # Example
 ///
 /// ```rust
-/// use mermaidrs::RenderOptions;
-/// use mermaidrs::__internal::render_with_timing;
+/// use maccha::RenderOptions;
+/// use maccha::__internal::render_with_timing;
 ///
 /// let result = render_with_timing("flowchart LR; A-->B", RenderOptions::default()).unwrap();
 /// println!("Rendered in {:.2}ms", result.total_ms());

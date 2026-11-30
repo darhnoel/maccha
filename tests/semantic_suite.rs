@@ -16,11 +16,11 @@ use std::path::{Path, PathBuf};
 
 mod common;
 
-use mermaidrs::__internal::config::LayoutConfig;
-use mermaidrs::__internal::ir::Graph;
-use mermaidrs::__internal::layout::{DiagramData, Layout, compute_layout};
-use mermaidrs::__internal::parser::parse_mermaid;
-use mermaidrs::__internal::theme::Theme;
+use maccha::__internal::config::LayoutConfig;
+use maccha::__internal::ir::Graph;
+use maccha::__internal::layout::{DiagramData, Layout, compute_layout};
+use maccha::__internal::parser::parse_mermaid;
+use maccha::__internal::theme::Theme;
 
 #[derive(Debug)]
 struct Finding {

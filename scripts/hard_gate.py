@@ -92,7 +92,7 @@ def pick_binary() -> Path:
     primary = ROOT / "target" / "release" / "mmdr"
     if primary.exists():
         return primary
-    fallback = ROOT / "target" / "release" / "mermaidrs"
+    fallback = ROOT / "target" / "release" / "maccha"
     return fallback if fallback.exists() else primary
 
 

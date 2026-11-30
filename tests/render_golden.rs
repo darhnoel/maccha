@@ -1,10 +1,10 @@
-//! Golden SVG harness for `mermaidrs::__internal::render::render_svg_with_dimensions`.
+//! Golden SVG harness for `maccha::__internal::render::render_svg_with_dimensions`.
 //!
 //! Record the base renders, then check a refactor against them:
 //!
 //! ```text
-//! MERMAIDRS_RENDER_GOLDEN=record cargo test --locked --profile release-fast --test render_golden -- --ignored
-//! MERMAIDRS_RENDER_GOLDEN=check  cargo test --locked --profile release-fast --test render_golden -- --ignored
+//! MACCHA_RENDER_GOLDEN=record cargo test --locked --profile release-fast --test render_golden -- --ignored
+//! MACCHA_RENDER_GOLDEN=check  cargo test --locked --profile release-fast --test render_golden -- --ignored
 //! ```
 //!
 //! The record and check tests need a profile without debug assertions (the
@@ -24,13 +24,13 @@
 #[path = "config_golden/corpus.rs"]
 mod corpus;
 
-use mermaidrs::__internal::config::{Config, load_config_with_theme};
-use mermaidrs::__internal::text::{FontSet, with_font_set};
+use maccha::__internal::config::{Config, load_config_with_theme};
+use maccha::__internal::text::{FontSet, with_font_set};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-const ENV: &str = "MERMAIDRS_RENDER_GOLDEN";
+const ENV: &str = "MACCHA_RENDER_GOLDEN";
 
 /// The `compare_renders.py` corpus directories.
 const CORPUS_DIRS: [&str; 4] = [
@@ -54,7 +54,7 @@ fn golden_dir() -> PathBuf {
     root().join("target/m25/render-golden")
 }
 
-/// The `MERMAIDRS_RENDER_GOLDEN` mode. These tests only run with
+/// The `MACCHA_RENDER_GOLDEN` mode. These tests only run with
 /// `--ignored`, so an unset or unknown value is a mistake, not a skip, and
 /// so is a profile with debug assertions.
 fn mode() -> String {
@@ -260,17 +260,16 @@ fn render_caught(source: &str, config: &Config, dimensions: Option<(f32, f32)>) 
 
 /// Parse, merge the init directive, lay out and draw, as `mmdr` does.
 fn render(source: &str, config: &Config, dimensions: Option<(f32, f32)>) -> String {
-    let parsed = match mermaidrs::__internal::parse_mermaid(source) {
+    let parsed = match maccha::__internal::parse_mermaid(source) {
         Ok(parsed) => parsed,
         Err(err) => return format!("parse error: {err:#}\n"),
     };
     let mut config = config.clone();
     if let Some(init) = parsed.init_config {
-        config = mermaidrs::__internal::merge_init_config(config, init);
+        config = maccha::__internal::merge_init_config(config, init);
     }
-    let layout =
-        mermaidrs::__internal::compute_layout(&parsed.graph, &config.theme, &config.layout);
-    mermaidrs::__internal::render::render_svg_with_dimensions(
+    let layout = maccha::__internal::compute_layout(&parsed.graph, &config.theme, &config.layout);
+    maccha::__internal::render::render_svg_with_dimensions(
         &layout,
         &config.theme,
         &config.layout,
@@ -446,7 +445,7 @@ fn summary(corpus: &Corpus, renders: &[(String, [usize; 3], String)], sensitivit
 }
 
 #[test]
-#[ignore = "run with MERMAIDRS_RENDER_GOLDEN=record"]
+#[ignore = "run with MACCHA_RENDER_GOLDEN=record"]
 fn render_golden_record() {
     if mode() != "record" {
         eprintln!("skipping: {ENV}=check");
@@ -477,7 +476,7 @@ fn render_golden_record() {
 }
 
 #[test]
-#[ignore = "run with MERMAIDRS_RENDER_GOLDEN=check"]
+#[ignore = "run with MACCHA_RENDER_GOLDEN=check"]
 fn render_refactor_matches_golden() {
     if mode() != "check" {
         eprintln!("skipping: {ENV}=record");

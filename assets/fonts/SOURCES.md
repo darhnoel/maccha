@@ -1,6 +1,6 @@
 # Bundled font sources
 
-The `bundled-fonts` cargo feature (on by default) embeds these fonts in the `mermaidrs` library. They are Noto (SIL Open Font License 1.1, no Reserved Font Name). Downloaded 2026-11-28; moved here from `tests/fonts/`.
+The `bundled-fonts` cargo feature (on by default) embeds these fonts in the `maccha` library. They are Noto (SIL Open Font License 1.1, no Reserved Font Name). Downloaded 2026-11-28; moved here from `tests/fonts/`.
 
 | File in assets/fonts | Source URL | sha256 of downloaded original |
 |---|---|---|

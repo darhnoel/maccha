@@ -138,11 +138,11 @@ static FONTS: std::sync::LazyLock<Arc<usvg::fontdb::Database>> =
 /// supported. None are required by the standard diagram fixtures.
 ///
 /// ```
-/// use mermaidrs::{render_scene, RenderOptions};
+/// use maccha::{render_scene, RenderOptions};
 /// let scene = render_scene("flowchart TD; A[Start] --> B[Done]", RenderOptions::default())?;
 /// assert!(scene.width > 0.0 && scene.height > 0.0);
 /// assert!(!scene.commands.is_empty());
-/// # Ok::<(), mermaidrs::Error>(())
+/// # Ok::<(), maccha::Error>(())
 /// ```
 pub fn render_scene(input: &str, options: RenderOptions) -> Result<Scene, crate::Error> {
     crate::in_font_scope(options.fonts.clone(), options.strict_fonts, || {

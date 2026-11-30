@@ -1,8 +1,8 @@
 [workspace]
-members = ["crates/mmdr", "crates/mermaidrs-py"]
+members = ["crates/mmdr", "crates/maccha-py"]
 # Building the whole workspace (`--workspace`) needs a Python 3 interpreter,
-# because `crates/mermaidrs-py` uses pyo3. `cargo install mmdr` and
-# `-p mermaidrs` do not, so the default members leave it out.
+# because `crates/maccha-py` uses pyo3. `cargo install mmdr` and
+# `-p maccha` do not, so the default members leave it out.
 default-members = [".", "crates/mmdr"]
 
 # One version for the library, the CLI and the Python package.
@@ -10,7 +10,7 @@ default-members = [".", "crates/mmdr"]
 version = "0.1.0"
 
 [package]
-name = "mermaidrs"
+name = "maccha"
 version.workspace = true
 edition = "2024"
 description = "Fast Mermaid diagram renderer in pure Rust - 23 diagram types, no browser"
@@ -91,10 +91,10 @@ criterion = { version = "0.8", optional = true, default-features = false, featur
 usvg = "0.50.0"
 icu_segmenter = { version = "2.4", default-features = false, features = ["compiled_data"] }
 
-# `mermaidrs_api_check` is set only by the public-API nameability gate
+# `maccha_api_check` is set only by the public-API nameability gate
 # (scripts/check_public_api.py, CI "Check public API").
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(mermaidrs_api_check)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(maccha_api_check)'] }
 
 [profile.release]
 lto = true

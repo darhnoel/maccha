@@ -12,15 +12,15 @@ categories = ["command-line-utilities", "visualization"]
 
 [features]
 default = ["png", "bundled-fonts"]
-# PNG output support (forwards to the mermaidrs rasterizer)
-png = ["mermaidrs/png"]
-# Embedded Noto Sans Khmer (forwards to mermaidrs)
-bundled-fonts = ["mermaidrs/bundled-fonts"]
+# PNG output support (forwards to the maccha rasterizer)
+png = ["maccha/png"]
+# Embedded Noto Sans Khmer (forwards to maccha)
+bundled-fonts = ["maccha/bundled-fonts"]
 
 [dependencies]
 anyhow = "1.0"
 clap = { version = "4.6.1", features = ["derive"] }
-mermaidrs = { path = "../..", version = "0.1.0", default-features = false }
+maccha = { path = "../..", version = "0.1.0", default-features = false }
 serde_json = "1.0"
 
 [[bin]]

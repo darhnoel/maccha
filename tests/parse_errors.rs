@@ -7,8 +7,8 @@
 //!
 //! Coverage: at least 5 cases per `ParseError` variant, 24 total.
 
-use mermaidrs::__internal::parse_mermaid_strict;
-use mermaidrs::{ParseError, RenderOptions, render_strict};
+use maccha::__internal::parse_mermaid_strict;
+use maccha::{ParseError, RenderOptions, render_strict};
 
 // =====================================================================
 // InvalidDirective (5 cases)

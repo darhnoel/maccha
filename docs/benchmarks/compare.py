@@ -1,5 +1,5 @@
 """Still chart: render time of mermaid-cli, the original mermaid-rs-renderer
-and mermaidrs, from three-way-2026-11-30.json. Made with Codimate.
+and maccha, from three-way-2026-11-30.json. Made with Codimate.
 
 Run: <python with codimate> docs/benchmarks/compare.py docs/benchmarks/compare.png
 """
@@ -25,7 +25,7 @@ ROWS = [
 SERIES = [
     ("cli", "mermaid-cli", "#9aa3b2"),
     ("orig", "original Rust renderer", "#5b8def"),
-    ("ours", "mermaidrs", "#f28c28"),
+    ("ours", "maccha", "#f28c28"),
 ]
 
 W, H = 1200, 760

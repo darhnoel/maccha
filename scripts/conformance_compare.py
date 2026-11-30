@@ -42,7 +42,7 @@ def file_key(rel: Path) -> str:
 
 def pick_rust_binary() -> Path:
     primary = ROOT / "target" / "release" / "mmdr"
-    fallback = ROOT / "target" / "release" / "mermaidrs"
+    fallback = ROOT / "target" / "release" / "maccha"
     if primary.exists():
         return primary
     if fallback.exists():

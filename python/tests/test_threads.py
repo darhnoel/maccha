@@ -1,7 +1,7 @@
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
-from mermaidrs import render_svg
+from maccha import render_svg
 
 MEDIUM = "flowchart TD\n" + "".join(f"  N{i} --> N{i + 1}\n" for i in range(40))
 

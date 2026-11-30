@@ -1,5 +1,5 @@
 {
-  "name": "mermaidrs-dev-tools",
+  "name": "maccha-dev-tools",
   "private": true,
   "description": "Development-only JavaScript tools for renderer comparison and chart generation",
   "dependencies": {

@@ -1,6 +1,6 @@
 //! What a native call can fail with, and how it becomes a Python exception.
 //!
-//! The exception classes live in `mermaidrs/_errors.py`, so Python code can
+//! The exception classes live in `maccha/_errors.py`, so Python code can
 //! import them; this module builds instances of them.
 
 use pyo3::exceptions::PyValueError;
@@ -10,13 +10,13 @@ use pyo3::prelude::*;
 /// GIL-released section.
 #[derive(Debug)]
 pub(crate) enum Failure {
-    /// `mermaidrs._errors.MermaidSyntaxError`.
+    /// `maccha._errors.MermaidSyntaxError`.
     Syntax {
         line: u32,
         col: u32,
         message: String,
     },
-    /// `mermaidrs._errors.RenderError`.
+    /// `maccha._errors.RenderError`.
     Render(String),
     /// A bad argument: `ValueError`.
     Value(String),
@@ -26,10 +26,10 @@ impl Failure {
     /// Map a renderer error. Only a parse error is a syntax error; strict-font
     /// failures (also reachable inside `ParseError`), PNG failures and anything
     /// a later release adds are render errors.
-    pub(crate) fn from_error(err: &mermaidrs::Error) -> Self {
-        use mermaidrs::ParseError;
+    pub(crate) fn from_error(err: &maccha::Error) -> Self {
+        use maccha::ParseError;
         let Some((line, col)) = (match err {
-            mermaidrs::Error::Parse(parse) => match parse {
+            maccha::Error::Parse(parse) => match parse {
                 ParseError::UnknownParticipant { line, .. } => Some((*line, 0)),
                 ParseError::UnclosedSubgraph { opened_at } => Some((*opened_at, 0)),
                 ParseError::UnexpectedToken { line, col, .. }
@@ -53,7 +53,7 @@ impl Failure {
             .map(|s| (*s).to_string())
             .or_else(|| payload.downcast_ref::<String>().cloned())
             .unwrap_or_else(|| "unknown cause".to_string());
-        Self::Render(format!("internal panic (a bug in mermaidrs): {detail}"))
+        Self::Render(format!("internal panic (a bug in maccha): {detail}"))
     }
 
     pub(crate) fn into_py(self, py: Python<'_>) -> PyErr {
@@ -69,7 +69,7 @@ impl Failure {
 
 fn instantiate<'py>(py: Python<'py>, class: &str, args: impl pyo3::call::PyCallArgs<'py>) -> PyErr {
     let built = py
-        .import("mermaidrs._errors")
+        .import("maccha._errors")
         .and_then(|module| module.getattr(class))
         .and_then(|class| class.call1(args))
         .map(PyErr::from_value);

@@ -1,6 +1,6 @@
 //! Instruction-count probe: `perf_probe <file.mmd> <iterations>`.
 //!
-//! Renders the file `iterations` times with `mermaidrs::render`. It is copied
+//! Renders the file `iterations` times with `maccha::render`. It is copied
 //! into `examples/` of each worktree by `scripts/instruction_budget.py`, so it
 //! may only use API that exists at tag `m0`.
 
@@ -25,7 +25,7 @@ fn main() -> ExitCode {
         }
     };
     for _ in 0..iterations {
-        match mermaidrs::render(black_box(&input)) {
+        match maccha::render(black_box(&input)) {
             Ok(svg) => {
                 black_box(svg);
             }

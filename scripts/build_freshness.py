@@ -2,7 +2,7 @@
 """Decide whether a built binary is older than the Rust sources it is built from.
 
 Shared by the benchmark and quality scripts that rebuild `mmdr` on demand. The
-sources live in the root `src/` (the `mermaidrs` library) and in `crates/` (the
+sources live in the root `src/` (the `maccha` library) and in `crates/` (the
 `mmdr` CLI and any future workspace members).
 """
 

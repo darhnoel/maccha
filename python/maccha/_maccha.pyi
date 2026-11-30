@@ -1,7 +1,7 @@
-"""Type stub for the native module (crates/mermaidrs-py).
+"""Type stub for the native module (crates/maccha-py).
 
-Private: use the functions re-exported from `mermaidrs`. The tuples mirror what
-`mermaidrs._api` builds and reads.
+Private: use the functions re-exported from `maccha`. The tuples mirror what
+`maccha._api` builds and reads.
 """
 
 from typing import List, Optional, Tuple

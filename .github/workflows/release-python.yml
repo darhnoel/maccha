@@ -1,6 +1,6 @@
-# Build the `mermaidrs` Python wheels and publish them to PyPI.
+# Build the `maccha` Python wheels and publish them to PyPI.
 #
-# One wheel per platform, not one per Python version: `mermaidrs-py` enables
+# One wheel per platform, not one per Python version: `maccha-py` enables
 # pyo3's `abi3-py39`, so a single wheel works on every Python from 3.9 up.
 # The Noto Sans Khmer font is compiled into the binary, so a wheel is
 # self-contained.
@@ -99,7 +99,7 @@ jobs:
           PY="$RUNNER_TEMP/smoke/bin/python"
           [ -x "$PY" ] || PY="$RUNNER_TEMP/smoke/Scripts/python.exe"
           "$PY" -m pip install dist/*.whl
-          # From another directory, so `import mermaidrs` cannot pick up the
+          # From another directory, so `import maccha` cannot pick up the
           # source tree in `python/`.
           cd "$RUNNER_TEMP"
           "$PY" "$GITHUB_WORKSPACE/python/tests/smoke_wheel.py"

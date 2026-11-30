@@ -11,8 +11,8 @@
 //!   * the last body line fits above the box bottom,
 //!   * the configured fill/stroke/divider/label colors are actually applied.
 
-use mermaidrs::__internal::{compute_layout, parse_mermaid, render_svg};
-use mermaidrs::{LayoutConfig, Theme};
+use maccha::__internal::{compute_layout, parse_mermaid, render_svg};
+use maccha::{LayoutConfig, Theme};
 
 const FIXTURE: &str = r#"requirementDiagram
   requirement req1 {

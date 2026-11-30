@@ -65,10 +65,19 @@ for warning in &out.warnings {
 | `bundled-fonts` | yes | Noto Sans Khmer, so Khmer renders with no font installed |
 | `scene` | no | `render_scene`: vector drawing commands for native/GPU painters |
 
+## Speed
+
+![Times faster than mermaid-cli: Flowchart S 76, M 10, L 6, Class 279, State 293, Sequence 332, ER 203, Pie 465, Gantt 519, Mindmap 575](docs/benchmarks/speedup.svg)
+
+- **Most diagrams** render in 3–7 ms, a few hundred times faster than [mermaid-cli](https://github.com/mermaid-js/mermaid-cli), which starts a browser each time.
+- **Flowcharts gain less**, because routing the edges takes most of their time: 28 ms for 10 nodes, 161 ms for 45 nodes and 362 ms for 200 nodes.
+- **How it was measured:** each time includes process start-up. Apple M5, macOS 26.6, mermaid-cli 11.12.0 with Chrome 158, 2026-11-30. Reproduce with `python3 scripts/bench_compare.py` ([docs/benchmarks.md](docs/benchmarks.md)).
+- **The chart** is drawn by mmdr itself, from [docs/benchmarks/speedup.mmd](docs/benchmarks/speedup.mmd).
+
 ## Good to know
 
 - **SVGs name their fonts but don't embed them.** A browser shows the text correctly only if the viewer has those fonts. PNG output always uses the fonts that were measured.
-- **Very dense flowcharts are slow.** Typical diagrams take milliseconds, but one with 80 nodes and 320 edges takes about 46 s.
+- **Very dense flowcharts are slow.** One with 80 nodes and 320 edges takes about 46 s.
 - **Output can differ from mermaid.js.** Layouts are computed natively and aren't pixel copies.
 
 More detail: [text pipeline](docs/text-pipeline.md) · [release process](docs/release.md) · [changelog](CHANGELOG.md).

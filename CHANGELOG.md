@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### PNG from the library
+- New with the `png` feature: `render_png(input, RenderOptions, PngOptions) -> Result<Vec<u8>, Error>`, `PngOptions { scale, background }` (`#[non_exhaustive]`, with `Default`, `with_scale`, `with_background`) and `PngError`, returned as `Error::Png`. With `PngOptions::default()` the bytes equal the file `mmdr -e png` writes for the same theme and layout; the effective theme after a `%%{init}%%` directive supplies the font family and background. `scale` multiplies the whole-pixel size (`2.0` is exactly twice `1.0`); `background` replaces the theme background (`#rgb`, `#rrggbb` or `#rrggbbaa`).
+
 ### Breaking: the public API is narrowed
 Every root module is now private, and the crate root exports only what a renderer needs. Everything else moved behind `#[doc(hidden)] mermaidrs::__internal`, which keeps the old module paths and the old root names. It exists for the `mmdr` CLI, tests and benches, and is not covered by semver. `scripts/public_api.txt` pins the supported surface and CI checks it.
 

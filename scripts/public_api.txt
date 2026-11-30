@@ -19,6 +19,8 @@ ParseError
 PathCommand [feature=scene]
 PieConfig
 PieRenderMode
+PngError [feature=png]
+PngOptions [feature=png]
 RenderOptions
 RenderOutput
 RenderWarning
@@ -33,6 +35,7 @@ TreemapConfig
 TreemapRenderMode
 measure
 render
+render_png [feature=png]
 render_scene [feature=scene]
 render_strict
 render_with_options

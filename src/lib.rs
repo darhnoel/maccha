@@ -64,12 +64,9 @@
 //!
 //! ## Cargo Features
 //!
-//! - **`png`** (default) - powers `mmdr`'s PNG output; the library adds
-//!   `usvg` re-export and `FontSet::usvg_options`. Library users who need PNG
-//!   today rasterize the SVG with `mermaidrs::usvg` and resvg using
-//!   `FontSet::usvg_options`; the theme background is drawn by the SVG, and a
-//!   diagram's `%%{init}%%` font override is not exposed. A `render_png` API is
-//!   planned with the Python package. Disable for SVG-only usage.
+//! - **`png`** (default) - `render_png` (the PNG `mmdr` writes, plus a
+//!   scale and a background color), `mmdr`'s PNG output, the `usvg` re-export
+//!   and `FontSet::usvg_options`. Disable for SVG-only usage.
 //! - **`bundled-fonts`** (default) - embeds Noto Sans Khmer (OFL, ~136 KB) so
 //!   Khmer labels render without installed Khmer fonts. See [`text::FontSet`].
 //! - **`scene`** (optional) - Renderer-neutral native vector commands via SVG/usvg
@@ -145,6 +142,8 @@ mod layout;
 mod layout_dump;
 mod parser;
 mod pipeline;
+#[cfg(feature = "png")]
+mod png_api;
 mod render;
 #[cfg(feature = "scene")]
 mod scene;
@@ -167,9 +166,13 @@ pub use config::{
     LayoutConfig, MindmapConfig, PieConfig, PieRenderMode, RequirementConfig, TimelineConfig,
     TreemapConfig, TreemapRenderMode,
 };
+#[cfg(feature = "png")]
+pub use error::PngError;
 #[cfg(feature = "scene")]
 pub use error::SceneError;
 pub use error::{Error, ParseError};
+#[cfg(feature = "png")]
+pub use png_api::{PngOptions, render_png};
 pub use render::SvgDimensions;
 #[cfg(feature = "scene")]
 pub use scene::{
@@ -337,17 +340,30 @@ pub fn render_with_warnings(input: &str, options: RenderOptions) -> Result<Rende
 }
 
 /// Parse, lay out and render with whatever font scope is current. Returns
-/// the SVG and the effective theme's `font_family` (after any `%%{init}%%`
-/// directive), which drawing the SVG needs.
+/// the SVG and the effective theme (after any `%%{init}%%` directive), whose
+/// `font_family` and `background` drawing the SVG needs.
 pub(crate) fn render_unscoped(
     input: &str,
     options: RenderOptions,
-) -> Result<(String, String), ParseError> {
+) -> Result<(String, Theme), ParseError> {
+    render_unscoped_with_background(input, options, None)
+}
+
+/// [`render_unscoped`], with the effective theme's `background` replaced by
+/// `background` (after the `%%{init}%%` merge) before anything is drawn.
+pub(crate) fn render_unscoped_with_background(
+    input: &str,
+    options: RenderOptions,
+    background: Option<String>,
+) -> Result<(String, Theme), ParseError> {
     let parsed = parse_mermaid_strict(input)?;
-    let (theme, layout_cfg) = resolve_options(options, parsed.init_config);
+    let (mut theme, layout_cfg) = resolve_options(options, parsed.init_config);
+    if let Some(background) = background {
+        theme.background = background;
+    }
     let layout = compute_layout(&parsed.graph, &theme, &layout_cfg);
     let svg = render_svg(&layout, &theme, &layout_cfg);
-    Ok((svg, theme.font_family))
+    Ok((svg, theme))
 }
 
 /// Run `f` inside a font scope over `fonts` (`None`: the current scope's set,

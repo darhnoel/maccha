@@ -26,6 +26,8 @@ use anyhow::Result;
 pub use graph::render_svg_with_dimensions;
 #[cfg(feature = "png")]
 pub use png::write_output_png;
+#[cfg(feature = "png")]
+pub(crate) use png::{check_scale, is_hex_color, rasterize_png};
 use serde::Serialize;
 use std::path::Path;
 

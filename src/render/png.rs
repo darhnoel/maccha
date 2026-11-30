@@ -20,20 +20,45 @@ pub fn write_output_png(
     render_cfg: &RenderConfig,
     theme: &Theme,
 ) -> Result<()> {
+    let png = rasterize_png(svg, (render_cfg.width, render_cfg.height), theme, 1.0)?;
+    std::fs::write(output, png)?;
+    Ok(())
+}
+
+/// Rasterize `svg` to PNG bytes at `scale` times its natural size.
+///
+/// `render_cfg_size` is the canvas size for an SVG with no size of its own.
+/// The canvas is the SVG's whole-pixel size times `scale`, rounded up, and is
+/// filled with `theme.background` under the drawing. At `scale = 1.0` the bytes are exactly what
+/// [`write_output_png`] writes. Text is drawn with the current font scope's
+/// set, as [`write_output_png`] documents.
+#[cfg(feature = "png")]
+pub(crate) fn rasterize_png(
+    svg: &str,
+    render_cfg_size: (f32, f32),
+    theme: &Theme,
+    scale: f32,
+) -> Result<Vec<u8>> {
+    check_scale(scale)?;
     #[expect(
         clippy::unwrap_used,
         reason = "`Size::from_wh` returns None only for a non-positive or non-finite side; 800.0 x 600.0 are positive finite literals"
     )]
     let fallback_size = usvg::Size::from_wh(800.0, 600.0).unwrap();
     let opt = usvg::Options {
-        default_size: usvg::Size::from_wh(render_cfg.width, render_cfg.height)
+        default_size: usvg::Size::from_wh(render_cfg_size.0, render_cfg_size.1)
             .unwrap_or(fallback_size),
         ..current_font_set().usvg_options(&theme.font_family)
     };
 
     let tree = usvg::Tree::from_str(svg, &opt)?;
+    // Scale the whole-pixel size `mmdr` draws, so `scale = 2.0` is exactly twice
+    // `scale = 1.0` in each dimension. `as u32` saturates, so an absurd scale
+    // fails in `Pixmap::new` below.
     let size = tree.size().to_int_size();
-    let mut pixmap = resvg::tiny_skia::Pixmap::new(size.width(), size.height())
+    let width = ((size.width() as f32 * scale).ceil() as u32).max(1);
+    let height = ((size.height() as f32 * scale).ceil() as u32).max(1);
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)
         .ok_or_else(|| anyhow::anyhow!("Failed to allocate pixmap"))?;
     if let Some(color) = parse_hex_color(&theme.background) {
         pixmap.fill(color);
@@ -42,11 +67,26 @@ pub fn write_output_png(
     let mut pixmap_mut = pixmap.as_mut();
     resvg::render(
         &tree,
-        resvg::tiny_skia::Transform::default(),
+        resvg::tiny_skia::Transform::from_scale(scale, scale),
         &mut pixmap_mut,
     );
-    pixmap.save_png(output)?;
+    Ok(pixmap.encode_png()?)
+}
+
+/// `scale` must be finite and positive.
+#[cfg(feature = "png")]
+pub(crate) fn check_scale(scale: f32) -> Result<()> {
+    anyhow::ensure!(
+        scale.is_finite() && scale > 0.0,
+        "PNG scale must be a finite number greater than 0, got {scale}"
+    );
     Ok(())
+}
+
+/// Whether `input` is a `#rgb`, `#rrggbb` or `#rrggbbaa` color.
+#[cfg(feature = "png")]
+pub(crate) fn is_hex_color(input: &str) -> bool {
+    parse_hex_color(input).is_some()
 }
 
 #[cfg(feature = "png")]

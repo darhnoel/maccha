@@ -61,11 +61,17 @@ for warning in &out.warnings {
 
 To pass a Mermaid config, prefix the diagram with a `%%{init: {...}}%%` line.
 
-For PNG, library users rasterize the SVG with `mermaidrs::usvg` and resvg, using `FontSet::usvg_options` (the theme background is drawn by the SVG, and a diagram's `%%{init}%%` font override is not exposed). A `render_png` API is planned with the Python package.
+With the `png` feature, `render_png` returns the PNG bytes `mmdr -e png` writes (`PngOptions::default()`), or a scaled or re-colored one:
+
+```rust
+use mermaidrs::{render_png, PngOptions, RenderOptions};
+
+let png = render_png("flowchart LR; A-->B", RenderOptions::default(), PngOptions::default().with_scale(2.0))?;
+```
 
 | Cargo feature | Default | Adds |
 |---|:-:|---|
-| `png` | yes | `mmdr`'s PNG output; in the library, the `usvg` re-export and `FontSet::usvg_options` |
+| `png` | yes | `mmdr`'s PNG output; in the library, `render_png`, the `usvg` re-export and `FontSet::usvg_options` |
 | `bundled-fonts` | yes | Noto Sans Khmer, so Khmer renders with no font installed |
 | `scene` | no | `render_scene`: vector drawing commands for native/GPU painters |
 

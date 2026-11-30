@@ -114,6 +114,46 @@ pub enum Error {
     #[cfg(feature = "scene")]
     #[error(transparent)]
     Scene(#[from] SceneError),
+    /// The diagram could not become a PNG, such as a scale that is not a
+    /// positive finite number.
+    #[cfg(feature = "png")]
+    #[error(transparent)]
+    Png(#[from] PngError),
+}
+
+/// Why a diagram could not become a PNG, such as an invalid scale or
+/// background color, or an image too large to allocate.
+///
+/// Opaque: read it through `Display` and [`std::error::Error::source`].
+#[cfg(feature = "png")]
+pub struct PngError(anyhow::Error);
+
+#[cfg(feature = "png")]
+impl PngError {
+    pub(crate) fn new(error: anyhow::Error) -> Self {
+        Self(error)
+    }
+}
+
+#[cfg(feature = "png")]
+impl std::fmt::Display for PngError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.0, f)
+    }
+}
+
+#[cfg(feature = "png")]
+impl std::fmt::Debug for PngError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&self.0, f)
+    }
+}
+
+#[cfg(feature = "png")]
+impl std::error::Error for PngError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.0.source()
+    }
 }
 
 /// Why a diagram could not become a vector scene, such as an unsupported

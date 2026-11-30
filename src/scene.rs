@@ -146,8 +146,10 @@ static FONTS: std::sync::LazyLock<Arc<usvg::fontdb::Database>> =
 /// ```
 pub fn render_scene(input: &str, options: RenderOptions) -> Result<Scene, crate::Error> {
     crate::in_font_scope(options.fonts.clone(), options.strict_fonts, || {
-        let (svg, font_family) = crate::render_unscoped(input, options)?;
-        Ok::<_, crate::Error>(normalize_svg_with(&svg, &font_family).map_err(SceneError::new)?)
+        let (svg, theme) = crate::render_unscoped(input, options)?;
+        Ok::<_, crate::Error>(
+            normalize_svg_with(&svg, &theme.font_family).map_err(SceneError::new)?,
+        )
     })
     .map(|(scene, _)| scene)
 }

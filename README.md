@@ -67,12 +67,21 @@ for warning in &out.warnings {
 
 ## Speed
 
-![Times faster than mermaid-cli: Flowchart S 76, M 10, L 6, Class 279, State 293, Sequence 332, ER 203, Pie 465, Gantt 519, Mindmap 575](docs/benchmarks/speedup.svg)
+![A real-time race between mermaid-cli, the original mermaid-rs-renderer and mermaidrs, on a class diagram and on a 200-node flowchart](docs/benchmarks/race.gif)
 
-- **Most diagrams** render in 3–7 ms, a few hundred times faster than [mermaid-cli](https://github.com/mermaid-js/mermaid-cli), which starts a browser each time.
-- **Flowcharts gain less**, because routing the edges takes most of their time: 28 ms for 10 nodes, 161 ms for 45 nodes and 362 ms for 200 nodes.
-- **How it was measured:** each time includes process start-up. Apple M5, macOS 26.6, mermaid-cli 11.12.0 with Chrome 158, 2026-11-30. Reproduce with `python3 scripts/bench_compare.py` ([docs/benchmarks.md](docs/benchmarks.md)).
-- **The chart** is drawn by mmdr itself, from [docs/benchmarks/speedup.mmd](docs/benchmarks/speedup.mmd).
+| Diagram | mermaid-cli | original Rust renderer | mermaidrs |
+|---|--:|--:|--:|
+| Class | 1,275 ms | 4.7 ms | **4.2 ms** |
+| Sequence | 1,303 ms | 3.9 ms | **4.1 ms** |
+| Pie | 1,427 ms | 2.7 ms | **2.7 ms** |
+| Flowchart, 10 nodes | 1,187 ms | 20.6 ms | **19.7 ms** |
+| Flowchart, 45 nodes | 1,153 ms | 96.0 ms | **83.0 ms** |
+| Flowchart, 200 nodes | 1,489 ms | 325 ms | **226 ms** |
+
+- **Who is compared:** [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) 11.12.0 (JavaScript in headless Chrome 158), [mermaid-rs-renderer](https://github.com/1jehuang/mermaid-rs-renderer) at its latest commit (`3726ccb`), and this project.
+- **How:** times are medians of whole-process runs, so start-up is included. All three tools ran alternately on the same inputs, on an Apple M5 with macOS 26.6, on 2026-11-30.
+- **Results:** both Rust renderers are about 200–500× faster than mermaid-cli on most diagrams. On flowcharts the gap is 7–60×, because routing edges takes the time. mermaidrs takes up to 31% less time than the original on large flowcharts.
+- **Sources:** the raw numbers are in [docs/benchmarks/three-way-2026-11-30.json](docs/benchmarks/three-way-2026-11-30.json). The race animation is made with [Codimate](https://github.com/darhnoel/codimate) from [docs/benchmarks/race.py](docs/benchmarks/race.py).
 
 ## Good to know
 

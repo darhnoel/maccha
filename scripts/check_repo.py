@@ -32,11 +32,13 @@ def check_markdown_links(errors: list[str]) -> None:
 
 def check_versions(errors: list[str]) -> None:
     cargo = tomllib.loads(read("Cargo.toml"))
-    version = cargo["package"]["version"]
+    version = cargo["workspace"]["package"]["version"]
+    if cargo["package"]["version"] != {"workspace": True}:
+        errors.append("Cargo.toml: package version must be `version.workspace = true`")
     cli_version = tomllib.loads(read("crates/mmdr/Cargo.toml"))["package"]["version"]
-    if cli_version != version:
+    if cli_version != {"workspace": True}:
         errors.append(
-            f"crates/mmdr/Cargo.toml: version {cli_version} differs from mermaidrs {version}"
+            "crates/mmdr/Cargo.toml: version must be `version.workspace = true`"
         )
     expected = {
         "README.md": [

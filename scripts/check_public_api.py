@@ -9,7 +9,8 @@ with `+`). The sorted list is compared with scripts/public_api.txt; after an
 intended API change, run `python3 scripts/check_public_api.py --update`.
 
 A glob re-export is listed as `<source path>::*`, because its names cannot be
-known without a compiler. `pub(crate)` and other restricted items are ignored.
+known without a compiler. `pub(crate)` and other restricted items, `#[doc(hidden)]` items (skipped before
+their cfg is read) and crate-level `#![...]` attributes are ignored.
 
 Exit codes: 0 matches, 1 mismatch (a diff is printed), 2 a source file or
 scripts/public_api.txt could not be read, or the source uses a construct this
@@ -106,6 +107,10 @@ def _split_top_level(text):
     return parts
 
 
+def _is_doc_hidden(attr):
+    return re.fullmatch(r"doc\s*\(\s*hidden\s*\)", attr) is not None
+
+
 def _features_of(attrs):
     """(features, skip): features from `cfg` attributes; skip is True for `cfg(test)`."""
     features, skip = [], False
@@ -187,6 +192,8 @@ def _module_names(prefix, items, modules, inherited, out):
         text = item.text
         attrs, decl = _split_attributes(text)
         mask = ri.code_mask(text)[decl:]
+        if mask.startswith("#!") or any(_is_doc_hidden(a) for a in attrs):
+            continue  # crate-level inner attributes; `#[doc(hidden)]` items, before any cfg
         features, skip = _features_of(attrs)
         if skip:
             continue

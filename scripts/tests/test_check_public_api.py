@@ -25,6 +25,23 @@ class ApiSurfaceTest(unittest.TestCase):
         text = "#[doc(hidden)]\npub mod __internal { pub use crate::x::*; }\n"
         self.assertEqual(cpa.api_surface(text, {}), [])
 
+    def test_doc_hidden_module_with_unsupported_cfg_is_skipped(self):
+        text = ("pub use error::Error;\n"
+                "#[doc(hidden)]\n#[cfg(not(mermaidrs_api_check))]\n"
+                '#[path = "internal.rs"]\npub mod __internal;\n'
+                "#[doc(hidden)]\n#[cfg(not(x))]\npub fn hidden() {}\n")
+        self.assertEqual(cpa.api_surface(text, {}), ["Error"])
+
+    def test_crate_inner_cfg_attr_is_ignored(self):
+        text = ("#![cfg_attr(\n    mermaidrs_api_check,\n"
+                "    deny(unnameable_types),\n    allow(dead_code, unused_imports)\n)]\n"
+                "pub use error::Error;\n")
+        self.assertEqual(cpa.api_surface(text, {}), ["Error"])
+
+    def test_unsupported_cfg_on_visible_item_still_errors_with_other_attrs(self):
+        with self.assertRaises(ValueError):
+            cpa.api_surface('#[doc = "x"]\n#[cfg(not(a))]\npub fn f() {}\n', {})
+
     def test_public_module_items_are_prefixed(self):
         text = "pub mod text;\n"
         modules = {"text": "pub use fonts::{FontSet, FontSetBuilder};\n"}

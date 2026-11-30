@@ -1,0 +1,37 @@
+[build-system]
+requires = ["maturin>=1.9,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "mermaidrs"
+description = "Fast Mermaid diagram renderer in pure Rust - 23 diagram types, no browser"
+readme = "README.md"
+requires-python = ">=3.9"
+# mermaidrs' own code is MIT. The Noto Sans Khmer font compiled into the wheel
+# is OFL-licensed, and its license must travel with every wheel.
+license = "MIT"
+license-files = ["LICENSE", "assets/fonts/NotoSansKhmer/OFL.txt"]
+# The version is read from crates/mermaidrs-py/Cargo.toml, which must equal the
+# root Cargo.toml (python/tests/test_import.py checks it).
+dynamic = ["version"]
+# One abi3-py39 wheel per platform serves every version listed.
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Graphics",
+]
+
+[tool.maturin]
+manifest-path = "crates/mermaidrs-py/Cargo.toml"
+python-source = "python"
+module-name = "mermaidrs._mermaidrs"
+features = ["extension-module"]
+# A plain `maturin develop` builds the optimized renderer; a debug build is far
+# slower.
+profile = "release"

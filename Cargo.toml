@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/mmdr"]
+members = ["crates/mmdr", "crates/mermaidrs-py"]
 default-members = [".", "crates/mmdr"]
 
 [package]

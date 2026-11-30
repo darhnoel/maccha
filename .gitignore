@@ -12,3 +12,8 @@ benchmark_table*.png
 /comparison/
 node_modules/
 tmp/
+
+# Python package
+.venv/
+python/mermaidrs/*.so
+python/mermaidrs/*.pyd

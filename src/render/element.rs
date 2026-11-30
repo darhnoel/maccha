@@ -6,10 +6,12 @@
 //! ```text
 //! <g id="mmdr-<kind>-<escaped>" data-mmdr-id="<raw>" data-mmdr-kind="<kind>"
 //!    [data-mmdr-source=".."] [data-mmdr-target=".."] [data-mmdr-parent=".."]
-//!    [data-index=".."]>...</g>
+//!    [data-index=".."] [class=".."]>...</g>
 //! ```
 //!
-//! (on one line, attributes separated by single spaces). A wrapper only
+//! (on one line, attributes separated by single spaces). `class` carries the
+//! mermaid.js class names of the group (`node default`, `cluster`), so CSS
+//! written for mermaid.js finds it; see `docs/css.md`. A wrapper only
 //! surrounds existing markup: stripping it (`scripts/element_groups.py`)
 //! must give back the SVG from before the wrapper existed.
 
@@ -50,6 +52,9 @@ pub(crate) struct ElementTag<'a> {
     pub(crate) target: Option<&'a str>,
     pub(crate) parent: Option<&'a str>,
     pub(crate) index: Option<usize>,
+    /// The mermaid.js class list of this group, written last; see
+    /// `docs/css.md`.
+    pub(crate) class: Option<&'a str>,
 }
 
 impl<'a> ElementTag<'a> {
@@ -62,6 +67,7 @@ impl<'a> ElementTag<'a> {
             target: None,
             parent: None,
             index: None,
+            class: None,
         }
     }
 }
@@ -101,6 +107,9 @@ impl ElementWriter {
         if let Some(index) = tag.index {
             let _ = write!(svg, r#" data-index="{index}""#);
         }
+        if let Some(class) = tag.class {
+            let _ = write!(svg, r#" class="{}""#, escape_attr(class));
+        }
         svg.push('>');
     }
 
@@ -125,7 +134,7 @@ pub(crate) fn escape_id(raw: &str) -> String {
     out
 }
 
-/// `value` for a `data-mmdr-*` attribute: `&`, `<`, `>` and `"` escaped.
+/// `value` for a `data-mmdr-*` or `class` attribute: `&`, `<`, `>` and `"` escaped.
 fn escape_attr(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for c in value.chars() {
@@ -177,6 +186,7 @@ mod tests {
             target: Some("B"),
             parent: Some("S"),
             index: Some(3),
+            class: None,
         };
         let mut svg = String::new();
         writer.open(&mut svg, &tag);
@@ -186,5 +196,26 @@ mod tests {
         );
         ElementWriter::close(&mut svg);
         assert!(svg.ends_with("</g>"));
+    }
+
+    #[test]
+    fn open_writes_class_last() {
+        let mut writer = ElementWriter::default();
+        let mut tag = ElementTag::new(ElementKind::Node, "A");
+        let mut plain = String::new();
+        writer.open(&mut plain, &tag);
+        assert_eq!(
+            plain,
+            r#"<g id="mmdr-node-A" data-mmdr-id="A" data-mmdr-kind="node">"#
+        );
+
+        tag.class = Some("node default a&b");
+        tag.index = Some(1);
+        let mut svg = String::new();
+        ElementWriter::default().open(&mut svg, &tag);
+        assert_eq!(
+            svg,
+            r#"<g id="mmdr-node-A" data-mmdr-id="A" data-mmdr-kind="node" data-index="1" class="node default a&amp;b">"#
+        );
     }
 }

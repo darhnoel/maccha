@@ -1,0 +1,418 @@
+architecture	g	architecture-edges
+architecture	g	architecture-groups
+architecture	g	architecture-service
+architecture	g	architecture-services
+architecture	path	edge
+architecture	polygon	arrow
+architecture	rect	background
+architecture	rect	node-bkg
+architecture	tspan	text-inner-tspan
+architecture	tspan	text-outer-tspan row
+block	circle	arrowMarkerPath
+block	g	block
+block	g	label
+block	g	node default default flowchart-label
+block	marker	marker block
+block	marker	marker cross block
+block	path	arrowMarkerPath
+block	path	edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link LS-a1 LE-b1
+block	rect	basic label-container
+block	span	nodeLabel
+c4	g	person-man
+class	div	labelBkg
+class	g	annotation-group text
+class	g	basic label-container outer-path
+class	g	clusters
+class	g	divider
+class	g	edgeLabel
+class	g	edgeLabels
+class	g	edgePaths
+class	g	label
+class	g	label-group text
+class	g	members-group text
+class	g	methods-group text
+class	g	node default
+class	g	nodes
+class	g	root
+class	marker	marker aggregation class
+class	marker	marker composition class
+class	marker	marker dependency class
+class	marker	marker extension class
+class	marker	marker lollipop class
+class	path	edge-thickness-normal edge-pattern-solid relation
+class	span	edgeLabel
+class	span	nodeLabel markdown-node-label
+class	svg	classDiagram
+er	div	labelBkg
+er	g	clusters
+er	g	divider
+er	g	edgeLabel
+er	g	edgeLabels
+er	g	edgePaths
+er	g	label
+er	g	label attribute-comment
+er	g	label attribute-keys
+er	g	label attribute-name
+er	g	label attribute-type
+er	g	label name
+er	g	node default
+er	g	nodes
+er	g	outer-path
+er	g	root
+er	g	row-rect-even
+er	g	row-rect-odd
+er	marker	marker oneOrMore er
+er	marker	marker onlyOne er
+er	marker	marker zeroOrMore er
+er	marker	marker zeroOrOne er
+er	path	edge-thickness-normal edge-pattern-solid relationshipLine
+er	span	edgeLabel
+er	span	nodeLabel
+er	svg	erDiagram
+flowchart	circle	arrowMarkerPath
+flowchart	div	labelBkg
+flowchart	g	cluster
+flowchart	g	cluster-label
+flowchart	g	clusters
+flowchart	g	edgeLabel
+flowchart	g	edgeLabels
+flowchart	g	edgePaths
+flowchart	g	label
+flowchart	g	node default
+flowchart	g	node default hot
+flowchart	g	nodes
+flowchart	g	root
+flowchart	marker	marker cross flowchart-v2
+flowchart	marker	marker flowchart-v2
+flowchart	path	arrowMarkerPath
+flowchart	path	edge-thickness-normal edge-pattern-dotted edge-thickness-normal edge-pattern-solid flowchart-link
+flowchart	path	edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link
+flowchart	polygon	arrowMarkerPath
+flowchart	polygon	label-container
+flowchart	rect	basic label-container
+flowchart	span	edgeLabel
+flowchart	span	nodeLabel
+flowchart	svg	flowchart
+flowchart2	circle	arrowMarkerPath
+flowchart2	circle	basic label-container
+flowchart2	div	labelBkg
+flowchart2	g	basic label-container outer-path
+flowchart2	g	cluster
+flowchart2	g	cluster-label
+flowchart2	g	clusters
+flowchart2	g	edgeLabel
+flowchart2	g	edgeLabels
+flowchart2	g	edgePaths
+flowchart2	g	label
+flowchart2	g	node default
+flowchart2	g	node default warm
+flowchart2	g	nodes
+flowchart2	g	root
+flowchart2	marker	marker cross flowchart-v2
+flowchart2	marker	marker flowchart-v2
+flowchart2	path	arrowMarkerPath
+flowchart2	path	basic label-container outer-path
+flowchart2	path	edge-thickness-invisible edge-pattern-solid
+flowchart2	path	edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link
+flowchart2	path	edge-thickness-thick edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link
+flowchart2	polygon	arrowMarkerPath
+flowchart2	polygon	label-container
+flowchart2	span	edgeLabel
+flowchart2	span	nodeLabel
+flowchart2	svg	flowchart
+gantt	g	grid
+gantt	g	tick
+gantt	g	today
+gantt	line	today
+gantt	path	domain
+gantt	rect	section section0
+gantt	rect	section section1
+gantt	rect	task active0
+gantt	rect	task done0
+gantt	rect	task milestone  task1
+gantt	rect	task task1
+gantt	text	sectionTitle sectionTitle0
+gantt	text	sectionTitle sectionTitle1
+gantt	text	taskText taskText0  doneText0 width-38.171875
+gantt	text	taskText taskText0 activeText0 width-47.984375
+gantt	text	taskText taskText1  width-19.84375
+gantt	text	taskText taskText1  width-53.078125
+gantt	text	taskTextOutsideRight taskTextOutside1  milestoneText width-20.578125
+gantt	text	titleText
+gantt2	g	grid
+gantt2	g	tick
+gantt2	g	today
+gantt2	line	today
+gantt2	path	domain
+gantt2	rect	section section0
+gantt2	rect	section section1
+gantt2	rect	section section2
+gantt2	rect	task active0
+gantt2	rect	task crit1
+gantt2	rect	task done0
+gantt2	rect	task milestone  task1
+gantt2	rect	task task2
+gantt2	text	sectionTitle sectionTitle0
+gantt2	text	sectionTitle sectionTitle1
+gantt2	text	sectionTitle sectionTitle2
+gantt2	text	taskText taskText0  doneText0 width-48.125
+gantt2	text	taskText taskText0 activeText0 width-54.28125
+gantt2	text	taskText taskText1  critText1 width-35.96875
+gantt2	text	taskText taskText2  width-24.3125
+gantt2	text	taskTextOutsideRight taskTextOutside1  milestoneText width-46.921875
+gantt2	text	titleText
+gitgraph	circle	commit 4-498a4ec commit0
+gitgraph	circle	commit C0 commit0
+gitgraph	circle	commit C1 commit0
+gitgraph	circle	commit F1 commit1
+gitgraph	circle	commit F2 commit1
+gitgraph	circle	commit commit-merge 4-498a4ec commit0
+gitgraph	g	branchLabel
+gitgraph	g	commit-arrows
+gitgraph	g	commit-bullets
+gitgraph	g	commit-labels
+gitgraph	g	label branch-label0
+gitgraph	g	label branch-label1
+gitgraph	line	branch branch0
+gitgraph	line	branch branch1
+gitgraph	path	arrow arrow0
+gitgraph	path	arrow arrow1
+gitgraph	rect	branchLabelBkg label0
+gitgraph	rect	branchLabelBkg label1
+gitgraph	rect	commit-label-bkg
+gitgraph	text	commit-label
+gitgraph	tspan	row
+journey	circle	actor-0
+journey	circle	actor-1
+journey	circle	face
+journey	div	journey-section section-type-0
+journey	div	journey-section section-type-1
+journey	div	label
+journey	div	task
+journey	line	mouth
+journey	line	task-line
+journey	path	mouth
+journey	rect	journey-section section-type-0
+journey	rect	journey-section section-type-1
+journey	rect	task task-type-0
+journey	rect	task task-type-1
+journey	text	journey-section section-type-0
+journey	text	journey-section section-type-1
+journey	text	legend
+journey	text	task
+journey2	circle	actor-0
+journey2	circle	actor-1
+journey2	circle	face
+journey2	div	journey-section section-type-0
+journey2	div	journey-section section-type-1
+journey2	div	journey-section section-type-2
+journey2	div	label
+journey2	div	task
+journey2	line	mouth
+journey2	line	task-line
+journey2	path	mouth
+journey2	rect	journey-section section-type-0
+journey2	rect	journey-section section-type-1
+journey2	rect	journey-section section-type-2
+journey2	rect	task task-type-0
+journey2	rect	task task-type-1
+journey2	rect	task task-type-2
+journey2	text	journey-section section-type-0
+journey2	text	journey-section section-type-1
+journey2	text	journey-section section-type-2
+journey2	text	legend
+journey2	text	task
+kanban	g	cluster undefined section-1
+kanban	g	cluster undefined section-2
+kanban	g	cluster undefined section-3
+kanban	g	cluster-label
+kanban	g	items
+kanban	g	label
+kanban	g	node undefined
+kanban	g	sections
+kanban	rect	basic label-container __APA__
+kanban	span	nodeLabel
+kanban	span	nodeLabel markdown-node-label
+mindmap	circle	basic label-container
+mindmap	div	labelBkg
+mindmap	g	edgeLabel
+mindmap	g	edgeLabels
+mindmap	g	edgePaths
+mindmap	g	label
+mindmap	g	node mindmap-node section-0
+mindmap	g	node mindmap-node section-1
+mindmap	g	node mindmap-node section-2
+mindmap	g	node mindmap-node section-root section--1
+mindmap	g	nodes
+mindmap	g	subgraphs
+mindmap	line	node-line-
+mindmap	marker	marker mindmap
+mindmap	path	arrowMarkerPath
+mindmap	path	edge-thickness-normal edge-pattern-solid edge section-edge-0 edge-depth-1
+mindmap	path	edge-thickness-normal edge-pattern-solid edge section-edge-0 edge-depth-3
+mindmap	path	edge-thickness-normal edge-pattern-solid edge section-edge-1 edge-depth-1
+mindmap	path	edge-thickness-normal edge-pattern-solid edge section-edge-1 edge-depth-3
+mindmap	path	edge-thickness-normal edge-pattern-solid edge section-edge-2 edge-depth-1
+mindmap	path	edge-thickness-normal edge-pattern-solid edge section-edge-2 edge-depth-3
+mindmap	path	node-bkg node-0
+mindmap	polygon	arrowMarkerPath
+mindmap	span	edgeLabel
+mindmap	span	nodeLabel markdown-node-label
+mindmap	svg	mindmapDiagram
+mindmap2	circle	basic label-container
+mindmap2	div	labelBkg
+mindmap2	g	edgeLabel
+mindmap2	g	edgeLabels
+mindmap2	g	edgePaths
+mindmap2	g	label
+mindmap2	g	node mindmap-node section-0
+mindmap2	g	node mindmap-node section-1
+mindmap2	g	node mindmap-node section-2
+mindmap2	g	node mindmap-node section-root section--1
+mindmap2	g	nodes
+mindmap2	g	subgraphs
+mindmap2	line	node-line-
+mindmap2	marker	marker mindmap
+mindmap2	path	arrowMarkerPath
+mindmap2	path	edge-thickness-normal edge-pattern-solid edge section-edge-0 edge-depth-1
+mindmap2	path	edge-thickness-normal edge-pattern-solid edge section-edge-0 edge-depth-3
+mindmap2	path	edge-thickness-normal edge-pattern-solid edge section-edge-1 edge-depth-1
+mindmap2	path	edge-thickness-normal edge-pattern-solid edge section-edge-1 edge-depth-3
+mindmap2	path	edge-thickness-normal edge-pattern-solid edge section-edge-2 edge-depth-1
+mindmap2	path	node-bkg node-0
+mindmap2	polygon	arrowMarkerPath
+mindmap2	span	edgeLabel
+mindmap2	span	nodeLabel markdown-node-label
+mindmap2	svg	mindmapDiagram
+packet	rect	packetBlock
+packet	text	packetByte end
+packet	text	packetByte start
+packet	text	packetLabel
+packet	text	packetTitle
+pie	circle	pieOuterCircle
+pie	g	legend
+pie	path	pieCircle
+pie	text	pieTitleText
+pie	text	slice
+quadrant	g	border
+quadrant	g	data-point
+quadrant	g	data-points
+quadrant	g	label
+quadrant	g	labels
+quadrant	g	main
+quadrant	g	quadrant
+quadrant	g	quadrants
+quadrant	g	title
+radar	circle	radarGraticule
+radar	line	radarAxisLine
+radar	path	radarCurve-0
+radar	path	radarCurve-1
+radar	rect	radarLegendBox-0
+radar	rect	radarLegendBox-1
+radar	text	radarAxisLabel
+radar	text	radarLegendText
+radar	text	radarTitle
+requirement	div	labelBkg
+requirement	g	basic label-container outer-path
+requirement	g	clusters
+requirement	g	divider
+requirement	g	edgeLabel
+requirement	g	edgeLabels
+requirement	g	edgePaths
+requirement	g	label
+requirement	g	node default
+requirement	g	nodes
+requirement	g	root
+requirement	path	edge-thickness-normal edge-pattern-dashed relationshipLine
+requirement	span	edgeLabel
+requirement	span	nodeLabel markdown-node-label
+requirement	svg	requirementDiagram
+sankey	g	link
+sankey	g	links
+sankey	g	node
+sankey	g	node-labels
+sankey	g	nodes
+sequence	line	actor-line 200
+sequence	line	loopLine
+sequence	line	messageLine0
+sequence	line	messageLine1
+sequence	polygon	labelBox
+sequence	rect	actor actor-bottom
+sequence	rect	actor actor-top
+sequence	rect	note
+sequence	text	actor actor-box
+sequence	text	labelText
+sequence	text	loopText
+sequence	text	messageText
+sequence	text	noteText
+sequence2	g	actor-man actor-bottom
+sequence2	g	actor-man actor-top
+sequence2	line	actor-line 200
+sequence2	line	loopLine
+sequence2	line	messageLine0
+sequence2	line	messageLine1
+sequence2	polygon	labelBox
+sequence2	rect	activation0
+sequence2	rect	actor actor-bottom
+sequence2	rect	actor actor-top
+sequence2	rect	note
+sequence2	text	actor actor-box
+sequence2	text	actor actor-man
+sequence2	text	labelText
+sequence2	text	loopText
+sequence2	text	messageText
+sequence2	text	noteText
+sequence2	text	sectionTitle
+state	circle	state-start
+state	div	labelBkg
+state	g	clusters
+state	g	edgeLabel
+state	g	edgeLabels
+state	g	edgePaths
+state	g	label
+state	g	node  statediagram-state
+state	g	node default
+state	g	nodes
+state	g	root
+state	path	edge-thickness-normal edge-pattern-solid transition
+state	rect	basic label-container
+state	span	edgeLabel
+state	span	nodeLabel markdown-node-label
+state	svg	statediagram
+timeline	g	eventWrapper
+timeline	g	lineWrapper
+timeline	g	taskWrapper
+timeline	g	timeline-node section--1
+timeline	line	node-line--1
+timeline	path	node-bkg node-undefined
+treemap	g	treemapContainer
+treemap	g	treemapNode treemapLeafGroup leaf0x
+treemap	g	treemapNode treemapLeafGroup leaf1x
+treemap	g	treemapNode treemapLeafGroup leaf2x
+treemap	g	treemapNode treemapLeafGroup leaf3x
+treemap	g	treemapSection
+treemap	rect	treemapLeaf
+treemap	rect	treemapSection section0
+treemap	rect	treemapSection section1
+treemap	rect	treemapSection section2
+treemap	rect	treemapSection section3
+treemap	rect	treemapSectionHeader
+treemap	svg	flowchart
+treemap	text	treemapLabel
+treemap	text	treemapSectionLabel
+treemap	text	treemapSectionValue
+treemap	text	treemapValue
+xychart	g	axis-line
+xychart	g	axisl-line
+xychart	g	bar-plot-0
+xychart	g	bottom-axis
+xychart	g	chart-title
+xychart	g	label
+xychart	g	left-axis
+xychart	g	line-plot-1
+xychart	g	main
+xychart	g	mermaid-tmp-group
+xychart	g	plot
+xychart	g	ticks
+xychart	g	title
+xychart	rect	background

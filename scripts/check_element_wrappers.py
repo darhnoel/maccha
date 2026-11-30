@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Check that element wrappers are the only change to the SVG snapshots.
+"""Check that element wrappers and CSS hooks are the only change to the SVG snapshots.
 
 For every `tests/snapshots/*.snap`, the file with its element wrappers
 stripped (`scripts/element_groups.py`) must equal the same file at `--base`
-REF (`git show REF:<path>`), byte for byte. A snapshot that exists only now or
+REF (`git show REF:<path>`), byte for byte, once the CSS hooks (class
+attributes and `!important` style attributes) are removed from both. A snapshot that exists only now or
 only at the base is a failure too. Prints one `DIFF <path>` line per failing
 snapshot; exits 0 if all match, 1 if any differ, 2 if git fails (for example
 an unknown ref) or there are no snapshots.
@@ -19,7 +20,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from element_groups import strip_bytes  # noqa: E402
+from element_groups import strip_bytes, strip_css_hooks_bytes  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOT_DIR = "tests/snapshots"
@@ -44,7 +45,8 @@ def check(root: Path, ref: str) -> tuple[int, list[str]]:
     base = base_snapshots(root, ref)
     failing = set(current ^ base)
     for rel in sorted(current & base):
-        if strip_bytes((root / rel).read_bytes()) != git(root, "show", f"{ref}:{rel}"):
+        current_bytes = strip_css_hooks_bytes(strip_bytes((root / rel).read_bytes()))
+        if current_bytes != strip_css_hooks_bytes(git(root, "show", f"{ref}:{rel}")):
             failing.add(rel)
     return len(current | base), sorted(failing)
 

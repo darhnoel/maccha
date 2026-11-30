@@ -1,0 +1,18 @@
+sequenceDiagram
+  actor U as User
+  participant S as Server
+  participant D as DB
+  U->>+S: request
+  S-)D: async
+  alt found
+    D-->>S: row
+  else missing
+    D--xS: none
+  end
+  par one
+    S->>D: a
+  and two
+    S->>D: b
+  end
+  Note over S,D: spans
+  S-->>-U: response

@@ -1,0 +1,14 @@
+flowchart TD
+  A([Stadium]) ==> B[[Sub]]
+  B --- C((Circle))
+  C ~~~ D>Flag]
+  D -->|label| E{{Hex}}
+  subgraph Outer
+    subgraph Inner
+      F[/Para/] --> G[(Db)]
+    end
+  end
+  E --> F
+  class A,B warm
+  classDef warm fill:#fed,stroke:#c60,color:#420
+  linkStyle 0 stroke:#f00,stroke-width:4px

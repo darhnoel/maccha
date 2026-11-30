@@ -2,6 +2,13 @@
 //! (`<g ... data-mmdr-kind=...>` and its matching `</g>`) from an SVG,
 //! keeping every other byte. See the Python module for the algorithm; the two
 //! share `tests/element_groups_vectors.txt`.
+//!
+//! [`strip_css_hooks`] is the port of the Python function of that name (class
+//! attributes and `!important` style attributes); its vectors are
+//! `tests/css_hooks_vectors.txt`.
+
+use regex::Regex;
+use std::sync::LazyLock;
 
 const WRAPPER_ATTR: &str = "data-mmdr-kind";
 const SPACE: &[u8] = b" \t\r\n\x0c";
@@ -129,11 +136,30 @@ pub fn strip(svg: &str) -> String {
     out
 }
 
-/// `(name, input, stripped)` for every case of the shared vectors file.
+static TAG: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"<[A-Za-z][^<>]*>").expect("tag pattern"));
+static CLASS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#" class="[^"]*""#).expect("class pattern"));
+static IMPORTANT_STYLE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#" style="[^"]*!important[^"]*""#).expect("important style pattern")
+});
+
+/// `svg` without `class` attributes and `!important` style attributes; only
+/// text inside a tag is touched.
+pub fn strip_css_hooks(svg: &str) -> String {
+    TAG.replace_all(svg, |tag: &regex::Captures<'_>| {
+        let without_class = CLASS.replace_all(&tag[0], "");
+        IMPORTANT_STYLE.replace_all(&without_class, "").into_owned()
+    })
+    .into_owned()
+}
+
+/// `(name, input, stripped)` for every case of a shared vectors file.
 #[cfg(test)]
-fn load_vectors() -> Vec<(String, String, String)> {
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/element_groups_vectors.txt");
+fn load_vectors(file: &str) -> Vec<(String, String, String)> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join(file);
     let text = std::fs::read_to_string(&path).expect("read vectors");
     let (mut cases, mut name) = (Vec::new(), String::new());
     let (mut input, mut output): (Vec<&str>, Vec<&str>) = (Vec::new(), Vec::new());
@@ -169,12 +195,26 @@ mod tests {
 
     #[test]
     fn strip_matches_python_vectors() {
-        let cases = load_vectors();
+        let cases = load_vectors("element_groups_vectors.txt");
         assert!(cases.len() >= 10, "vectors file has {} cases", cases.len());
         for (name, input, expected) in cases {
             assert_eq!(strip(&input), expected, "vector {name}");
             assert_eq!(
                 strip(&expected),
+                expected,
+                "vector {name} is not idempotent"
+            );
+        }
+    }
+
+    #[test]
+    fn strip_css_hooks_matches_python_vectors() {
+        let cases = load_vectors("css_hooks_vectors.txt");
+        assert!(cases.len() >= 8, "vectors file has {} cases", cases.len());
+        for (name, input, expected) in cases {
+            assert_eq!(strip_css_hooks(&input), expected, "vector {name}");
+            assert_eq!(
+                strip_css_hooks(&expected),
                 expected,
                 "vector {name} is not idempotent"
             );

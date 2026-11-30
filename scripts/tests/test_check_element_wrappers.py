@@ -45,6 +45,12 @@ class CheckTest(unittest.TestCase):
         (self.snaps / "a.snap").write_text(WRAPPED)
         self.assertEqual(self.run_main("base")[0], 0)
 
+    def test_css_hooks_alone_pass(self):
+        hooked = WRAPPED.replace("<rect", '<rect class="basic" style="fill:red !important"')
+        hooked = hooked.replace('data-mmdr-kind="node">', 'data-mmdr-kind="node" class="node default">')
+        (self.snaps / "a.snap").write_text(hooked)
+        self.assertEqual(self.run_main("base")[0], 0)
+
     def test_check_element_wrappers_reports_a_changed_byte(self):
         (self.snaps / "a.snap").write_text(WRAPPED.replace('x="1"', 'x="2"'))
         code, out, err = self.run_main("base")

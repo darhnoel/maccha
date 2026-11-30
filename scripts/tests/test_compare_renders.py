@@ -107,3 +107,30 @@ class StripAndFormatTest(unittest.TestCase):
         with mock.patch.object(cr.subprocess, "run", run):
             self.assertEqual(cr.render_one(Path("mmdr"), Path("."), "f.mmd"), (0, b"<svg/>", b""))
         self.assertEqual(run.call_args.args[0], ["mmdr", "-i", "f.mmd"])
+
+
+class CssHooksTest(unittest.TestCase):
+    def test_lost_class_token_is_a_difference(self):
+        base = b'<path class="edgePath"/>'
+        self.assertEqual(cr.lost_class_tokens(base, b'<path class="flowchart-link"/>'), ["edgePath"])
+        self.assertEqual(cr.lost_class_tokens(base, b'<path class="edgePath flowchart-link"/>'), [])
+        self.assertEqual(cr.lost_class_tokens(base + base, base), ["edgePath"])
+
+    def test_lost_tokens_lists_only_fixtures_that_lost_one(self):
+        base = {"a": (0, b'<g class="x"/>', b""), "b": (0, b'<g class="x"/>', b"")}
+        head = {"a": (0, b'<g class="x y"/>', b""), "b": (0, b'<g class="y"/>', b"")}
+        self.assertEqual(cr.lost_tokens(base, head), {"b": ["x"]})
+
+    def test_added_classes_and_important_styles_strip_to_the_base(self):
+        base = {"a": (0, b'<path class="edgePath" fill="#f96"/>', b"")}
+        head = {"a": (0, b'<path class="edgePath flowchart-link" fill="#f96" style="fill:#f96 !important"/>', b"")}
+        self.assertEqual(cr.differences(base, head), ["a"])
+        self.assertEqual(
+            cr.differences(cr.strip_css_hook_results(base), cr.strip_css_hook_results(head)), []
+        )
+
+    def test_strip_css_hooks_flag_and_png_rejection(self):
+        ap = cr.build_parser()
+        self.assertFalse(ap.parse_args(["--base", "x"]).strip_css_hooks)
+        self.assertTrue(ap.parse_args(["--base", "x", "--strip-css-hooks"]).strip_css_hooks)
+        self.assertEqual(cr.main(["--base", "x", "--format", "png", "--strip-css-hooks"]), 2)

@@ -1,0 +1,8 @@
+flowchart LR
+  subgraph S1[Group]
+    A[Start] -->|yes| B(Round)
+  end
+  B --> C{Choice}
+  C -.-> D:::hot
+  classDef hot fill:#f96,stroke:#333
+  style A fill:#bbf

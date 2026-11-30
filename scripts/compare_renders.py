@@ -17,7 +17,7 @@ before comparing, so wrappers are the only change it allows. `--format png`
 renders with `-e png` and compares the PNG bytes, which are never stripped.
 
 Usage: python3 scripts/compare_renders.py --base REF [--jobs N]
-       [--strip-element-groups] [--format svg|png]
+       [--strip-element-groups] [--strip-css-hooks] [--format svg|png]
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import TypeVar
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from element_groups import strip_bytes  # noqa: E402
+from element_groups import class_tokens, strip_bytes, strip_css_hooks_bytes  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS_DIRS = (
@@ -165,6 +165,27 @@ def strip_results(results: dict[str, Result]) -> dict[str, Result]:
     return {k: (code, strip_bytes(out), err) for k, (code, out, err) in results.items()}
 
 
+def lost_class_tokens(base: bytes, head: bytes) -> list[str]:
+    """Class tokens that occur more often in `base` than in `head`, sorted.
+
+    Classes may only be added: a token of the base that is gone from the head
+    is a regression that stripping every class attribute would hide.
+    """
+    decode = lambda data: data.decode("utf-8", errors="surrogateescape")  # noqa: E731
+    return sorted((class_tokens(decode(base)) - class_tokens(decode(head))).keys())
+
+
+def lost_tokens(base: dict[str, Result], head: dict[str, Result]) -> dict[str, list[str]]:
+    """Per fixture on both sides, its lost class tokens; fixtures with none are left out."""
+    lost = {k: lost_class_tokens(base[k][1], head[k][1]) for k in base.keys() & head.keys()}
+    return {k: v for k, v in lost.items() if v}
+
+
+def strip_css_hook_results(results: dict[str, Result]) -> dict[str, Result]:
+    """`results` with the CSS hooks removed from every stdout."""
+    return {k: (code, strip_css_hooks_bytes(out), err) for k, (code, out, err) in results.items()}
+
+
 def _git(*args: str) -> None:
     subprocess.run(["git", *args], cwd=ROOT, check=True)
 
@@ -205,6 +226,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="remove the element wrapper <g> tags from both sides' SVG before comparing",
     )
     ap.add_argument(
+        "--strip-css-hooks",
+        action="store_true",
+        help="remove class attributes and !important style attributes from both sides' SVG "
+        "before comparing; a class token the base has and the head lost is a difference",
+    )
+    ap.add_argument(
         "--format",
         choices=("svg", "png"),
         default="svg",
@@ -216,14 +243,19 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: "list[str] | None" = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.format == "png" and args.strip_element_groups:
-        print("error: --strip-element-groups applies to SVG only; PNG bytes are never stripped", file=sys.stderr)
+    if args.format == "png" and (args.strip_element_groups or args.strip_css_hooks):
+        print(
+            "error: --strip-element-groups and --strip-css-hooks apply to SVG only; "
+            "PNG bytes are never stripped",
+            file=sys.stderr,
+        )
         return 2
     jobs = resolve_jobs(args.jobs)
 
     compare_dir = ROOT / "target" / "compare"
     compare_dir.mkdir(parents=True, exist_ok=True)
     tmp = base_tree = None
+    lost: dict[str, list[str]] = {}
 
     try:
         tmp, base_tree = add_worktree(args.base)
@@ -238,6 +270,9 @@ def main(argv: "list[str] | None" = None) -> int:
         head = render_all(head_bin, ROOT, files, jobs, args.format)
         if args.strip_element_groups:
             base, head = strip_results(base), strip_results(head)
+        if args.strip_css_hooks:
+            lost = lost_tokens(base, head)
+            base, head = strip_css_hook_results(base), strip_css_hook_results(head)
     except subprocess.CalledProcessError as e:
         cmd = " ".join(map(str, e.cmd))
         print(f"error: `{cmd}` failed with exit code {e.returncode}", file=sys.stderr)
@@ -249,9 +284,11 @@ def main(argv: "list[str] | None" = None) -> int:
     if not files:
         print("error: no fixtures found", file=sys.stderr)
         return exit_code(0, 0)
-    diffs = differences(base, head)
+    diffs = sorted(set(differences(base, head)) | lost.keys())
     for f in diffs:
         print(f"DIFF {f}")
+        for token in lost.get(f, []):
+            print(f"  class token lost: {token}")
     print(f"{len(files)} fixtures, {len(diffs)} differences")
     return exit_code(len(files), len(diffs))
 

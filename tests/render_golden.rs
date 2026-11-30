@@ -10,8 +10,9 @@
 //! Record at the base (M3a: the tag `css-base`, before any element wrapper
 //! existed); record writes the output as is. Check strips the element
 //! wrappers (`<g ... data-mmdr-kind=...>`, `tests/common/element_groups.rs`)
-//! from the current output before comparing, so wrappers are the only change
-//! it allows. `MACCHA_RENDER_GOLDEN_DIR` overrides the golden directory.
+//! from the current output, and the CSS hooks (class attributes and
+//! `!important` style attributes) from both sides, before comparing, so those
+//! are the only changes it allows. `MACCHA_RENDER_GOLDEN_DIR` overrides the golden directory.
 //!
 //! The record and check tests need a profile without debug assertions (the
 //! profile `mmdr` and `compare_renders.py` use): with them, the flowchart
@@ -515,7 +516,9 @@ fn render_refactor_matches_golden() {
     for (name, _, svg) in &renders {
         expected.insert(name.clone());
         match std::fs::read_to_string(dir.join(name)) {
-            Ok(golden) if golden == element_groups::strip(svg) => {}
+            Ok(golden)
+                if element_groups::strip_css_hooks(&golden)
+                    == element_groups::strip_css_hooks(&element_groups::strip(svg)) => {}
             Ok(_) => mismatches.push(name.clone()),
             Err(_) => missing.push(name.clone()),
         }

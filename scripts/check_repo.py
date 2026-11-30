@@ -173,6 +173,14 @@ def check_workflows(errors: list[str]) -> None:
         "BUDGET_PROFILE: ${{ inputs.budget_profile || 'release' }}",
         'python3 scripts/instruction_budget.py --base "$BUDGET_BASE" --profile "$BUDGET_PROFILE"',
         "timeout-minutes: 90",
+        "python: [\"3.9\", \"3.13\"]",
+        "os: [ubuntu-latest, macos-latest, windows-latest]",
+        "python -m venv .venv",
+        'python -m pip install "maturin>=1.9,<2" pytest mypy',
+        "cargo build --locked --profile release-fast -p mmdr",
+        "maturin develop --features test-hooks",
+        "pytest python/tests -q",
+        "mypy --strict python/mermaidrs python/tests/typing_check.py",
     ]
     for item in required_ci:
         if item not in ci:

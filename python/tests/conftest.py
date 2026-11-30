@@ -1,13 +1,14 @@
 """Shared fixtures: the mmdr binary and the fixture corpus the CLI is compared on."""
 
 import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-MMDR = ROOT / "target" / "release-fast" / "mmdr"
+MMDR = ROOT / "target" / "release-fast" / ("mmdr.exe" if sys.platform == "win32" else "mmdr")
 # Same corpus as scripts/compare_renders.py.
 CORPUS_DIRS = (
     "tests/fixtures",

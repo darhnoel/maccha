@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Tuple
+
 
 class MermaidSyntaxError(ValueError):
     """The diagram is not valid Mermaid.
@@ -20,7 +22,7 @@ class MermaidSyntaxError(ValueError):
         self.col = col
         self.message = message
 
-    def __reduce__(self):
+    def __reduce__(self) -> Tuple[type, Tuple[int, int, str]]:
         return (type(self), (self.line, self.col, self.message))
 
 
@@ -47,5 +49,5 @@ class MissingGlyphWarning(UserWarning):
         self.script = script
         self.text = text
 
-    def __reduce__(self):
+    def __reduce__(self) -> Tuple[type, Tuple[str, str, str]]:
         return (type(self), (str(self), self.script, self.text))

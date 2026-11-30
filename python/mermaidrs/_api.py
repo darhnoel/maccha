@@ -22,7 +22,9 @@ def _check_src(src: object) -> None:
         raise TypeError(f"src must be str, not {type(src).__name__}")
 
 
-def _check_theme(theme: object) -> str:
+def _check_theme(theme: object) -> Optional[str]:
+    if theme is None:
+        return None
     if not isinstance(theme, str):
         raise TypeError(f"theme must be str, not {type(theme).__name__}")
     if theme not in THEMES:
@@ -75,7 +77,7 @@ def _warn(warns: List[Tuple[str, str]], stacklevel: int) -> None:
 def render_svg(
     src: str,
     *,
-    theme: str = "default",
+    theme: Optional[str] = None,
     config: Optional[Dict[str, Any]] = None,
     fonts: Optional[Fonts] = None,
     strict_fonts: bool = False,
@@ -84,12 +86,14 @@ def render_svg(
 
     The result equals what ``mmdr -e svg`` prints for the same diagram.
 
-    ``theme`` is one of ``default``, ``dark``, ``forest``, ``neutral`` or
-    ``modern``. ``config`` is a dict shaped like the JSON file ``mmdr -c`` reads
-    (``themeVariables``, ``flowchart`` and so on); the diagram's own
-    ``%%{init}%%`` directive overrides it, and a ``theme`` argument other than
-    the default overrides a ``"theme"`` key in it. ``fonts`` chooses the fonts
-    (default: system fonts plus the bundled one).
+    ``theme`` is ``None`` (the default), or one of ``"default"``, ``"dark"``,
+    ``"forest"``, ``"neutral"`` or ``"modern"``. It works like ``mmdr -t``: with
+    ``None`` the ``"theme"`` key of ``config`` applies, and without one the
+    built-in default theme, exactly as ``mmdr`` with no ``-t``; a name overrides
+    the ``config`` theme. ``config`` is a dict shaped like the JSON file
+    ``mmdr -c`` reads (``themeVariables``, ``flowchart`` and so on); the
+    diagram's own ``%%{init}%%`` directive overrides it. ``fonts`` chooses the
+    fonts (default: system fonts plus the bundled one).
 
     Raises ``MermaidSyntaxError`` (a ``ValueError``) for invalid Mermaid and
     ``RenderError`` for any other render failure, including text with no
@@ -110,7 +114,7 @@ def render_png(
     *,
     scale: float = 2.0,
     background: Optional[str] = None,
-    theme: str = "default",
+    theme: Optional[str] = None,
     config: Optional[Dict[str, Any]] = None,
     fonts: Optional[Fonts] = None,
     strict_fonts: bool = False,
@@ -120,10 +124,11 @@ def render_png(
     With ``scale=1.0`` the bytes equal the file ``mmdr -e png`` writes. ``scale``
     is the number of pixels per SVG unit and must be finite and greater than 0
     (``ValueError`` otherwise). ``background`` is a hex color, ``#rgb``,
-    ``#rrggbb`` or ``#rrggbbaa`` (``#00000000`` is transparent); ``None`` uses
-    the theme's own background, so the ``dark`` theme draws on dark. The other
-    arguments and the exceptions are those of :func:`render_svg`; a background
-    that is not a hex color raises ``RenderError``.
+    ``#rrggbb`` or ``#rrggbbaa`` (``#00000000`` is transparent); only hex
+    colors are accepted, not names such as ``"white"``, which raise
+    ``RenderError``. ``None`` uses the theme's own background, so the ``dark``
+    theme draws on dark. The other arguments and the exceptions are those of
+    :func:`render_svg`.
     """
     _check_src(src)
     if isinstance(scale, bool) or not isinstance(scale, (int, float)):

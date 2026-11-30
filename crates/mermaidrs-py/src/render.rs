@@ -16,7 +16,8 @@ pub(crate) type Warnings = Vec<(String, String)>;
 /// GIL.
 pub(crate) struct Request {
     pub(crate) src: String,
-    pub(crate) theme: String,
+    /// `mmdr -t`: `None` leaves the theme to the config (or the default).
+    pub(crate) theme: Option<String>,
     pub(crate) config_json: Option<String>,
     pub(crate) fonts: Option<OwnedFonts>,
     pub(crate) strict_fonts: bool,
@@ -30,13 +31,13 @@ pub(crate) fn guarded<T>(f: impl FnOnce() -> Result<T, Failure>) -> Result<T, Fa
     }
 }
 
-/// The options `mmdr -t <theme> -c <config>` renders with, before a diagram's
+/// The options `mmdr [-t <theme>] [-c <config>]` renders with, before a diagram's
 /// own `%%{init}%%` (which the render merges on top).
 fn options(
     request: &Request,
     fonts: std::sync::Arc<mermaidrs::text::FontSet>,
 ) -> Result<RenderOptions, Failure> {
-    let theme = Some(request.theme.as_str());
+    let theme = request.theme.as_deref();
     let config = match &request.config_json {
         Some(json) => load_config_from_str(json, theme),
         None => load_config_with_theme(None, theme),

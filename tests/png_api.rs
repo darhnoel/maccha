@@ -100,7 +100,6 @@ fn render_png_huge_scale_is_an_error() {
     match result {
         Err(Error::Png(e)) => {
             let message = e.to_string();
-            assert!(message.contains("32768"), "names the side limit: {message}");
             assert!(
                 message.contains("134217728"),
                 "names the area limit: {message}"
@@ -131,6 +130,25 @@ fn render_png_scale_at_limit_edge() {
         }
         other => panic!("expected Error::Png, got {other:?}"),
     }
+}
+
+#[test]
+fn render_png_flowchart_large_scale_2_succeeds() {
+    // About 60600 x 2050 px at scale 2 is under the 2^27 pixel limit, so only the
+    // area matters: there is no per-side limit.
+    let src = fixture("benches/fixtures/flowchart_large.mmd");
+    let render = |scale| {
+        let png = render_png(
+            &src,
+            RenderOptions::default(),
+            PngOptions::default().with_scale(scale),
+        )
+        .unwrap_or_else(|e| panic!("scale {scale}: {e}"));
+        ihdr_size(&png)
+    };
+    let (w1, h1) = render(1.0);
+    let (w2, h2) = render(2.0);
+    assert_eq!((w2, h2), (w1 * 2, h1 * 2));
 }
 
 #[test]

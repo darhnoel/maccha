@@ -24,6 +24,14 @@ JAPANESE = (ROOT / "tests" / "i18n" / "fixtures" / "ja" / "flowchart.mmd").read_
 CJK_DIR = ROOT / "tests" / "fonts" / "NotoSansCJK"
 
 
+def read_fixture(path):
+    """A fixture's text exactly as `mmdr -i` reads it: the bytes, CRLF kept.
+
+    `Path.read_text` would turn the CRLF of a Windows checkout into LF.
+    """
+    return Path(path).read_bytes().decode("utf-8")
+
+
 def corpus():
     found = set()
     for d in CORPUS_DIRS:

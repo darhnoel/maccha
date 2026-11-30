@@ -7,7 +7,7 @@ import pytest
 import mermaidrs
 from mermaidrs import Fonts, MissingGlyphWarning, RenderError, render_png, render_svg
 
-from conftest import CJK_DIR, JAPANESE, ROOT, corpus, run_mmdr
+from conftest import CJK_DIR, JAPANESE, ROOT, corpus, read_fixture, run_mmdr
 
 PNG_FIXTURES = [
     "tests/fixtures/flowchart/basic.mmd",
@@ -42,7 +42,7 @@ def test_svg_matches_cli_for_every_fixture(mmdr_svgs):
     assert len(files) > 100
     mismatches = []
     for f in files:
-        src = (ROOT / f).read_text(encoding="utf-8")
+        src = read_fixture(ROOT / f)
         cli = mmdr_svgs[f]
         try:
             ours = render_svg(src)
@@ -62,7 +62,7 @@ def test_png_scale_1_matches_cli_png(mmdr, fixture, tmp_path):
     out = tmp_path / "out.png"
     p = run_mmdr(mmdr, "-i", fixture, "-e", "png", "-o", str(out))
     assert p.returncode == 0, p.stderr
-    src = (ROOT / fixture).read_text(encoding="utf-8")
+    src = read_fixture(ROOT / fixture)
     assert render_png(src, scale=1.0) == out.read_bytes()
 
 
@@ -100,7 +100,7 @@ def test_theme_names(theme):
 def test_theme_names_differ_and_default_is_cli_default(mmdr):
     src = "flowchart LR\n  A --> B\n"
     cli = run_mmdr(mmdr, "-i", "tests/fixtures/flowchart/basic.mmd", "-e", "svg")
-    assert render_svg((ROOT / "tests/fixtures/flowchart/basic.mmd").read_text()) == cli.stdout.decode()
+    assert render_svg(read_fixture(ROOT / "tests/fixtures/flowchart/basic.mmd")) == cli.stdout.decode()
     assert render_svg(src, theme="dark") != render_svg(src)
     assert render_svg(src, theme="modern") != render_svg(src)
 
@@ -115,13 +115,54 @@ def test_config_dict_applies_like_cli(mmdr, tmp_path):
     path = tmp_path / "cfg.json"
     path.write_text(json.dumps(cfg))
     fixture = "tests/fixtures/flowchart/basic.mmd"
-    src = (ROOT / fixture).read_text(encoding="utf-8")
+    src = read_fixture(ROOT / fixture)
     ours = render_svg(src, config=cfg)
     assert "#ff0000" in ours
     assert ours != render_svg(src)
     cli = run_mmdr(mmdr, "-i", fixture, "-e", "svg", "-c", str(path))
     assert cli.returncode == 0, cli.stderr
     assert ours == cli.stdout.decode("utf-8")
+
+
+def test_config_theme_applies_when_theme_not_given(mmdr, tmp_path):
+    cfg = {"theme": "dark"}
+    path = tmp_path / "cfg.json"
+    path.write_text(json.dumps(cfg))
+    fixture = "tests/fixtures/flowchart/basic.mmd"
+    src = read_fixture(ROOT / fixture)
+    ours = render_svg(src, config=cfg)
+    assert ours != render_svg(src)
+    cli = run_mmdr(mmdr, "-i", fixture, "-e", "svg", "-c", str(path))
+    assert cli.returncode == 0, cli.stderr
+    assert ours == cli.stdout.decode("utf-8")
+
+
+def test_explicit_theme_wins_over_config(mmdr, tmp_path):
+    cfg = {"theme": "dark"}
+    path = tmp_path / "cfg.json"
+    path.write_text(json.dumps(cfg))
+    fixture = "tests/fixtures/flowchart/basic.mmd"
+    src = read_fixture(ROOT / fixture)
+    ours = render_svg(src, theme="forest", config=cfg)
+    assert ours != render_svg(src, config=cfg)
+    cli = run_mmdr(mmdr, "-i", fixture, "-e", "svg", "-t", "forest", "-c", str(path))
+    assert cli.returncode == 0, cli.stderr
+    assert ours == cli.stdout.decode("utf-8")
+    # an explicit "default" is an override too
+    assert render_svg(src, theme="default", config=cfg) == render_svg(src)
+
+
+def test_crlf_fixture_matches_cli(mmdr, tmp_path):
+    # mmdr reads the raw bytes, so a CRLF checkout (Windows autocrlf) must give
+    # the same SVG from both. Gitgraph derives commit ids from the text.
+    raw = (ROOT / "tests/fixtures/gitgraph/basic.mmd").read_bytes()
+    crlf = raw.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    path = tmp_path / "crlf.mmd"
+    path.write_bytes(crlf)
+    assert b"\r\n" in path.read_bytes()
+    cli = run_mmdr(mmdr, "-i", str(path), "-e", "svg")
+    assert cli.returncode == 0, cli.stderr
+    assert render_svg(read_fixture(path)) == cli.stdout.decode("utf-8")
 
 
 def test_init_directive_wins_over_config():
@@ -199,3 +240,28 @@ def test_bad_arguments():
 def test_invalid_config_value():
     with pytest.raises(ValueError, match="config"):
         render_svg("flowchart LR\n  A --> B\n", config={"themeVariables": 3})
+
+
+def test_fonts_reuse_builds_the_font_set_once(tmp_path):
+    native = mermaidrs._mermaidrs
+    if not hasattr(native, "_debug_fontset_builds"):
+        pytest.skip("built without the test-hooks feature: maturin develop --features test-hooks")
+    src = "flowchart LR\n  A --> B\n"
+    # A directory no other test uses, so the process-wide cache starts empty for it.
+    fonts = Fonts(dirs=[tmp_path])
+    before = native._debug_fontset_builds()
+    first = render_svg(src, fonts=fonts)
+    assert native._debug_fontset_builds() == before + 1
+    # The same value, and an equal one, reuse the built set (SVG and PNG).
+    assert render_svg(src, fonts=fonts) == first
+    render_png(src, fonts=Fonts(dirs=[tmp_path]))
+    assert native._debug_fontset_builds() == before + 1
+    # A different spec builds its own.
+    render_svg(src, fonts=Fonts(dirs=[tmp_path], system=False))
+    assert native._debug_fontset_builds() == before + 2
+    # Different font bytes are a different spec.
+    render_svg(src, fonts=Fonts(data=[b"not a font"]))
+    render_svg(src, fonts=Fonts(data=[b"not a font either"]))
+    assert native._debug_fontset_builds() == before + 4
+    render_svg(src, fonts=Fonts(data=[b"not a font"]))
+    assert native._debug_fontset_builds() == before + 4

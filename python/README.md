@@ -15,6 +15,7 @@ import mermaidrs
 
 svg = mermaidrs.render_svg("flowchart LR; A-->B-->C")            # str
 png = mermaidrs.render_png("flowchart LR; A-->B-->C", scale=2)   # bytes
+dark = mermaidrs.render_png("flowchart LR; A-->B", theme="dark", background="#1e1e1e")
 
 open("out.svg", "w", encoding="utf-8").write(svg)
 open("out.png", "wb").write(png)
@@ -24,12 +25,12 @@ Every argument after the diagram source is keyword-only:
 
 | Argument | Applies to | Meaning |
 |---|---|---|
-| `theme` | both | `"default"`, `"dark"`, `"forest"`, `"neutral"` or `"modern"` |
-| `config` | both | A dict like the JSON file given to `mmdr -c` (`themeVariables`, `flowchart`, ...). A diagram's own `%%{init}%%` wins over it. |
+| `theme` | both | `None` (default), `"default"`, `"dark"`, `"forest"`, `"neutral"` or `"modern"`. Like `mmdr -t`: `None` leaves the theme to `config["theme"]`, then to the built-in default; a name wins over `config`. |
+| `config` | both | A dict like the JSON file given to `mmdr -c` (`theme`, `themeVariables`, `flowchart`, ...). A diagram's own `%%{init}%%` wins over it. |
 | `fonts` | both | A `mermaidrs.Fonts(system=True, files=[], dirs=[], data=[])` to add fonts, or to ignore the system's (`system=False`) |
 | `strict_fonts` | both | Raise `RenderError` if some text has no font that covers it |
 | `scale` | PNG | Pixels per SVG unit; default `2.0` |
-| `background` | PNG | A color such as `"white"`; default is the theme's background |
+| `background` | PNG | A hex color: `"#ffffff"` (`#rgb`, `#rrggbb` or `#rrggbbaa`; `"#00000000"` is transparent). Names such as `"white"` raise `RenderError`. Default is the theme's background. |
 
 For the same diagram, `render_svg` returns exactly what `mmdr -e svg` writes, and `render_png(src, scale=1.0)` what `mmdr -e png` writes.
 

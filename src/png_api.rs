@@ -69,7 +69,8 @@ impl PngOptions {
 /// [`Error::Parse`] and [`Error::MissingGlyphs`] as for
 /// [`render_with_options`](crate::render_with_options); [`Error::Png`] for a
 /// scale that is not a positive finite number, a background that is not a hex
-/// color, or an image that cannot be drawn or is too large.
+/// color, or an image that cannot be drawn or has more than 2^27 pixels (about 512 MiB
+/// of RGBA).
 pub fn render_png(input: &str, options: RenderOptions, png: PngOptions) -> Result<Vec<u8>, Error> {
     check_scale(png.scale).map_err(PngError::new)?;
     if let Some(background) = &png.background
@@ -83,7 +84,7 @@ pub fn render_png(input: &str, options: RenderOptions, png: PngOptions) -> Resul
     in_font_scope(options.fonts.clone(), options.strict_fonts, || {
         let (svg, theme) = render_unscoped_with_background(input, options, png.background)?;
         let render = RenderConfig::default();
-        let bytes = rasterize_png(&svg, (render.width, render.height), &theme, png.scale)
+        let bytes = rasterize_png(&svg, (render.width, render.height), &theme, png.scale, true)
             .map_err(PngError::new)?;
         Ok::<_, Error>(bytes)
     })

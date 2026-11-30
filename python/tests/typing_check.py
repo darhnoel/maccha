@@ -30,6 +30,8 @@ svg = render_svg(SRC, fonts=Fonts(system=False), strict_fonts=True)
 png: bytes = render_png(SRC)
 png = render_png(SRC, scale=1.0, background="#ffffff", theme="forest", strict_fonts=False)
 png = render_png(SRC, scale=2, background=None)
+svg = render_svg(SRC, theme=None)
+png = render_png(SRC, theme=None, config={"theme": "dark"})
 
 fonts = Fonts(
     system=False,
@@ -67,6 +69,7 @@ render_svg(1)  # type: ignore[arg-type]
 render_svg(b"x")  # type: ignore[arg-type]
 render_svg(SRC, "dark")  # type: ignore[call-arg]
 render_svg(SRC, theme=1)  # type: ignore[arg-type]
+render_png(SRC, theme=1)  # type: ignore[arg-type]
 render_svg(SRC, strict_fonts="yes")  # type: ignore[arg-type]
 render_svg(SRC, fonts="Noto")  # type: ignore[arg-type]
 render_svg(SRC, config="{}")  # type: ignore[arg-type]

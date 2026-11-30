@@ -20,14 +20,14 @@ type FontsArg<'py> = (bool, Vec<String>, Vec<String>, Vec<Bound<'py, PyBytes>>);
 
 fn request(
     src: &str,
-    theme: &str,
+    theme: Option<String>,
     config_json: Option<String>,
     fonts: Option<FontsArg<'_>>,
     strict_fonts: bool,
 ) -> Request {
     Request {
         src: src.to_owned(),
-        theme: theme.to_owned(),
+        theme,
         config_json,
         fonts: fonts.map(|(system, files, dirs, data)| OwnedFonts {
             system,
@@ -51,7 +51,7 @@ fn run<T: Send>(py: Python<'_>, f: impl FnOnce() -> Result<T, Failure> + Send) -
 fn render_svg(
     py: Python<'_>,
     src: &str,
-    theme: &str,
+    theme: Option<String>,
     config_json: Option<String>,
     fonts: Option<FontsArg<'_>>,
     strict_fonts: bool,
@@ -66,7 +66,7 @@ fn render_svg(
 fn render_png<'py>(
     py: Python<'py>,
     src: &str,
-    theme: &str,
+    theme: Option<String>,
     config_json: Option<String>,
     fonts: Option<FontsArg<'_>>,
     strict_fonts: bool,
@@ -86,12 +86,23 @@ fn _debug_panic(py: Python<'_>) -> PyResult<()> {
     run(py, || -> Result<(), Failure> { panic!("debug panic hook") })
 }
 
+/// How many font sets have been built since the process started (cache
+/// misses). Compiled only with the `test-hooks` feature.
+#[cfg(feature = "test-hooks")]
+#[pyfunction]
+fn _debug_fontset_builds() -> usize {
+    fonts::builds()
+}
+
 #[pymodule]
 fn _mermaidrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     m.add_function(wrap_pyfunction!(render_svg, m)?)?;
     m.add_function(wrap_pyfunction!(render_png, m)?)?;
     #[cfg(feature = "test-hooks")]
-    m.add_function(wrap_pyfunction!(_debug_panic, m)?)?;
+    {
+        m.add_function(wrap_pyfunction!(_debug_panic, m)?)?;
+        m.add_function(wrap_pyfunction!(_debug_fontset_builds, m)?)?;
+    }
     Ok(())
 }

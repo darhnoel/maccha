@@ -20,7 +20,14 @@ pub fn write_output_png(
     render_cfg: &RenderConfig,
     theme: &Theme,
 ) -> Result<()> {
-    let png = rasterize_png(svg, (render_cfg.width, render_cfg.height), theme, 1.0)?;
+    // The CLI writes whatever size the diagram has: no size cap here.
+    let png = rasterize_png(
+        svg,
+        (render_cfg.width, render_cfg.height),
+        theme,
+        1.0,
+        false,
+    )?;
     std::fs::write(output, png)?;
     Ok(())
 }
@@ -32,12 +39,17 @@ pub fn write_output_png(
 /// filled with `theme.background` under the drawing. At `scale = 1.0` the bytes are exactly what
 /// [`write_output_png`] writes. Text is drawn with the current font scope's
 /// set, as [`write_output_png`] documents.
+///
+/// With `cap_size`, an image of more than 2^27 pixels is an error before
+/// anything is allocated (the library's `render_png` passes `true`;
+/// `write_output_png`, the `mmdr` path, passes `false` and has no cap).
 #[cfg(feature = "png")]
 pub(crate) fn rasterize_png(
     svg: &str,
     render_cfg_size: (f32, f32),
     theme: &Theme,
     scale: f32,
+    cap_size: bool,
 ) -> Result<Vec<u8>> {
     check_scale(scale)?;
     #[expect(
@@ -58,7 +70,9 @@ pub(crate) fn rasterize_png(
     let size = tree.size().to_int_size();
     let width = ((size.width() as f32 * scale).ceil() as u32).max(1);
     let height = ((size.height() as f32 * scale).ceil() as u32).max(1);
-    check_pixel_size(width, height, scale)?;
+    if cap_size {
+        check_pixel_size(width, height, scale)?;
+    }
     let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)
         .ok_or_else(|| anyhow::anyhow!("Failed to allocate pixmap"))?;
     if let Some(color) = parse_hex_color(&theme.background) {
@@ -74,24 +88,19 @@ pub(crate) fn rasterize_png(
     Ok(pixmap.encode_png()?)
 }
 
-/// The longest side a PNG may have, in pixels.
-#[cfg(feature = "png")]
-const MAX_PNG_SIDE: u32 = 32_768;
-
 /// The most pixels a PNG may have: 2^27, which is 512 MiB of RGBA.
 #[cfg(feature = "png")]
 const MAX_PNG_PIXELS: u64 = 1 << 27;
 
-/// The target size must fit the limits, so a huge `scale` is an error and not
-/// an allocation the process cannot survive.
+/// The target size must fit the area limit, so a huge `scale` is an error and
+/// not an allocation the process cannot survive. Only the pixel count matters
+/// (a very wide, short image is fine), and it is computed in `u64`.
 #[cfg(feature = "png")]
 fn check_pixel_size(width: u32, height: u32, scale: f32) -> Result<()> {
     anyhow::ensure!(
-        width <= MAX_PNG_SIDE
-            && height <= MAX_PNG_SIDE
-            && u64::from(width) * u64::from(height) <= MAX_PNG_PIXELS,
-        "PNG of {width}x{height} pixels (scale {scale}) is too large: each side may be at most \
-         {MAX_PNG_SIDE} pixels and the image at most {MAX_PNG_PIXELS} pixels in all"
+        u64::from(width) * u64::from(height) <= MAX_PNG_PIXELS,
+        "PNG of {width}x{height} pixels (scale {scale}) is too large: an image may have at most \
+         {MAX_PNG_PIXELS} pixels in all"
     );
     Ok(())
 }
@@ -162,20 +171,26 @@ mod tests {
     #[cfg(feature = "png")]
     #[test]
     fn pixel_size_limits_are_exact() {
-        // A side of exactly 32768 and exactly 2^27 pixels in all both pass.
-        assert!(check_pixel_size(32_768, 4_096, 1.0).is_ok());
-        assert!(check_pixel_size(1, 32_768, 1.0).is_ok());
+        // Exactly 2^27 pixels in all passes, whatever the shape: there is no
+        // limit on a single side.
         assert!(check_pixel_size(11_585, 11_585, 1.0).is_ok());
-        // One pixel more fails: a side past 32768, or past 2^27 in all.
-        assert!(check_pixel_size(32_769, 1, 1.0).is_err());
-        assert!(check_pixel_size(1, 32_769, 1.0).is_err());
-        assert!(check_pixel_size(32_768, 4_097, 1.0).is_err());
+        assert!(check_pixel_size(32_768, 4_096, 1.0).is_ok());
+        assert!(check_pixel_size(60_584, 2_048, 1.0).is_ok());
+        assert!(check_pixel_size(1, 1 << 27, 1.0).is_ok());
+        assert!(check_pixel_size(1 << 27, 1, 1.0).is_ok());
+        // One pixel more fails.
         assert!(check_pixel_size(11_586, 11_585, 1.0).is_err());
-        // Saturated sides from an absurd scale do not overflow the product.
+        assert!(check_pixel_size(32_768, 4_097, 1.0).is_err());
+        assert!(check_pixel_size(1, (1 << 27) + 1, 1.0).is_err());
+        // Saturated sides from an absurd scale do not overflow the product,
+        // and the message names the size and the limit.
         let err = check_pixel_size(u32::MAX, u32::MAX, 1e30)
             .unwrap_err()
             .to_string();
-        assert!(err.contains("32768") && err.contains("134217728"), "{err}");
+        assert!(
+            err.contains("4294967295x4294967295") && err.contains("134217728"),
+            "{err}"
+        );
     }
 
     #[cfg(feature = "png")]

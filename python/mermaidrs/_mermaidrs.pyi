@@ -15,14 +15,14 @@ _Warnings = List[Tuple[str, str]]
 
 def _render_svg(
     src: str,
-    theme: str,
+    theme: Optional[str],
     config_json: Optional[str],
     fonts: Optional[_FontsSpec],
     strict_fonts: bool,
 ) -> Tuple[str, _Warnings]: ...
 def _render_png(
     src: str,
-    theme: str,
+    theme: Optional[str],
     config_json: Optional[str],
     fonts: Optional[_FontsSpec],
     strict_fonts: bool,
@@ -31,3 +31,4 @@ def _render_png(
 ) -> Tuple[bytes, _Warnings]: ...
 # Present only in builds with the `test-hooks` cargo feature.
 def _debug_panic() -> None: ...
+def _debug_fontset_builds() -> int: ...

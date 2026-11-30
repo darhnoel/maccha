@@ -38,6 +38,7 @@ import argparse
 import re
 import shutil
 import subprocess
+import tomllib
 import sys
 from pathlib import Path
 
@@ -181,9 +182,13 @@ def build_probe(tree: Path, target_dir: Path, profile: str = DEFAULT_PROFILE) ->
     if dest.exists():
         raise RuntimeError(f"{dest} already exists; refusing to overwrite it")
     dest.parent.mkdir(exist_ok=True)
-    shutil.copyfile(PROBE_SRC, dest)
+    # The base ref may predate the rename to `maccha` (m0's package is
+    # `mermaidrs`), so build the tree's own package and point the probe at it.
+    package = tomllib.loads((tree / "Cargo.toml").read_text())["package"]["name"]
+    probe = PROBE_SRC.read_text().replace("maccha::", f"{package.replace('-', '_')}::")
+    dest.write_text(probe)
     try:
-        cr.cargo_build(tree, target_dir, "-p", "maccha", "--example", "perf_probe", profile=profile)
+        cr.cargo_build(tree, target_dir, "-p", package, "--example", "perf_probe", profile=profile)
     finally:
         dest.unlink(missing_ok=True)
     return probe_path(target_dir, profile)

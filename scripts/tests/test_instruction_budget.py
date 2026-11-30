@@ -120,9 +120,30 @@ class ProfileTest(unittest.TestCase):
             ib.cr, "cargo_build"
         ) as build, mock.patch.object(ib, "PROBE_SRC", Path(__file__)):
             tree, target = Path(d), Path(d) / "target"
+            (tree / "Cargo.toml").write_text('[package]\nname = "maccha"\n')
             path = ib.build_probe(tree, target, "release")
         self.assertEqual(build.call_args.kwargs, {"profile": "release"})
         self.assertEqual(path, target / "release/examples/perf_probe")
+
+    def test_build_probe_uses_the_trees_package_name(self):
+        # The base ref (m0) predates the rename: its package is `mermaidrs`.
+        seen = {}
+
+        def fake_build(tree, target, *args, profile):
+            seen["args"] = args
+            seen["probe"] = (tree / "examples" / "perf_probe.rs").read_text()
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(
+            ib.cr, "cargo_build", side_effect=fake_build
+        ):
+            tree, target = Path(d), Path(d) / "target"
+            (tree / "Cargo.toml").write_text(
+                '[workspace]\nmembers = ["crates/mmdr"]\n\n[package]\nname = "mermaidrs"\n'
+            )
+            ib.build_probe(tree, target, "release")
+        self.assertEqual(seen["args"][:2], ("-p", "mermaidrs"))
+        self.assertIn("mermaidrs::render(", seen["probe"])
+        self.assertNotIn("maccha::", seen["probe"])
 
     def test_table_header_names_profile(self):
         out = ib.table(

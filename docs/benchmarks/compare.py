@@ -5,7 +5,6 @@ Run: <python with codimate> docs/benchmarks/compare.py docs/benchmarks/compare.p
 """
 
 import json
-import math
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,15 +29,14 @@ SERIES = [
 ]
 
 W, H = 1200, 760
-X0, X1 = 300, 1040          # plot area for 1 ms .. 10 s (log scale)
-LOG_MIN, LOG_MAX = 0.0, 4.0
+X0, X1 = 300, 1060          # plot area for 0 .. 1600 ms (linear scale)
+MAX_MS = 1600.0
 TOP, ROW_H, BAR_H, BAR_GAP = 150, 88, 20, 4
 cm.canvas(W, H)
 
 
 def x_of(ms):
-    v = (math.log10(max(ms, 1.0)) - LOG_MIN) / (LOG_MAX - LOG_MIN)
-    return X0 + v * (X1 - X0)
+    return X0 + ms / MAX_MS * (X1 - X0)
 
 
 def text_w(text, size):
@@ -73,13 +71,12 @@ def view(frame):
         s.rect(("leg", key), w=18, h=18, at=(lx, 92)).fill(color).round(3)
         s.text(("legt", key), name, size=18,
                at=cm.at(x=lx + 19 + text_w(name, 18) / 2, y=92)).fill("#374151")
-    # grid: 1 ms, 10 ms, 100 ms, 1 s, 10 s
+    # grid every 400 ms
     bottom = TOP + ROW_H * len(ROWS)
-    for p, label in enumerate(["1 ms", "10 ms", "100 ms", "1 s", "10 s"]):
-        gx = x_of(10 ** p)
+    for p, label in enumerate(["0", "400 ms", "800 ms", "1,200 ms", "1,600 ms"]):
+        gx = x_of(400 * p)
         s.line(("grid", p), start=(gx, TOP - 12), end=(gx, bottom), w=1).fill("#e5e7eb")
         s.text(("gridt", p), label, size=15, at=cm.at(x=gx, top=bottom + 8)).fill("#6b7280")
-    s.text("scale", "log scale", size=14, at=cm.at(x=X1 + 70, top=bottom + 8)).fill("#9ca3af")
     # rows
     for r, (case, label) in enumerate(ROWS):
         y0 = TOP + r * ROW_H
@@ -88,7 +85,7 @@ def view(frame):
         for i, (key, _, color) in enumerate(SERIES):
             ms = DATA[case][key]
             y = y0 + i * (BAR_H + BAR_GAP) + BAR_H / 2
-            w = max(3.0, x_of(ms) - X0)
+            w = max(2.0, x_of(ms) - X0)  # 2 px minimum so a 3 ms bar is visible
             s.rect(("bar", case, key), w=w, h=BAR_H, at=(X0 + w / 2, y)).fill(color).round(3).on(layer=1)
             s.text(("val", case, key), fmt(ms), size=14,
                    at=cm.at(x=X0 + w + 10 + text_w(fmt(ms), 14) / 2, y=y)).fill("#374151")

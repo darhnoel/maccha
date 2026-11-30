@@ -67,7 +67,7 @@ for warning in &out.warnings {
 
 ## Speed
 
-![Time to render one diagram with mermaid-cli, the original mermaid-rs-renderer and mermaidrs, on a log scale](docs/benchmarks/compare.png)
+![Time to render one diagram with mermaid-cli, the original mermaid-rs-renderer and mermaidrs](docs/benchmarks/compare.png)
 
 - **Who is compared:** [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) 11.12.0 (JavaScript in headless Chrome 158), [mermaid-rs-renderer](https://github.com/1jehuang/mermaid-rs-renderer) at its latest commit (`3726ccb`), and this project.
 - **How:** times are medians of whole-process runs, so start-up is included. All three tools ran alternately on the same inputs, on an Apple M5 with macOS 26.6, on 2026-11-30.

@@ -202,6 +202,7 @@ mod tests {
         graph.ensure_node("A", Some("A".to_string()), Some(NodeShape::Rectangle));
         graph.ensure_node("B", Some("B".to_string()), Some(NodeShape::Rectangle));
         graph.edges.push(crate::ir::Edge {
+            id: None,
             from: "A".to_string(),
             to: "B".to_string(),
             label: Some("requires".to_string()),
@@ -253,6 +254,7 @@ mod tests {
         graph.ensure_node("A", Some("A".to_string()), Some(NodeShape::Rectangle));
         graph.ensure_node("B", Some("B".to_string()), Some(NodeShape::Rectangle));
         graph.edges.push(crate::ir::Edge {
+            id: None,
             from: "A".to_string(),
             to: "B".to_string(),
             label: Some("contains".to_string()),

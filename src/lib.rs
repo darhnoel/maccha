@@ -136,6 +136,7 @@ mod non_exhaustive_enum_guards {}
 
 mod config;
 mod edge_geometry;
+mod element_ids;
 mod error;
 mod ir;
 mod layout;

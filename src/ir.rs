@@ -349,6 +349,8 @@ pub struct NodeLink {
 
 #[derive(Debug, Clone)]
 pub struct Edge {
+    /// Explicit Mermaid 11 edge ID (`A e1@--> B`), when written.
+    pub id: Option<String>,
     pub from: String,
     pub to: String,
     pub label: Option<String>,

@@ -30,6 +30,13 @@ static HEADER_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^(flowchart|graph)\s+(
     clippy::unwrap_used,
     reason = "constant regex literal, independent of user input; a syntax error would panic on first use in any parser test, never on user input"
 )]
+static EDGE_ID_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"\s([A-Za-z0-9_-]+)@(?:[-=.<]|[ox][-=.])").unwrap());
+
+#[expect(
+    clippy::unwrap_used,
+    reason = "constant regex literal, independent of user input; a syntax error would panic on first use in any parser test, never on user input"
+)]
 static SUBGRAPH_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^subgraph\s+(.*)$").unwrap());
 
 pub(super) fn parse_flowchart(input: &str) -> Result<ParseOutput> {
@@ -117,14 +124,17 @@ pub(super) fn parse_flowchart(input: &str) -> Result<ParseOutput> {
                 continue;
             }
 
+            let (line, edge_ids) = extract_edge_ids(&line);
             if has_missing_flowchart_edge_endpoint(&line) {
                 bail!("invalid flowchart edge syntax: {line}");
             }
 
             if let Some(chain_lines) = split_edge_chain(&line) {
                 let mut added = false;
-                for edge_line in chain_lines {
-                    if add_flowchart_edge(&edge_line, &mut graph, &subgraph_stack) {
+                let arrow_ids = ids_per_arrow(&line, &edge_ids);
+                for (i, edge_line) in chain_lines.into_iter().enumerate() {
+                    let id = arrow_ids.get(i).and_then(|id| id.as_deref());
+                    if add_flowchart_edge(&edge_line, &mut graph, &subgraph_stack, id) {
                         added = true;
                     } else if looks_like_flowchart_edge_syntax(&edge_line) {
                         bail!("invalid flowchart edge syntax: {edge_line}");
@@ -135,7 +145,8 @@ pub(super) fn parse_flowchart(input: &str) -> Result<ParseOutput> {
                 }
             }
 
-            if add_flowchart_edge(&line, &mut graph, &subgraph_stack) {
+            let id = edge_ids.first().map(|(_, id)| id.as_str());
+            if add_flowchart_edge(&line, &mut graph, &subgraph_stack, id) {
                 continue;
             }
 
@@ -154,7 +165,63 @@ pub(super) fn parse_flowchart(input: &str) -> Result<ParseOutput> {
     Ok(ParseOutput { graph, init_config })
 }
 
-fn add_flowchart_edge(line: &str, graph: &mut Graph, subgraph_stack: &[usize]) -> bool {
+/// Removes the Mermaid 11 explicit edge IDs (`A e1@--> B`) from `line`.
+///
+/// An ID is `[A-Za-z0-9_-]+` after whitespace, immediately followed by `@` and
+/// the start of an arrow. Text inside brackets, quotes and `|pipe labels|` is
+/// never read as an ID (`A[user@example]`). Returns the line without the
+/// `id@` prefixes and, for each, the byte offset in that line where the arrow
+/// begins together with the ID.
+fn extract_edge_ids(line: &str) -> (String, Vec<(usize, String)>) {
+    if !line.contains('@') {
+        return (line.to_string(), Vec::new());
+    }
+    let masked = mask_bracket_content(line);
+    let mut out = String::with_capacity(line.len());
+    let mut ids = Vec::new();
+    let mut copied = 0usize;
+    for caps in EDGE_ID_RE.captures_iter(&masked) {
+        let (Some(whole), Some(id)) = (caps.get(0), caps.get(1)) else {
+            continue;
+        };
+        if masked[..whole.start()].matches('|').count() % 2 == 1 {
+            continue;
+        }
+        out.push_str(&line[copied..id.start()]);
+        ids.push((out.len(), id.as_str().to_string()));
+        copied = id.end() + 1; // the `@`
+    }
+    if ids.is_empty() {
+        return (line.to_string(), ids);
+    }
+    out.push_str(&line[copied..]);
+    (out, ids)
+}
+
+/// For each arrow token of `line` (in the order `split_edge_chain` splits
+/// them), the explicit ID written directly before it, if any.
+fn ids_per_arrow(line: &str, ids: &[(usize, String)]) -> Vec<Option<String>> {
+    let masked = mask_bracket_content(line);
+    let mut prev_end = 0usize;
+    ARROW_TOKEN_RE
+        .find_iter(&masked)
+        .map(|m| {
+            let found = ids
+                .iter()
+                .find(|(pos, _)| (prev_end..=m.start()).contains(pos))
+                .map(|(_, id)| id.clone());
+            prev_end = m.end();
+            found
+        })
+        .collect()
+}
+
+fn add_flowchart_edge(
+    line: &str,
+    graph: &mut Graph,
+    subgraph_stack: &[usize],
+    explicit_id: Option<&str>,
+) -> bool {
     let Some((left, label, right, edge_meta)) = parse_edge_line(line) else {
         return false;
     };
@@ -183,6 +250,7 @@ fn add_flowchart_edge(line: &str, graph: &mut Graph, subgraph_stack: &[usize]) -
     for left_id in &source_ids {
         for right_id in &target_ids {
             graph.edges.push(crate::ir::Edge {
+                id: explicit_id.map(str::to_string),
                 from: left_id.clone(),
                 to: right_id.clone(),
                 label: label.clone(),

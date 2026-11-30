@@ -75,6 +75,7 @@ fn layout_places_nodes() {
     graph.ensure_node("A", Some("Alpha".to_string()), Some(NodeShape::Rectangle));
     graph.ensure_node("B", Some("Beta".to_string()), Some(NodeShape::Rectangle));
     graph.edges.push(crate::ir::Edge {
+        id: None,
         from: "A".to_string(),
         to: "B".to_string(),
         label: None,
@@ -101,6 +102,7 @@ fn layout_normalizes_missing_edge_endpoint_nodes() {
     graph.direction = Direction::LeftRight;
     graph.ensure_node("A", Some("Alpha".to_string()), Some(NodeShape::Rectangle));
     graph.edges.push(crate::ir::Edge {
+        id: None,
         from: "A".to_string(),
         to: "B".to_string(),
         label: None,
@@ -333,6 +335,7 @@ fn edge_style_merges_default_and_override() {
     graph.ensure_node("A", Some("Alpha".to_string()), Some(NodeShape::Rectangle));
     graph.ensure_node("B", Some("Beta".to_string()), Some(NodeShape::Rectangle));
     graph.edges.push(crate::ir::Edge {
+        id: None,
         from: "A".to_string(),
         to: "B".to_string(),
         label: None,

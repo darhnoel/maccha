@@ -37,6 +37,7 @@ fn make_graph_node(id: &str) -> crate::ir::Node {
 
 fn make_edge(from: &str, to: &str, label: Option<&str>) -> crate::ir::Edge {
     crate::ir::Edge {
+        id: None,
         from: from.to_string(),
         to: to.to_string(),
         label: label.map(str::to_string),

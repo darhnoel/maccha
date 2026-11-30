@@ -122,6 +122,7 @@ fn make_node(id: &str, x: f32, y: f32, width: f32, height: f32) -> NodeLayout {
 
 fn make_edge(from: &str, to: &str, style: crate::ir::EdgeStyle) -> crate::ir::Edge {
     crate::ir::Edge {
+        id: None,
         from: from.to_string(),
         to: to.to_string(),
         label: None,

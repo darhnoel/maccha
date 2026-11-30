@@ -312,6 +312,7 @@ impl StateBuilder {
         record_region_node(&mut self.composite_stack, &left_id);
         record_region_node(&mut self.composite_stack, &right_id);
         self.graph.edges.push(crate::ir::Edge {
+            id: None,
             from: left_id,
             to: right_id,
             label,

@@ -318,6 +318,7 @@ mod tests {
             );
         }
         graph.edges.push(crate::ir::Edge {
+            id: None,
             from: "A".to_string(),
             to: "B".to_string(),
             label: None,
@@ -333,6 +334,7 @@ mod tests {
             style: crate::ir::EdgeStyle::Solid,
         });
         graph.edges.push(crate::ir::Edge {
+            id: None,
             from: "B".to_string(),
             to: "C".to_string(),
             label: None,
@@ -348,6 +350,7 @@ mod tests {
             style: crate::ir::EdgeStyle::Solid,
         });
         graph.edges.push(crate::ir::Edge {
+            id: None,
             from: "C".to_string(),
             to: "A".to_string(),
             label: None,

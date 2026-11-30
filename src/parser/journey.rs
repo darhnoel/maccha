@@ -65,6 +65,7 @@ pub(super) fn parse_journey_diagram(input: &str) -> Result<ParseOutput> {
             }
             if let Some(prev) = last_task.take() {
                 graph.edges.push(crate::ir::Edge {
+                    id: None,
                     from: prev,
                     to: node_id.clone(),
                     label: None,

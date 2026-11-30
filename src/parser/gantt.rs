@@ -120,6 +120,7 @@ pub(super) fn parse_gantt_diagram(input: &str) -> Result<ParseOutput> {
             if let Some(after_id) = after {
                 graph.ensure_node(&after_id, None, Some(crate::ir::NodeShape::Rectangle));
                 graph.edges.push(crate::ir::Edge {
+                    id: None,
                     from: after_id,
                     to: node_id.clone(),
                     label: None,
@@ -136,6 +137,7 @@ pub(super) fn parse_gantt_diagram(input: &str) -> Result<ParseOutput> {
                 });
             } else if let Some(prev) = last_task.take() {
                 graph.edges.push(crate::ir::Edge {
+                    id: None,
                     from: prev,
                     to: node_id.clone(),
                     label: None,

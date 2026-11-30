@@ -111,6 +111,7 @@ pub(super) fn parse_mindmap_diagram(input: &str) -> Result<ParseOutput> {
                 graph.mindmap.nodes[parent_idx].children.push(id.clone());
             }
             graph.edges.push(crate::ir::Edge {
+                id: None,
                 from: parent_id,
                 to: id.clone(),
                 label: None,

@@ -251,6 +251,7 @@ mod tests {
             Some(crate::ir::NodeShape::Rectangle),
         );
         graph.edges.push(crate::ir::Edge {
+            id: None,
             from: "A".to_string(),
             to: "B".to_string(),
             label: Some("go".to_string()),

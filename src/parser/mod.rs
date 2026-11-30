@@ -4,6 +4,8 @@ mod c4;
 mod class;
 mod er;
 mod flowchart;
+#[cfg(test)]
+mod flowchart_tests;
 mod gantt;
 mod gitgraph;
 mod graph_syntax;

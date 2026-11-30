@@ -35,6 +35,7 @@ pub(super) fn parse_sankey_diagram(input: &str) -> Result<ParseOutput> {
             Some(value.to_string())
         };
         graph.edges.push(crate::ir::Edge {
+            id: None,
             from,
             to,
             label,

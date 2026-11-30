@@ -450,6 +450,7 @@ impl SequenceParser {
         ensure_sequence_node(&mut self.graph, &self.labels, &from, None);
         ensure_sequence_node(&mut self.graph, &self.labels, &to, None);
         self.graph.edges.push(crate::ir::Edge {
+            id: None,
             from,
             to,
             label,

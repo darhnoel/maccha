@@ -54,6 +54,7 @@ pub(super) fn parse_treemap_diagram(input: &str) -> Result<ParseOutput> {
             }
             if let Some(parent) = stack.last().cloned() {
                 graph.edges.push(crate::ir::Edge {
+                    id: None,
                     from: parent,
                     to: node_id.clone(),
                     label: None,

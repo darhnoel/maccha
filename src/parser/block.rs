@@ -113,6 +113,7 @@ pub(super) fn parse_block_diagram(input: &str) -> Result<ParseOutput> {
                 for target in &targets {
                     let (target_id, _, _, _) = parse_node_token(target);
                     graph.edges.push(crate::ir::Edge {
+                        id: None,
                         from: source_id.clone(),
                         to: target_id.clone(),
                         label: label.clone(),

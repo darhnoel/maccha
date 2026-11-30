@@ -169,6 +169,7 @@ mod tests {
         }
         graph.edges = vec![
             Edge {
+                id: None,
                 from: "A".to_string(),
                 to: "B".to_string(),
                 label: None,
@@ -184,6 +185,7 @@ mod tests {
                 style: EdgeStyle::Solid,
             },
             Edge {
+                id: None,
                 from: "B".to_string(),
                 to: "C".to_string(),
                 label: Some("yes".to_string()),
@@ -199,6 +201,7 @@ mod tests {
                 style: EdgeStyle::Solid,
             },
             Edge {
+                id: None,
                 from: "C".to_string(),
                 to: "D".to_string(),
                 label: None,
@@ -214,6 +217,7 @@ mod tests {
                 style: EdgeStyle::Solid,
             },
             Edge {
+                id: None,
                 from: "D".to_string(),
                 to: "B".to_string(),
                 label: Some("loop".to_string()),
@@ -229,6 +233,7 @@ mod tests {
                 style: EdgeStyle::Solid,
             },
             Edge {
+                id: None,
                 from: "D".to_string(),
                 to: "E".to_string(),
                 label: None,

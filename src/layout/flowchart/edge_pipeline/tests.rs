@@ -16,6 +16,7 @@ use crate::layout::routing::{EdgePortInfo, ReservedRoutingChannelAxis};
 
 fn edge(from: &str, to: &str) -> Edge {
     Edge {
+        id: None,
         from: from.to_string(),
         to: to.to_string(),
         label: None,

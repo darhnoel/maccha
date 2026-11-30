@@ -72,6 +72,7 @@ pub(super) fn parse_architecture_diagram(input: &str) -> Result<ParseOutput> {
                     .insert(edge_index, (edge_spec.from_port, edge_spec.to_port));
             }
             graph.edges.push(crate::ir::Edge {
+                id: None,
                 from: edge_spec.from,
                 to: edge_spec.to,
                 label: None,

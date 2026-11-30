@@ -200,6 +200,7 @@ pub(super) fn parse_er_diagram(input: &str) -> Result<ParseOutput> {
             graph.ensure_node(&right, None, Some(crate::ir::NodeShape::RoundRect));
             // Don't use start_label/end_label for ER diagrams - crow's foot symbols convey cardinality
             graph.edges.push(crate::ir::Edge {
+                id: None,
                 from: left,
                 to: right,
                 label,

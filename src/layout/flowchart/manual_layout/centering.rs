@@ -204,6 +204,7 @@ pub(super) fn build_ordering_edges(
                 id
             };
             ordering_edges.push(crate::ir::Edge {
+                id: None,
                 from: prev.clone(),
                 to: dummy_id.clone(),
                 label: None,
@@ -221,6 +222,7 @@ pub(super) fn build_ordering_edges(
             prev = dummy_id;
         }
         ordering_edges.push(crate::ir::Edge {
+            id: None,
             from: prev,
             to: edge.to.clone(),
             label: None,

@@ -168,6 +168,7 @@ pub(super) fn parse_requirement_diagram(input: &str) -> Result<ParseOutput> {
             graph.ensure_node(&to, None, Some(crate::ir::NodeShape::Rectangle));
             let is_contains = rel == "contains";
             graph.edges.push(crate::ir::Edge {
+                id: None,
                 from,
                 to,
                 label: Some(rel),

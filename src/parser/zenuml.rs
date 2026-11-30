@@ -30,6 +30,7 @@ pub(super) fn parse_zenuml_diagram(input: &str) -> Result<ParseOutput> {
                 order.push(to.clone());
             }
             graph.edges.push(crate::ir::Edge {
+                id: None,
                 from,
                 to,
                 label,

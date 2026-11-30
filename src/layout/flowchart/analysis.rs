@@ -379,6 +379,7 @@ mod tests {
 
     fn edge(from: &str, to: &str, label: Option<&str>) -> Edge {
         Edge {
+            id: None,
             from: from.to_string(),
             to: to.to_string(),
             label: label.map(str::to_string),

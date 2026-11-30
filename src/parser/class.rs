@@ -345,6 +345,7 @@ pub(super) fn parse_class_diagram(input: &str) -> Result<ParseOutput> {
                 Some(crate::ir::NodeShape::Rectangle),
             );
             graph.edges.push(crate::ir::Edge {
+                id: None,
                 from: left_id,
                 to: right_id,
                 label,

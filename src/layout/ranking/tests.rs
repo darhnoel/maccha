@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 fn edge(from: &str, to: &str) -> crate::ir::Edge {
     crate::ir::Edge {
+        id: None,
         from: from.to_string(),
         to: to.to_string(),
         label: None,

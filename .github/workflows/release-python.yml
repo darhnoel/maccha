@@ -87,15 +87,15 @@ jobs:
       # A wheel that builds but cannot render is worse than no wheel: the
       # failure lands on someone's first run. Install the built artifact into a
       # fresh venv and render something.
-      - uses: actions/setup-python@v5
+      # uv installs any CPython (standalone builds), including 3.9, which the
+      # newest hosted images no longer carry.
+      - uses: astral-sh/setup-uv@v6
         if: matrix.smoke_python != ''
-        with:
-          python-version: ${{ matrix.smoke_python }}
       - name: Smoke test (fresh venv)
         if: matrix.smoke_python != ''
         shell: bash
         run: |
-          python -m venv "$RUNNER_TEMP/smoke"
+          uv venv --seed --python ${{ matrix.smoke_python }} "$RUNNER_TEMP/smoke"
           PY="$RUNNER_TEMP/smoke/bin/python"
           [ -x "$PY" ] || PY="$RUNNER_TEMP/smoke/Scripts/python.exe"
           "$PY" -m pip install dist/*.whl

@@ -57,7 +57,7 @@ SVGs name their fonts but do not embed them; PNGs are drawn with the fonts that 
 
 ## Links
 
-- Source, issues and the list of all 23 diagram types: <https://github.com/darhnoel/mermaid-rs>
+- Source, issues and the list of all 23 diagram types: <https://github.com/darhnoel/maccha>
 - Command-line tool and Rust library: `mmdr` and `maccha` (see the repository README)
 
 MIT license. The bundled font's license is included in the wheel.

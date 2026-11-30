@@ -34,8 +34,8 @@ test = [
 ]
 
 [project.urls]
-Repository = "https://github.com/darhnoel/mermaid-rs"
-Homepage = "https://github.com/darhnoel/mermaid-rs"
+Repository = "https://github.com/darhnoel/maccha"
+Homepage = "https://github.com/darhnoel/maccha"
 
 [tool.maturin]
 manifest-path = "crates/maccha-py/Cargo.toml"

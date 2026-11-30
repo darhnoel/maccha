@@ -12,11 +12,11 @@ Render [Mermaid](https://mermaid.js.org) diagrams to SVG or PNG in pure Rust. No
 ## Install
 
 ```bash
-cargo install --git https://github.com/darhnoel/mermaid-rs mmdr
+cargo install --git https://github.com/darhnoel/maccha mmdr
 # or, from a checkout:
 cargo install --path crates/mmdr
 # or, with Nix:
-nix run github:darhnoel/mermaid-rs -- --help
+nix run github:darhnoel/maccha -- --help
 ```
 
 ## Use the CLI
@@ -42,7 +42,7 @@ Useful flags (run `mmdr --help` for all of them):
 
 ```toml
 [dependencies]
-maccha = { git = "https://github.com/darhnoel/mermaid-rs", rev = "<commit>" }
+maccha = { git = "https://github.com/darhnoel/maccha", rev = "<commit>" }
 ```
 
 After the first release this becomes `maccha = "0.1.0"`, or `maccha = { version = "0.1.0", default-features = false }` for SVG only.

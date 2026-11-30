@@ -38,7 +38,7 @@
           doCheck = false;
           meta = {
             description = "Fast Mermaid diagram renderer in pure Rust - 23 diagram types";
-            homepage = "https://github.com/darhnoel/mermaid-rs";
+            homepage = "https://github.com/darhnoel/maccha";
             license = pkgs.lib.licenses.mit;
             mainProgram = "mmdr";
           };

@@ -150,7 +150,7 @@ fn td_complete_canvas_and_last_node_survive() {
 #[test]
 fn parse_errors_and_init_options_match_svg_api() {
     let error = render_scene("not a diagram", RenderOptions::default()).unwrap_err();
-    assert!(error.downcast_ref::<mermaidrs::ParseError>().is_some());
+    assert!(matches!(error, mermaidrs::Error::Parse(_)), "{error:?}");
     let plain = render_scene("flowchart TD; A-->B", RenderOptions::default()).unwrap();
     let dark = render_scene(
         "%%{init: {'theme':'dark'}}%%\nflowchart TD; A-->B",

@@ -3,8 +3,8 @@
 
 use mermaidrs::text::{FontSet, TextRun, resolve_fonts_for, with_font_set};
 use mermaidrs::{
-    MissingGlyphsError, ParseError, RenderOptions, RenderOutput, RenderWarning, measure,
-    render_strict, render_with_options, render_with_timing, render_with_warnings,
+    ParseError, RenderOptions, RenderOutput, RenderWarning, measure, render_strict,
+    render_with_options, render_with_timing, render_with_warnings,
 };
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -246,9 +246,8 @@ fn an_outer_font_scope_applies_when_options_name_no_fonts() {
     assert_one_khmer_warning_per_drawn_line(&output);
 }
 
-fn is_missing_glyphs(err: &anyhow::Error) -> bool {
-    err.downcast_ref::<MissingGlyphsError>()
-        .is_some_and(|err| !err.warnings.is_empty())
+fn is_missing_glyphs(err: &mermaidrs::Error) -> bool {
+    matches!(err, mermaidrs::Error::MissingGlyphs(err) if !err.warnings.is_empty())
 }
 
 #[test]

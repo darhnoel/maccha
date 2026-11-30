@@ -13,6 +13,7 @@ use std::sync::Arc;
 use usvg::tiny_skia_path::{Path, PathSegment, PathStroker, Point, Transform};
 
 use crate::RenderOptions;
+use crate::error::SceneError;
 use crate::text::scope::current_font_set;
 
 /// A vector display list in paint order. Consumers should clip to its canvas.
@@ -137,12 +138,12 @@ static FONTS: std::sync::LazyLock<Arc<usvg::fontdb::Database>> =
 /// let scene = render_scene("flowchart TD; A[Start] --> B[Done]", RenderOptions::default())?;
 /// assert!(scene.width > 0.0 && scene.height > 0.0);
 /// assert!(!scene.commands.is_empty());
-/// # Ok::<(), anyhow::Error>(())
+/// # Ok::<(), mermaidrs::Error>(())
 /// ```
-pub fn render_scene(input: &str, options: RenderOptions) -> Result<Scene> {
+pub fn render_scene(input: &str, options: RenderOptions) -> Result<Scene, crate::Error> {
     crate::in_font_scope(options.fonts.clone(), options.strict_fonts, || {
         let (svg, font_family) = crate::render_unscoped(input, options)?;
-        normalize_svg_with(&svg, &font_family)
+        Ok::<_, crate::Error>(normalize_svg_with(&svg, &font_family).map_err(SceneError)?)
     })
     .map(|(scene, _)| scene)
 }

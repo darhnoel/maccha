@@ -1,16 +1,14 @@
-//! Structured parse errors for mermaid diagrams.
+//! Typed errors for mermaid diagrams.
 //!
-//! The library historically returns [`anyhow::Error`] for every
-//! parse or layout failure. That is ergonomic but erases error
-//! kind. [`ParseError`] sits alongside the `anyhow` surface as a
-//! typed enum so callers (CMSs, editors, LLM correction loops)
-//! can classify failures and produce actionable diagnostics
-//! without scraping error strings.
+//! [`Error`] is what the public render and measure functions return: it
+//! tells a syntax error ([`ParseError`]) from missing fonts
+//! ([`MissingGlyphsError`](crate::MissingGlyphsError)) and, with the
+//! `scene` feature, from a [`SceneError`]. Callers (CMSs, editors, LLM
+//! correction loops) can classify failures and produce actionable
+//! diagnostics without scraping error strings.
 //!
 //! See `docs/error_tracking.md` for the line/column conventions
 //! detection paths follow.
-
-use thiserror::Error;
 
 /// Typed parse errors surfaced by [`parse_mermaid_strict`]
 /// (defined in `lib.rs`) and downstream strict entry points.
@@ -25,7 +23,7 @@ use thiserror::Error;
 /// arm or upgrade with each release.
 ///
 /// [`parse_mermaid_strict`]: crate::parse_mermaid_strict
-#[derive(Debug, Error)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum ParseError {
     /// A sequence, flowchart, or class/state diagram referenced
@@ -97,18 +95,57 @@ pub enum ParseError {
     MissingGlyphs(#[from] crate::MissingGlyphsError),
 }
 
-/// Bridge [`ParseError`] into [`anyhow::Error`] so the legacy
-/// [`render`]/[`render_with_options`] façade can keep its
-/// `anyhow::Result<_>` signature.
+/// Everything the public render and measure functions can fail with.
 ///
-/// The derived [`std::error::Error`] from `thiserror` is enough
-/// on its own (via `anyhow`'s blanket `From<E: Error>`), so this
-/// impl exists solely to pin the semantic contract in one place
-/// and to make intent explicit at call sites such as
-/// `parse_mermaid(input).map_err(Into::into)`.
+/// Match on the variant to tell a syntax error from missing fonts. The enum
+/// is `#[non_exhaustive]`, so include a wildcard arm. Each variant forwards
+/// `Display` and `source` to the error it wraps.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    /// The diagram could not be parsed.
+    #[error(transparent)]
+    Parse(#[from] ParseError),
+    /// `RenderOptions::strict_fonts` was set and some text had no covering
+    /// font.
+    #[error(transparent)]
+    MissingGlyphs(#[from] crate::MissingGlyphsError),
+    /// The diagram could not become a vector scene.
+    #[cfg(feature = "scene")]
+    #[error(transparent)]
+    Scene(#[from] SceneError),
+}
+
+/// Why a diagram could not become a vector scene, such as an unsupported
+/// vector effect or no fonts for its labels.
 ///
-/// [`render`]: crate::render
-/// [`render_with_options`]: crate::render_with_options
+/// Opaque: read it through `Display` and [`std::error::Error::source`].
+#[cfg(feature = "scene")]
+pub struct SceneError(pub(crate) anyhow::Error);
+
+#[cfg(feature = "scene")]
+impl std::fmt::Display for SceneError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.0, f)
+    }
+}
+
+#[cfg(feature = "scene")]
+impl std::fmt::Debug for SceneError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&self.0, f)
+    }
+}
+
+#[cfg(feature = "scene")]
+impl std::error::Error for SceneError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.0.source()
+    }
+}
+
+// `ParseError` stays convertible into `anyhow::Error` for callers that use
+// `anyhow` themselves; the derived `std::error::Error` is all that takes.
 #[cfg(test)]
 mod anyhow_bridge_is_derived {
     use super::ParseError;
@@ -162,5 +199,77 @@ mod tests {
     fn parse_error_is_anyhow_convertible() {
         let e: anyhow::Error = ParseError::UnclosedSubgraph { opened_at: 2 }.into();
         assert!(e.to_string().contains("unclosed subgraph"));
+    }
+
+    #[test]
+    fn parse_error_converts_and_displays_unchanged() {
+        let e: Error = ParseError::UnclosedSubgraph { opened_at: 3 }.into();
+        assert!(matches!(
+            e,
+            Error::Parse(ParseError::UnclosedSubgraph { opened_at: 3 })
+        ));
+        assert_eq!(
+            e.to_string(),
+            ParseError::UnclosedSubgraph { opened_at: 3 }.to_string()
+        );
+    }
+
+    #[test]
+    fn strict_fonts_error_is_matchable() {
+        use crate::text::FontSet;
+        use crate::{RenderOptions, RenderWarning, render_with_warnings};
+        use std::sync::Arc;
+
+        let fonts = FontSet::builder()
+            .system_fonts(false)
+            .bundled_fonts(false)
+            .build();
+        let options = RenderOptions::default()
+            .with_fonts(Arc::new(fonts))
+            .with_strict_fonts(true);
+        let err = render_with_warnings("flowchart LR; A[សួស្តី]-->B", options)
+            .map(|_| ())
+            .unwrap_err();
+        let Error::MissingGlyphs(m) = err else {
+            panic!("expected MissingGlyphs, got {err:?}");
+        };
+        assert!(!m.warnings.is_empty());
+        assert!(matches!(
+            &m.warnings[0],
+            RenderWarning::MissingGlyphs { script, .. } if script == "Khmer"
+        ));
+    }
+
+    #[cfg(feature = "scene")]
+    #[test]
+    fn scene_error_keeps_message_and_chain() {
+        use crate::{RenderOptions, render_scene};
+        use std::sync::Arc;
+
+        let fonts = crate::text::FontSet::builder()
+            .system_fonts(false)
+            .bundled_fonts(false)
+            .build();
+        let options = RenderOptions::default().with_fonts(Arc::new(fonts));
+        let err = render_scene("flowchart LR; A-->B", options).unwrap_err();
+        let Error::Scene(e) = &err else {
+            panic!("expected Error::Scene, got {err:?}");
+        };
+        assert_eq!(
+            e.to_string(),
+            "vector scene labels require installed or supplied fonts"
+        );
+        // The `{:#}` string recorded by the same call on tag `m25`, where
+        // `render_scene` returned an `anyhow::Error`.
+        assert_eq!(
+            format!("{:#}", anyhow::Error::from(err)),
+            "vector scene labels require installed or supplied fonts"
+        );
+    }
+
+    #[test]
+    fn error_is_send_sync_static() {
+        fn assert<T: std::error::Error + Send + Sync + 'static>() {}
+        assert::<Error>();
     }
 }

@@ -69,3 +69,14 @@ must:
 
 See `tests/parse_errors.rs::unknown_participant_reports_line_number`
 for a worked example.
+
+## `mermaidrs::Error`
+
+The public render and measure functions (`render`, `render_with_options`,
+`render_with_warnings`, `measure`, `measure_with_dimensions`,
+`render_with_timing`, `render_with_detailed_timing` and `render_scene`)
+return `Result<_, mermaidrs::Error>`. It is `#[non_exhaustive]`, with
+`Parse(ParseError)`, `MissingGlyphs(MissingGlyphsError)` and, with the
+`scene` feature, `Scene(SceneError)`. `Display` and `source` forward to the
+wrapped error. `SceneError` is opaque: read its message through `Display`.
+`render_strict` keeps returning `ParseError` directly.

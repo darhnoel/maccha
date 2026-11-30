@@ -108,7 +108,9 @@ mod warnings;
 
 // Re-export commonly used types at crate root for ergonomic library usage
 pub use config::{Config, FlowchartLayoutEngine, LayoutConfig, RenderConfig, merge_init_config};
-pub use error::ParseError;
+#[cfg(feature = "scene")]
+pub use error::SceneError;
+pub use error::{Error, ParseError};
 pub use ir::{
     DiagramKind, Direction, Edge, EdgeArrowhead, EdgeDecoration, EdgeStyle, Graph, Node, NodeLink,
     NodeShape, RadarCurve, RadarData, RadarEntry, RadarGraticule, SequenceActivation,
@@ -242,7 +244,7 @@ impl RenderOptions {
 /// # Errors
 ///
 /// Returns an error if the diagram syntax is invalid.
-pub fn render(input: &str) -> anyhow::Result<String> {
+pub fn render(input: &str) -> Result<String, Error> {
     render_with_options(input, RenderOptions::default())
 }
 
@@ -259,7 +261,7 @@ pub fn render(input: &str) -> anyhow::Result<String> {
 ///
 /// let svg = render_with_options("flowchart LR; A-->B", opts).unwrap();
 /// ```
-pub fn render_with_options(input: &str, options: RenderOptions) -> anyhow::Result<String> {
+pub fn render_with_options(input: &str, options: RenderOptions) -> Result<String, Error> {
     render_with_warnings(input, options).map(|output| output.svg)
 }
 
@@ -273,9 +275,9 @@ pub fn render_with_options(input: &str, options: RenderOptions) -> anyhow::Resul
 /// assert!(output.svg.contains("<svg"));
 /// assert!(output.warnings.is_empty());
 /// ```
-pub fn render_with_warnings(input: &str, options: RenderOptions) -> anyhow::Result<RenderOutput> {
+pub fn render_with_warnings(input: &str, options: RenderOptions) -> Result<RenderOutput, Error> {
     let ((svg, _), warnings) = in_font_scope(options.fonts.clone(), options.strict_fonts, || {
-        render_unscoped(input, options)
+        Ok::<_, Error>(render_unscoped(input, options)?)
     })?;
     Ok(RenderOutput { svg, warnings })
 }
@@ -286,7 +288,7 @@ pub fn render_with_warnings(input: &str, options: RenderOptions) -> anyhow::Resu
 pub(crate) fn render_unscoped(
     input: &str,
     options: RenderOptions,
-) -> anyhow::Result<(String, String)> {
+) -> Result<(String, String), ParseError> {
     let parsed = parse_mermaid_strict(input)?;
     let (theme, layout_cfg) = resolve_options(options, parsed.init_config);
     let layout = compute_layout(&parsed.graph, &theme, &layout_cfg);
@@ -339,7 +341,7 @@ fn resolve_options(
 /// Measure the SVG dimensions Mermaid would render with the given options.
 ///
 /// This runs parse and layout, but does not allocate or serialize the full SVG.
-pub fn measure(input: &str, options: RenderOptions) -> anyhow::Result<SvgDimensions> {
+pub fn measure(input: &str, options: RenderOptions) -> Result<SvgDimensions, Error> {
     measure_with_dimensions(input, options, None)
 }
 
@@ -353,12 +355,12 @@ pub fn measure_with_dimensions(
     input: &str,
     options: RenderOptions,
     dimensions: Option<(f32, f32)>,
-) -> anyhow::Result<SvgDimensions> {
+) -> Result<SvgDimensions, Error> {
     in_font_scope(options.fonts.clone(), options.strict_fonts, || {
         let parsed = parse_mermaid_strict(input)?;
         let (theme, layout_cfg) = resolve_options(options, parsed.init_config);
         let layout = compute_layout(&parsed.graph, &theme, &layout_cfg);
-        Ok(measure_svg_dimensions(&layout, &layout_cfg, dimensions))
+        Ok::<_, Error>(measure_svg_dimensions(&layout, &layout_cfg, dimensions))
     })
     .map(|(dimensions, _)| dimensions)
 }
@@ -371,7 +373,12 @@ pub fn measure_with_dimensions(
 /// parser for valid input.
 pub fn parse_mermaid_strict(input: &str) -> Result<ParseOutput, ParseError> {
     validator::validate(input)?;
-    parse_mermaid(input).map_err(|err| ParseError::UnexpectedToken {
+    parse_mermaid(input).map_err(|err| parser_failure(input, &err))
+}
+
+/// The [`ParseError`] for a failure of the (non-strict) parser on `input`.
+fn parser_failure(input: &str, err: &anyhow::Error) -> ParseError {
+    ParseError::UnexpectedToken {
         line: 1,
         col: 1,
         found: input
@@ -381,7 +388,7 @@ pub fn parse_mermaid_strict(input: &str) -> Result<ParseOutput, ParseError> {
             .unwrap_or("<empty>")
             .to_string(),
         expected: err.to_string(),
-    })
+    }
 }
 
 /// Render a Mermaid diagram to SVG with typed parser diagnostics.
@@ -465,7 +472,7 @@ impl RenderDetailedResult {
 /// println!("  Layout: {}us", result.layout_us);
 /// println!("  Render: {}us", result.render_us);
 /// ```
-pub fn render_with_timing(input: &str, options: RenderOptions) -> anyhow::Result<RenderResult> {
+pub fn render_with_timing(input: &str, options: RenderOptions) -> Result<RenderResult, Error> {
     let detailed = render_with_detailed_timing(input, options)?;
     Ok(RenderResult {
         svg: detailed.svg,
@@ -482,12 +489,12 @@ pub fn render_with_timing(input: &str, options: RenderOptions) -> anyhow::Result
 pub fn render_with_detailed_timing(
     input: &str,
     options: RenderOptions,
-) -> anyhow::Result<RenderDetailedResult> {
+) -> Result<RenderDetailedResult, Error> {
     use std::time::Instant;
 
     in_font_scope(options.fonts.clone(), options.strict_fonts, || {
         let t0 = Instant::now();
-        let parsed = parse_mermaid(input)?;
+        let parsed = parse_mermaid(input).map_err(|err| parser_failure(input, &err))?;
         let parse_us = t0.elapsed().as_micros();
 
         let (theme, layout_cfg) = resolve_options(options, parsed.init_config);
@@ -501,7 +508,7 @@ pub fn render_with_detailed_timing(
         let svg = render_svg(&layout, &theme, &layout_cfg);
         let render_us = t2.elapsed().as_micros();
 
-        Ok(RenderDetailedResult {
+        Ok::<_, Error>(RenderDetailedResult {
             svg,
             parse_us,
             layout_us,
@@ -615,13 +622,15 @@ mod tests {
         };
         let record = || {
             text::scope::record_warning(warning.clone());
-            Ok::<_, anyhow::Error>("svg")
+            Ok::<_, Error>("svg")
         };
         let (value, warnings) = in_font_scope(None, false, record).unwrap();
         assert_eq!((value, warnings), ("svg", vec![warning.clone()]));
 
         let err = in_font_scope(None, true, record).unwrap_err();
-        let err = err.downcast::<MissingGlyphsError>().unwrap();
+        let Error::MissingGlyphs(err) = err else {
+            panic!("expected MissingGlyphs, got {err:?}");
+        };
         assert_eq!(err.warnings, vec![warning.clone()]);
 
         let parse_err = in_font_scope(None, true, || {
@@ -631,7 +640,7 @@ mod tests {
         .unwrap_err();
         assert!(matches!(parse_err, ParseError::MissingGlyphs(_)));
 
-        let clean = in_font_scope(None, true, || Ok::<_, anyhow::Error>(1)).unwrap();
+        let clean = in_font_scope(None, true, || Ok::<_, Error>(1)).unwrap();
         assert_eq!(clean, (1, vec![]));
     }
 

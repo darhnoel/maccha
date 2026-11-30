@@ -32,7 +32,7 @@ use icu_segmenter::options::LineBreakOptions;
 use icu_segmenter::{GraphemeClusterSegmenter, LineSegmenter};
 use ink::{Ink, collect_shapes, is_rotated, map_box, outline_box};
 use mermaidrs::text::{FontSet, measure_line};
-use mermaidrs::{MissingGlyphsError, RenderOptions, RenderWarning, Theme, render_with_warnings};
+use mermaidrs::{RenderOptions, RenderWarning, Theme, render_with_warnings};
 use usvg::fontdb::{Database, ID};
 
 const LANGS: [&str; 6] = ["ja", "km", "km-en", "zh", "ko", "th"];
@@ -853,9 +853,9 @@ fn withheld_fonts_warn_and_strict_errors() {
         assert!(!output.warnings.is_empty(), "{name}: no warning");
         let err = render_with_warnings(&fixture.source, lenient.with_strict_fonts(true))
             .expect_err("strict fonts must fail");
-        let err = err
-            .downcast_ref::<MissingGlyphsError>()
-            .unwrap_or_else(|| panic!("{name}: {err}"));
+        let mermaidrs::Error::MissingGlyphs(err) = &err else {
+            panic!("{name}: {err}");
+        };
         assert_eq!(err.warnings, output.warnings, "{name}");
     }
 }

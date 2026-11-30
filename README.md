@@ -67,21 +67,12 @@ for warning in &out.warnings {
 
 ## Speed
 
-![A real-time race between mermaid-cli, the original mermaid-rs-renderer and mermaidrs, on a class diagram and on a 200-node flowchart](docs/benchmarks/race.gif)
-
-| Diagram | mermaid-cli | original Rust renderer | mermaidrs |
-|---|--:|--:|--:|
-| Class | 1,275 ms | 4.7 ms | **4.2 ms** |
-| Sequence | 1,303 ms | 3.9 ms | **4.1 ms** |
-| Pie | 1,427 ms | 2.7 ms | **2.7 ms** |
-| Flowchart, 10 nodes | 1,187 ms | 20.6 ms | **19.7 ms** |
-| Flowchart, 45 nodes | 1,153 ms | 96.0 ms | **83.0 ms** |
-| Flowchart, 200 nodes | 1,489 ms | 325 ms | **226 ms** |
+![Time to render one diagram with mermaid-cli, the original mermaid-rs-renderer and mermaidrs, on a log scale](docs/benchmarks/compare.png)
 
 - **Who is compared:** [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) 11.12.0 (JavaScript in headless Chrome 158), [mermaid-rs-renderer](https://github.com/1jehuang/mermaid-rs-renderer) at its latest commit (`3726ccb`), and this project.
 - **How:** times are medians of whole-process runs, so start-up is included. All three tools ran alternately on the same inputs, on an Apple M5 with macOS 26.6, on 2026-11-30.
 - **Results:** both Rust renderers are about 200–500× faster than mermaid-cli on most diagrams. On flowcharts the gap is 7–60×, because routing edges takes the time. mermaidrs takes up to 31% less time than the original on large flowcharts.
-- **Sources:** the raw numbers are in [docs/benchmarks/three-way-2026-11-30.json](docs/benchmarks/three-way-2026-11-30.json). The race animation is made with [Codimate](https://github.com/darhnoel/codimate) from [docs/benchmarks/race.py](docs/benchmarks/race.py).
+- **Sources:** the raw numbers are in [docs/benchmarks/three-way-2026-11-30.json](docs/benchmarks/three-way-2026-11-30.json). The chart is made with [Codimate](https://github.com/darhnoel/codimate) from [docs/benchmarks/compare.py](docs/benchmarks/compare.py).
 
 ## Good to know
 

@@ -36,18 +36,6 @@ def test_public_names():
         assert hasattr(mermaidrs, name), name
 
 
-# The library's strict validator (`mermaidrs::render`, hence `render_svg`)
-# rejects these valid diagrams, while the CLI's lenient parser renders them.
-# This is a validator limitation in the Rust core, not a Python difference;
-# when the validator is fixed this test fails and the entry must be removed.
-STRICT_VALIDATOR_REJECTS = {
-    "benches/fixtures/flowchart_flow_direction_backtrack.mmd",  # node id `END`
-    "docs/comparison_sources/class_full.mmd",  # `<<abstract>>` annotation
-    "docs/comparison_sources/class_interface.mmd",  # `<<interface>>` annotation
-    "docs/comparison_sources/class_patterns.mmd",  # `<<interface>>` annotation
-}
-
-
 @pytest.mark.filterwarnings("ignore::mermaidrs.MissingGlyphWarning")
 def test_svg_matches_cli_for_every_fixture(mmdr_svgs):
     files = corpus()
@@ -59,11 +47,8 @@ def test_svg_matches_cli_for_every_fixture(mmdr_svgs):
         try:
             ours = render_svg(src)
         except (mermaidrs.MermaidSyntaxError, RenderError):
-            if cli.returncode == 0 and f not in STRICT_VALIDATOR_REJECTS:
+            if cli.returncode == 0:
                 mismatches.append(f"{f}: python raised, mmdr succeeded")
-            continue
-        if f in STRICT_VALIDATOR_REJECTS:
-            mismatches.append(f"{f}: no longer rejected; drop it from STRICT_VALIDATOR_REJECTS")
             continue
         if cli.returncode != 0:
             mismatches.append(f"{f}: mmdr failed (exit {cli.returncode}), python rendered")

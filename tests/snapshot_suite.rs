@@ -280,10 +280,10 @@ fn snapshot_name_flattens_relative_path() {
 
 #[test]
 fn render_snapshot_keeps_lenient_svg_when_strict_validation_fails() {
-    // The strict validator in `mermaidrs::render` rejects class annotations
-    // that the lenient parser (used by the CLI) renders; the snapshot must
-    // still guard that SVG.
-    let source = "classDiagram\n  class Shape {\n    <<interface>>\n    +area() double\n  }\n";
+    // The strict validator in `mermaidrs::render` rejects an unclosed
+    // subgraph that the lenient parser (used by the CLI) renders; the snapshot
+    // must still guard that SVG.
+    let source = "flowchart LR\nsubgraph S\n  A --> B\n";
     let snapshot = render_snapshot(source);
     assert!(snapshot.starts_with("ERROR: "), "{snapshot}");
     assert!(snapshot.contains(LENIENT_MARKER), "{snapshot}");

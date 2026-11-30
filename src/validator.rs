@@ -162,7 +162,7 @@ fn check_subgraph_balance(lines: &[&str]) -> Result<(), ParseError> {
         };
         if opens {
             open_stack.push(line_no);
-        } else if is_subgraph_close(trimmed) && open_stack.pop().is_none() {
+        } else if is_block_close(trimmed, kind) && open_stack.pop().is_none() {
             let col = col_of_first_nonws(raw);
             return Err(ParseError::UnexpectedToken {
                 line: line_no,
@@ -396,21 +396,50 @@ fn is_subgraph_open(trimmed: &str) -> bool {
     lower == "subgraph" || lower.starts_with("subgraph ") || lower.starts_with("subgraph\t")
 }
 
-/// True if the trimmed line is exactly the `end` keyword
-/// (closing a subgraph / alt / opt / loop block).
-fn is_subgraph_close(trimmed: &str) -> bool {
-    let lower = trimmed.to_ascii_lowercase();
+/// True if the trimmed line is the `end` keyword that closes a block
+/// (subgraph / alt / opt / loop / block group).
+///
+/// In a flowchart `end` is a keyword only as the whole lowercase word, which
+/// is how the flowchart parser reads it: `END` and `End` are ordinary node
+/// ids. The sequence and block parsers read `end` in any case.
+fn is_block_close(trimmed: &str, kind: BalanceKind) -> bool {
+    let Some(word) = trimmed.get(..3) else {
+        return false;
+    };
+    let is_end = match kind {
+        BalanceKind::Flowchart => word == "end",
+        _ => word.eq_ignore_ascii_case("end"),
+    };
     // The `end` keyword can be followed by a comment (`end %% close`).
-    lower == "end"
-        || lower.starts_with("end ")
-        || lower.starts_with("end\t")
-        || lower.starts_with("end%%")
+    let rest = &trimmed[3..];
+    is_end && (rest.is_empty() || rest.starts_with([' ', '\t']) || rest.starts_with("%%"))
+}
+
+/// True if `trimmed` begins with a class annotation, `<<word>>`
+/// (`<<interface>>`, `<<abstract>>`, `<<service>>`, `<<enumeration>>`, ...).
+/// It starts with `<` like a reversed arrow but is not one: the word between
+/// the angle brackets starts with a letter or digit.
+fn is_class_annotation(trimmed: &str) -> bool {
+    let Some(rest) = trimmed.strip_prefix("<<") else {
+        return false;
+    };
+    let Some(close) = rest.find(">>") else {
+        return false;
+    };
+    let word = &rest[..close];
+    word.starts_with(|c: char| c.is_alphanumeric())
+        && word
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | ' '))
 }
 
 /// True if `trimmed` begins with any arrow operator mmdr
 /// recognises. Matches the pattern used by the library's own
 /// `FLOW_EDGE_PATTERN` at a line start.
 fn starts_with_arrow(trimmed: &str) -> bool {
+    if is_class_annotation(trimmed) {
+        return false;
+    }
     let bytes = trimmed.as_bytes();
     if bytes.is_empty() {
         return false;
@@ -578,6 +607,33 @@ flowchart LR"#;
     }
 
     #[test]
+    fn uppercase_end_node_id_passes() {
+        // `END` and `End` are ordinary node ids; only a lowercase `end` closes a subgraph.
+        for id in ["END", "End", "eNd"] {
+            let input =
+                format!("flowchart LR\n  A --> {id}\n  {id} -.reopen.-> A\n  {id}[Done] --> B\n");
+            assert!(validate(&input).is_ok(), "node id {id}");
+        }
+    }
+
+    #[test]
+    fn uppercase_end_does_not_close_a_subgraph() {
+        // The lenient parser closes only on a lowercase `end`, so `END` leaves the subgraph open.
+        let input = "flowchart LR\nsubgraph S\n  A --> B\nEND --> A\n";
+        let err = validate(input).unwrap_err();
+        assert!(
+            matches!(err, ParseError::UnclosedSubgraph { opened_at: 2 }),
+            "got {err:?}"
+        );
+    }
+
+    #[test]
+    fn lowercase_end_still_closes_a_subgraph() {
+        let input = "flowchart LR\nsubgraph S\n  A --> END\nend %% close\n";
+        assert!(validate(input).is_ok());
+    }
+
+    #[test]
     fn nested_subgraphs_balanced_pass() {
         let input = "flowchart LR\nsubgraph O\n  subgraph I\n    A --> B\n  end\nend\n";
         assert!(validate(input).is_ok());
@@ -681,6 +737,46 @@ flowchart LR"#;
     fn regular_edge_passes() {
         let input = "flowchart LR\nA --> B\n";
         assert!(validate(input).is_ok());
+    }
+
+    #[test]
+    fn class_annotation_in_body_passes() {
+        for word in ["interface", "abstract", "service", "enumeration"] {
+            let input = format!(
+                "classDiagram\n  class Shape {{\n    <<{word}>>\n    +area() double\n  }}\n"
+            );
+            assert!(validate(&input).is_ok(), "<<{word}>> in a class body");
+        }
+    }
+
+    #[test]
+    fn class_annotation_after_class_line_passes() {
+        let input = "classDiagram\n  class Shape\n  <<interface>> Shape\n  class Repo\n  Repo : <<service>>\n";
+        assert!(validate(input).is_ok());
+        let input = "classDiagram\n  class Shape\n<<abstract>>\n";
+        assert!(validate(input).is_ok());
+    }
+
+    #[test]
+    fn leading_double_angle_arrow_is_still_reported() {
+        // Only a `<<word>>` annotation is exempt; a run of arrow characters
+        // that begins with `<<` is not.
+        for line in ["<<-- B", "<<== B", "<<>> B", "<<--->> B"] {
+            let input = format!("flowchart LR\n{line}\n");
+            assert!(
+                matches!(validate(&input), Err(ParseError::UnexpectedToken { .. })),
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn bidirectional_leading_arrow_is_still_reported() {
+        let err = validate("flowchart LR\n<--> B\n").unwrap_err();
+        assert!(
+            matches!(err, ParseError::UnexpectedToken { .. }),
+            "got {err:?}"
+        );
     }
 
     // --- Path 5: click directive quoting ------------------------------

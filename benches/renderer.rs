@@ -1,9 +1,9 @@
 use criterion::{BenchmarkId, Criterion, criterion_group};
-use mermaidrs::config::LayoutConfig;
-use mermaidrs::layout::compute_layout;
-use mermaidrs::parser::parse_mermaid;
-use mermaidrs::render::render_svg;
-use mermaidrs::theme::Theme;
+use mermaidrs::__internal::config::LayoutConfig;
+use mermaidrs::__internal::layout::compute_layout;
+use mermaidrs::__internal::parser::parse_mermaid;
+use mermaidrs::__internal::render::render_svg;
+use mermaidrs::__internal::theme::Theme;
 use std::hint::black_box;
 use std::time::Duration;
 

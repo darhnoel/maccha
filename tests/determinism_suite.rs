@@ -20,11 +20,11 @@ use std::path::{Path, PathBuf};
 
 mod common;
 
-use mermaidrs::config::LayoutConfig;
-use mermaidrs::layout::{Layout, compute_layout};
-use mermaidrs::parser::parse_mermaid;
-use mermaidrs::render::render_svg;
-use mermaidrs::theme::Theme;
+use mermaidrs::__internal::config::LayoutConfig;
+use mermaidrs::__internal::layout::{Layout, compute_layout};
+use mermaidrs::__internal::parser::parse_mermaid;
+use mermaidrs::__internal::render::render_svg;
+use mermaidrs::__internal::theme::Theme;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

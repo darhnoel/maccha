@@ -13,14 +13,14 @@
 //! * `unicode_width`: codepoint and grapheme-cluster width classification
 //!   (narrow, wide, emoji) shared by the other two.
 //! * `script` and `resolve`: which font draws each part of a non-ASCII line
-//!   ([`resolve_fonts_for`] is the public view); `segment`: grapheme
-//!   clusters and UAX #14 line break opportunities.
-//! * `measure` and `shape`: [`measure_line`], the width of one line. ASCII
-//!   lines measure as they always have; other lines are shaped run by run
-//!   with HarfRust, the shaper usvg draws with.
+//!   (`resolve::resolve_fonts_for`); `segment`: grapheme clusters and UAX #14
+//!   line break opportunities.
+//! * `measure` and `shape`: `measure::measure_line`, the width of one line.
+//!   ASCII lines measure as they always have; other lines are shaped run by
+//!   run with HarfRust, the shaper usvg draws with.
 //! * `extent`: how far a non-ASCII line's ink reaches above and below its
 //!   baseline, for layouts that reserve Latin-sized vertical room.
-//! * `wrap`: [`wrap`], line breaking for non-ASCII lines (ASCII lines keep
+//! * `wrap`: `wrap::wrap`, line breaking for non-ASCII lines (ASCII lines keep
 //!   `width::wrap_line`'s word-then-char wrapper).
 
 pub(crate) mod extent;
@@ -41,7 +41,4 @@ pub(crate) mod width;
 pub(crate) mod wrap;
 
 pub use fonts::{FontSet, FontSetBuilder};
-pub use measure::measure_line;
-pub use resolve::{TextRun, resolve_fonts_for};
 pub use scope::with_font_set;
-pub use wrap::wrap;

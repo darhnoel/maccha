@@ -440,7 +440,8 @@ mod tests {
                 let x: f32 = c[1].parse().unwrap();
                 let y: f32 = c[2].parse().unwrap();
                 let label = tags.replace_all(&c[4], "").to_string();
-                let width = crate::text::measure_line(&fonts, &label, 14.0, &family, 400, false);
+                let width =
+                    crate::text::measure::measure_line(&fonts, &label, 14.0, &family, 400, false);
                 let (left, right) = if &c[3] == "end" {
                     (x - width, x)
                 } else {

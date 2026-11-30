@@ -140,6 +140,11 @@ def check_workflows(errors: list[str]) -> None:
     required_ci = [
         "python3 scripts/check_repo.py",
         "python3 scripts/check_fn_sizes.py",
+        "python3 scripts/check_public_api.py",
+        "RUSTFLAGS: --cfg mermaidrs_api_check",
+        "CARGO_TARGET_DIR: target/api-check",
+        "cargo check --locked -p mermaidrs --lib --all-features",
+        "cargo check --locked -p mermaidrs --lib --no-default-features",
         "python3 scripts/check_layout_imports.py",
         "docker://rhysd/actionlint:1.7.12",
         "shellcheck scripts/remote-cargo.sh",

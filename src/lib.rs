@@ -5,6 +5,13 @@
 #![allow(clippy::manual_clamp)]
 #![allow(clippy::question_mark)]
 #![allow(clippy::if_same_then_else)]
+// The public-API nameability gate (scripts/check_public_api.py, CI "Check
+// public API"): every type a public signature reaches must be nameable.
+#![cfg_attr(
+    mermaidrs_api_check,
+    deny(unnameable_types),
+    allow(dead_code, unused_imports)
+)]
 
 //! # mmdr - Fast Mermaid Diagram Renderer
 //!
@@ -28,28 +35,6 @@
 //!
 //! // With options
 //! let svg = render_with_options(diagram, RenderOptions::default()).unwrap();
-//! ```
-//!
-//! ## Pipeline Control
-//!
-//! For more control over the rendering pipeline, use the individual stages:
-//!
-//! ```rust
-//! use mermaidrs::{parse_mermaid, compute_layout, render_svg};
-//! use mermaidrs::{Theme, LayoutConfig};
-//!
-//! let diagram = "flowchart LR; A-->B-->C";
-//!
-//! // Stage 1: Parse
-//! let parsed = parse_mermaid(diagram).unwrap();
-//!
-//! // Stage 2: Layout
-//! let theme = Theme::modern();
-//! let config = LayoutConfig::default();
-//! let layout = compute_layout(&parsed.graph, &theme, &config);
-//!
-//! // Stage 3: Render
-//! let svg = render_svg(&layout, &theme, &config);
 //! ```
 //!
 //! ## Supported Diagram Types
@@ -91,41 +76,40 @@
 //! mermaidrs = { version = "0.1.0", default-features = false }
 //! ```
 
-pub mod config;
+mod config;
 mod edge_geometry;
-pub mod error;
-pub mod ir;
-pub mod layout;
-pub mod layout_dump;
-pub mod parser;
-pub mod render;
+mod error;
+mod ir;
+mod layout;
+mod layout_dump;
+mod parser;
+mod pipeline;
+mod render;
 #[cfg(feature = "scene")]
-pub mod scene;
+mod scene;
 pub mod text;
-pub mod theme;
-pub mod validator;
+mod theme;
+mod validator;
 mod warnings;
 
-// Re-export commonly used types at crate root for ergonomic library usage
-pub use config::{Config, FlowchartLayoutEngine, LayoutConfig, RenderConfig, merge_init_config};
+/// Everything that was public before the API was narrowed, kept for the
+/// `mmdr` CLI, tests and benches. Not part of the supported API: it may change
+/// in any release.
+#[doc(hidden)]
+#[cfg(not(mermaidrs_api_check))]
+#[path = "internal.rs"]
+pub mod __internal;
+
+pub use config::{
+    C4Config, FlowchartAutoSpacingBucket, FlowchartAutoSpacingConfig, FlowchartLayoutConfig,
+    FlowchartLayoutEngine, FlowchartObjectiveConfig, FlowchartRoutingConfig, GitGraphConfig,
+    LayoutConfig, MindmapConfig, PieConfig, PieRenderMode, RequirementConfig, TimelineConfig,
+    TreemapConfig, TreemapRenderMode,
+};
 #[cfg(feature = "scene")]
 pub use error::SceneError;
 pub use error::{Error, ParseError};
-pub use ir::{
-    DiagramKind, Direction, Edge, EdgeArrowhead, EdgeDecoration, EdgeStyle, Graph, Node, NodeLink,
-    NodeShape, RadarCurve, RadarData, RadarEntry, RadarGraticule, SequenceActivation,
-    SequenceActivationKind, SequenceBox, StateNote, StateNotePosition, Subgraph,
-};
-pub use layout::{
-    EdgeLayout, LayeredEdgeSnapshot, LayeredFeedbackEdgeSnapshot, LayeredLayoutMetrics,
-    LayeredLayoutSnapshot, LayeredNodeSnapshot, LayeredRankSnapshot, Layout, LayoutStageMetrics,
-    NodeLayout, SubgraphLayout, compute_layout, compute_layout_with_metrics,
-    write_layered_layout_dump,
-};
-pub use parser::{ParseOutput, parse_mermaid};
-#[cfg(feature = "png")]
-pub use render::write_output_png;
-pub use render::{SvgDimensions, measure_svg_dimensions, render_svg, write_output_svg};
+pub use render::SvgDimensions;
 #[cfg(feature = "scene")]
 pub use scene::{
     BlendMode, Color, FillRule, GradientStop, Paint, PathCommand, Scene, SceneCommand, render_scene,
@@ -141,6 +125,11 @@ pub use warnings::{MissingGlyphsError, RenderOutput, RenderWarning};
 pub use usvg;
 
 use std::sync::Arc;
+
+use config::{Config, RenderConfig, merge_init_config};
+use layout::compute_layout;
+use pipeline::{measure_with_dimensions, parse_mermaid_strict};
+use render::render_svg;
 use text::{FontSet, with_font_set};
 
 /// Options for the high-level `render` function.
@@ -230,7 +219,7 @@ impl RenderOptions {
 /// Render a Mermaid diagram to SVG with default options.
 ///
 /// This is the simplest way to render a diagram. For more control,
-/// use [`render_with_options`] or the individual pipeline functions.
+/// use [`render_with_options`].
 ///
 /// # Example
 ///
@@ -243,7 +232,10 @@ impl RenderOptions {
 ///
 /// # Errors
 ///
-/// Returns an error if the diagram syntax is invalid.
+/// Returns [`Error::Parse`] if the diagram syntax is invalid, and
+/// [`Error::MissingGlyphs`] if `RenderOptions::strict_fonts` is set and some
+/// text has no covering font. (`render` uses the default options, so only the
+/// first applies here; [`render_with_options`] can return either.)
 pub fn render(input: &str) -> Result<String, Error> {
     render_with_options(input, RenderOptions::default())
 }
@@ -319,8 +311,8 @@ pub(crate) fn in_font_scope<T, E: From<MissingGlyphsError>>(
 ///
 /// Init directives win over the base options, matching mermaid.js semantics
 /// where the init directive overrides site/config defaults. See
-/// [`merge_init_config`] for the merge rules.
-fn resolve_options(
+/// `merge_init_config` for the merge rules.
+pub(crate) fn resolve_options(
     options: RenderOptions,
     init_config: Option<serde_json::Value>,
 ) -> (Theme, LayoutConfig) {
@@ -345,52 +337,6 @@ pub fn measure(input: &str, options: RenderOptions) -> Result<SvgDimensions, Err
     measure_with_dimensions(input, options, None)
 }
 
-/// Measure dimensions with an optional explicit output image size override.
-///
-/// Passing `Some((width, height))` mirrors [`render::render_svg_with_dimensions`]
-/// and the `mmdr -w/-H` PNG path: `width`/`height` in the returned metadata are
-/// the final output canvas, while `viewbox_*` still describe the natural diagram
-/// coordinate system.
-pub fn measure_with_dimensions(
-    input: &str,
-    options: RenderOptions,
-    dimensions: Option<(f32, f32)>,
-) -> Result<SvgDimensions, Error> {
-    in_font_scope(options.fonts.clone(), options.strict_fonts, || {
-        let parsed = parse_mermaid_strict(input)?;
-        let (theme, layout_cfg) = resolve_options(options, parsed.init_config);
-        let layout = compute_layout(&parsed.graph, &theme, &layout_cfg);
-        Ok::<_, Error>(measure_svg_dimensions(&layout, &layout_cfg, dimensions))
-    })
-    .map(|(dimensions, _)| dimensions)
-}
-
-/// Parse a Mermaid diagram with typed parser diagnostics.
-///
-/// This is the structured-error counterpart to [`parse_mermaid`]. It runs a
-/// preflight validation pass that catches common malformed-input cases and
-/// reports them as [`ParseError`] variants, then delegates to the existing
-/// parser for valid input.
-pub fn parse_mermaid_strict(input: &str) -> Result<ParseOutput, ParseError> {
-    validator::validate(input)?;
-    parse_mermaid(input).map_err(|err| parser_failure(input, &err))
-}
-
-/// The [`ParseError`] for a failure of the (non-strict) parser on `input`.
-fn parser_failure(input: &str, err: &anyhow::Error) -> ParseError {
-    ParseError::UnexpectedToken {
-        line: 1,
-        col: 1,
-        found: input
-            .lines()
-            .find(|line| !line.trim().is_empty())
-            .map(str::trim)
-            .unwrap_or("<empty>")
-            .to_string(),
-        expected: err.to_string(),
-    }
-}
-
 /// Render a Mermaid diagram to SVG with typed parser diagnostics.
 ///
 /// With `strict_fonts`, uncovered text fails with
@@ -405,123 +351,10 @@ pub fn render_strict(input: &str, options: RenderOptions) -> Result<String, Pars
     .map(|(svg, _)| svg)
 }
 
-/// Result of rendering with timing information.
-#[derive(Debug, Clone)]
-pub struct RenderResult {
-    /// The rendered SVG string.
-    pub svg: String,
-    /// Time spent parsing (microseconds).
-    pub parse_us: u128,
-    /// Time spent computing layout (microseconds).
-    pub layout_us: u128,
-    /// Time spent rendering to SVG (microseconds).
-    pub render_us: u128,
-}
-
-impl RenderResult {
-    /// Total render time in microseconds.
-    pub fn total_us(&self) -> u128 {
-        self.parse_us + self.layout_us + self.render_us
-    }
-
-    /// Total render time in milliseconds.
-    pub fn total_ms(&self) -> f64 {
-        self.total_us() as f64 / 1000.0
-    }
-}
-
-/// Result of rendering with detailed layout stage timing information.
-#[derive(Debug, Clone)]
-pub struct RenderDetailedResult {
-    /// The rendered SVG string.
-    pub svg: String,
-    /// Time spent parsing (microseconds).
-    pub parse_us: u128,
-    /// Time spent computing layout (microseconds).
-    pub layout_us: u128,
-    /// Time spent rendering to SVG (microseconds).
-    pub render_us: u128,
-    /// Fine-grained layout stage timings (microseconds).
-    pub layout_stages: LayoutStageMetrics,
-}
-
-impl RenderDetailedResult {
-    /// Total render time in microseconds.
-    pub fn total_us(&self) -> u128 {
-        self.parse_us + self.layout_us + self.render_us
-    }
-
-    /// Total render time in milliseconds.
-    pub fn total_ms(&self) -> f64 {
-        self.total_us() as f64 / 1000.0
-    }
-}
-
-/// Render a Mermaid diagram to SVG with timing information.
-///
-/// Useful for benchmarking and profiling.
-///
-/// # Example
-///
-/// ```rust
-/// use mermaidrs::{render_with_timing, RenderOptions};
-///
-/// let result = render_with_timing("flowchart LR; A-->B", RenderOptions::default()).unwrap();
-/// println!("Rendered in {:.2}ms", result.total_ms());
-/// println!("  Parse:  {}us", result.parse_us);
-/// println!("  Layout: {}us", result.layout_us);
-/// println!("  Render: {}us", result.render_us);
-/// ```
-pub fn render_with_timing(input: &str, options: RenderOptions) -> Result<RenderResult, Error> {
-    let detailed = render_with_detailed_timing(input, options)?;
-    Ok(RenderResult {
-        svg: detailed.svg,
-        parse_us: detailed.parse_us,
-        layout_us: detailed.layout_us,
-        render_us: detailed.render_us,
-    })
-}
-
-/// Render a Mermaid diagram to SVG with detailed timing information.
-///
-/// Includes a stage-level timing breakdown for layout (port assignment, edge
-/// routing, label placement) to support architecture-level profiling.
-pub fn render_with_detailed_timing(
-    input: &str,
-    options: RenderOptions,
-) -> Result<RenderDetailedResult, Error> {
-    use std::time::Instant;
-
-    in_font_scope(options.fonts.clone(), options.strict_fonts, || {
-        let t0 = Instant::now();
-        let parsed = parse_mermaid(input).map_err(|err| parser_failure(input, &err))?;
-        let parse_us = t0.elapsed().as_micros();
-
-        let (theme, layout_cfg) = resolve_options(options, parsed.init_config);
-
-        let t1 = Instant::now();
-        let (layout, layout_stages) =
-            compute_layout_with_metrics(&parsed.graph, &theme, &layout_cfg);
-        let layout_us = t1.elapsed().as_micros();
-
-        let t2 = Instant::now();
-        let svg = render_svg(&layout, &theme, &layout_cfg);
-        let render_us = t2.elapsed().as_micros();
-
-        Ok::<_, Error>(RenderDetailedResult {
-            svg,
-            parse_us,
-            layout_us,
-            render_us,
-            layout_stages,
-        })
-    })
-    .map(|(result, _)| result)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pipeline::render_with_timing;
 
     fn parse_svg_attr(svg: &str, attr: &str) -> Option<f32> {
         let marker = format!("{attr}=\"");

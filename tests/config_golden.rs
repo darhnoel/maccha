@@ -1,4 +1,4 @@
-//! Golden behaviour harness for `mermaidrs::config::load_config_with_theme`.
+//! Golden behaviour harness for `mermaidrs::__internal::config::load_config_with_theme`.
 //!
 //! Record the base behaviour, then check a refactor against it:
 //!
@@ -41,9 +41,11 @@ fn evaluate(input: &Input, scratch: &Path) -> String {
         }
         FileSpec::Missing => Some(scratch.join("does-not-exist.json")),
     };
-    let result =
-        mermaidrs::config::load_config_with_theme(path.as_deref(), input.cli_theme.as_deref())
-            .map_err(|err| err.chain().map(|e| e.to_string()).collect::<Vec<_>>());
+    let result = mermaidrs::__internal::config::load_config_with_theme(
+        path.as_deref(),
+        input.cli_theme.as_deref(),
+    )
+    .map_err(|err| err.chain().map(|e| e.to_string()).collect::<Vec<_>>());
     let mut out = format!("{result:#?}");
     out.push('\n');
     out

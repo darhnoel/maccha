@@ -1,16 +1,18 @@
 use anyhow::Result;
 use clap::{Parser, ValueEnum};
-use mermaidrs::config::{
+use mermaidrs::__internal::config::{
     FlowchartLayoutEngine, load_config_with_theme, merge_init_config, parse_aspect_ratio_value,
 };
-use mermaidrs::layout::{compute_layout_with_metrics, write_layered_layout_dump};
-use mermaidrs::layout_dump::write_layout_dump;
-use mermaidrs::parser::parse_mermaid;
+use mermaidrs::__internal::layout::{compute_layout_with_metrics, write_layered_layout_dump};
+use mermaidrs::__internal::layout_dump::write_layout_dump;
+use mermaidrs::__internal::parser::parse_mermaid;
 #[cfg(feature = "png")]
-use mermaidrs::render::write_output_png;
-use mermaidrs::render::{measure_svg_dimensions, render_svg_with_dimensions, write_output_svg};
-use mermaidrs::text::{FontSet, with_font_set};
-use mermaidrs::{Graph, Layout};
+use mermaidrs::__internal::render::write_output_png;
+use mermaidrs::__internal::render::{
+    measure_svg_dimensions, render_svg_with_dimensions, write_output_svg,
+};
+use mermaidrs::__internal::text::{FontSet, with_font_set};
+use mermaidrs::__internal::{Graph, Layout};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -588,7 +590,7 @@ fn is_directory_output_path(path: &Path) -> bool {
 #[allow(clippy::items_after_test_module)]
 mod tests {
     use super::*;
-    use mermaidrs::config::Config;
+    use mermaidrs::__internal::config::Config;
     use serde_json::json;
 
     #[test]

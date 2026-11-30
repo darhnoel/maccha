@@ -1,15 +1,16 @@
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 
-use mermaidrs::ir::{
+use mermaidrs::__internal::ir::{
     BlockDiagram, BlockNode, EdgeStyleOverride, MindmapNode, MindmapNodeType, NodeStyle, PieSlice,
     QuadrantPoint, XYSeries, XYSeriesKind,
 };
-use mermaidrs::layout::validate_layout_invariants;
-use mermaidrs::{
-    DiagramKind, Direction, Edge, EdgeStyle, Graph, LayoutConfig, NodeShape, StateNote,
-    StateNotePosition, Subgraph, Theme, compute_layout, render_svg,
+use mermaidrs::__internal::layout::validate_layout_invariants;
+use mermaidrs::__internal::{
+    DiagramKind, Direction, Edge, EdgeStyle, Graph, NodeShape, StateNote, StateNotePosition,
+    Subgraph, compute_layout, render_svg,
 };
+use mermaidrs::{LayoutConfig, Theme};
 
 fn edge(from: &str, to: &str) -> Edge {
     Edge {

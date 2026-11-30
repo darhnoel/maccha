@@ -1,10 +1,11 @@
 //! `FontSet` construction from the committed fonts, with system fonts off so
 //! the result does not depend on the machine.
 
-use mermaidrs::text::{FontSet, TextRun, resolve_fonts_for, with_font_set};
+use mermaidrs::__internal::render_with_timing;
+use mermaidrs::__internal::text::{FontSet, TextRun, resolve_fonts_for, with_font_set};
 use mermaidrs::{
     ParseError, RenderOptions, RenderOutput, RenderWarning, measure, render_strict,
-    render_with_options, render_with_timing, render_with_warnings,
+    render_with_options, render_with_warnings,
 };
 use std::collections::BTreeSet;
 use std::path::PathBuf;

@@ -121,7 +121,14 @@ pub enum Error {
 ///
 /// Opaque: read it through `Display` and [`std::error::Error::source`].
 #[cfg(feature = "scene")]
-pub struct SceneError(pub(crate) anyhow::Error);
+pub struct SceneError(anyhow::Error);
+
+#[cfg(feature = "scene")]
+impl SceneError {
+    pub(crate) fn new(error: anyhow::Error) -> Self {
+        Self(error)
+    }
+}
 
 #[cfg(feature = "scene")]
 impl std::fmt::Display for SceneError {

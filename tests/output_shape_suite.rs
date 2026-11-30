@@ -9,10 +9,10 @@
 
 use std::collections::BTreeMap;
 
-use mermaidrs::config::LayoutConfig;
-use mermaidrs::layout::{Layout, compute_layout};
-use mermaidrs::parser::parse_mermaid;
-use mermaidrs::theme::Theme;
+use mermaidrs::__internal::config::LayoutConfig;
+use mermaidrs::__internal::layout::{Layout, compute_layout};
+use mermaidrs::__internal::parser::parse_mermaid;
+use mermaidrs::__internal::theme::Theme;
 
 fn layout_of(input: &str) -> Layout {
     let parsed = parse_mermaid(input).expect("parse");

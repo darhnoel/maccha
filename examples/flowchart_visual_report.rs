@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use mermaidrs::layout::{FlowchartQualityMetrics, flowchart_quality_metrics};
-use mermaidrs::{LayoutConfig, Theme, compute_layout, parse_mermaid, render_svg};
+use mermaidrs::__internal::layout::{FlowchartQualityMetrics, flowchart_quality_metrics};
+use mermaidrs::__internal::{compute_layout, parse_mermaid, render_svg};
+use mermaidrs::{LayoutConfig, Theme};
 
 const DEFAULT_FIXTURES: &[&str] = &[
     "tests/fixtures/flowchart/ports_arrow_pathing_regression.mmd",

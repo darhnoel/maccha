@@ -31,7 +31,7 @@ pub(crate) fn test_font_set() -> Arc<FontSet> {
 /// measuring with [`test_font_set`]: what `render_with_options` lays out.
 pub(crate) fn layout_with_test_fonts(source: &str) -> crate::layout::Layout {
     let (layout, _) = crate::text::scope::with_font_set(test_font_set(), || {
-        let parsed = crate::parse_mermaid(source).expect("the source parses");
+        let parsed = crate::parser::parse_mermaid(source).expect("the source parses");
         crate::layout::compute_layout(
             &parsed.graph,
             &crate::Theme::modern(),

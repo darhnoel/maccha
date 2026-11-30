@@ -1,9 +1,10 @@
 use std::path::{Path, PathBuf};
 
-use mermaidrs::layout::{
+use mermaidrs::__internal::layout::{
     EdgeLayout, FlowchartQualityMetrics, NodeLayout, flowchart_quality_metrics,
 };
-use mermaidrs::{DiagramKind, LayoutConfig, NodeShape, Theme, compute_layout, parse_mermaid};
+use mermaidrs::__internal::{DiagramKind, NodeShape, compute_layout, parse_mermaid};
+use mermaidrs::{LayoutConfig, Theme};
 use serde::Serialize;
 
 #[derive(Default, Serialize)]

@@ -67,22 +67,26 @@ fn render_snapshot(source: &str) -> String {
 /// directive merge, layout and SVG steps, through the lenient parser the CLI
 /// uses. Keeps fixtures the validator rejects under the snapshot gate.
 fn lenient_render(source: &str) -> anyhow::Result<String> {
-    let parsed = mermaidrs::parse_mermaid(source)?;
+    let parsed = mermaidrs::__internal::parse_mermaid(source)?;
     let options = mermaidrs::RenderOptions::default();
     let (theme, layout) = match parsed.init_config {
         Some(init) => {
-            let config = mermaidrs::Config {
+            let config = mermaidrs::__internal::Config {
                 theme: options.theme,
                 layout: options.layout,
-                render: mermaidrs::RenderConfig::default(),
+                render: mermaidrs::__internal::RenderConfig::default(),
             };
-            let merged = mermaidrs::merge_init_config(config, init);
+            let merged = mermaidrs::__internal::merge_init_config(config, init);
             (merged.theme, merged.layout)
         }
         None => (options.theme, options.layout),
     };
-    let layout_result = mermaidrs::compute_layout(&parsed.graph, &theme, &layout);
-    Ok(mermaidrs::render_svg(&layout_result, &theme, &layout))
+    let layout_result = mermaidrs::__internal::compute_layout(&parsed.graph, &theme, &layout);
+    Ok(mermaidrs::__internal::render_svg(
+        &layout_result,
+        &theme,
+        &layout,
+    ))
 }
 
 /// Byte offset of the first difference between two strings, backed off to a

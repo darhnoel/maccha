@@ -7,9 +7,10 @@
 // (src/render.rs, render_radar), so negative entries must land at the chart
 // center (radius 0) with no panic and no negative radii.
 
-use mermaidrs::{DiagramKind, LayoutConfig, Theme, compute_layout, parse_mermaid, render_svg};
+use mermaidrs::__internal::{DiagramKind, compute_layout, parse_mermaid, render_svg};
+use mermaidrs::{LayoutConfig, Theme};
 
-fn render(input: &str) -> (mermaidrs::Graph, String) {
+fn render(input: &str) -> (mermaidrs::__internal::Graph, String) {
     let parsed = parse_mermaid(input).expect("diagram should parse");
     let theme = Theme::modern();
     let config = LayoutConfig::default();

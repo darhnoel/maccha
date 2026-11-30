@@ -8,10 +8,10 @@
 
 use std::collections::BTreeMap;
 
-use mermaidrs::config::LayoutConfig;
-use mermaidrs::layout::{Layout, compute_layout, validate_layout_invariants};
-use mermaidrs::parser::parse_mermaid;
-use mermaidrs::theme::Theme;
+use mermaidrs::__internal::config::LayoutConfig;
+use mermaidrs::__internal::layout::{Layout, compute_layout, validate_layout_invariants};
+use mermaidrs::__internal::parser::parse_mermaid;
+use mermaidrs::__internal::theme::Theme;
 
 const CHAIN_LR: &str =
     "flowchart LR\n  A[Start] --> B[Parse] --> C[Layout] --> D[Route] --> E[Render] --> F[Done]\n";
@@ -50,7 +50,7 @@ fn node_aspect_ratio(layout: &Layout) -> f32 {
 }
 
 /// Distance from `point` to the boundary of the node's axis-aligned box.
-fn rect_boundary_distance(point: (f32, f32), node: &mermaidrs::NodeLayout) -> f32 {
+fn rect_boundary_distance(point: (f32, f32), node: &mermaidrs::__internal::NodeLayout) -> f32 {
     let (px, py) = point;
     let (x0, y0, x1, y1) = (node.x, node.y, node.x + node.width, node.y + node.height);
     let inside = px >= x0 && px <= x1 && py >= y0 && py <= y1;

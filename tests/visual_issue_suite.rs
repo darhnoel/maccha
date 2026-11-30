@@ -1,8 +1,13 @@
-use mermaidrs::{
-    DiagramKind, LayoutConfig, NodeShape, Theme, compute_layout, parse_mermaid, render_svg,
-};
+use mermaidrs::__internal::{DiagramKind, NodeShape, compute_layout, parse_mermaid, render_svg};
+use mermaidrs::{LayoutConfig, Theme};
 
-fn render(input: &str) -> (mermaidrs::Graph, mermaidrs::Layout, String) {
+fn render(
+    input: &str,
+) -> (
+    mermaidrs::__internal::Graph,
+    mermaidrs::__internal::Layout,
+    String,
+) {
     let parsed = parse_mermaid(input).expect("diagram should parse");
     let theme = Theme::modern();
     let config = LayoutConfig::default();
@@ -145,7 +150,7 @@ fn pie_slices_get_distinct_colors_with_default_theme() {
     for theme in [Theme::mermaid_default(), Theme::modern()] {
         let config = LayoutConfig::default();
         let layout = compute_layout(&parsed.graph, &theme, &config);
-        let mermaidrs::layout::DiagramData::Pie(pie) = &layout.diagram else {
+        let mermaidrs::__internal::layout::DiagramData::Pie(pie) = &layout.diagram else {
             panic!("expected pie layout");
         };
         let colors: Vec<&str> = pie.slices.iter().map(|s| s.color.as_str()).collect();
@@ -214,7 +219,7 @@ fn pie_cjk_title_fits_inside_viewbox() {
     let theme = Theme::mermaid_default();
     let config = LayoutConfig::default();
     let layout = compute_layout(&parsed.graph, &theme, &config);
-    let mermaidrs::layout::DiagramData::Pie(pie) = &layout.diagram else {
+    let mermaidrs::__internal::layout::DiagramData::Pie(pie) = &layout.diagram else {
         panic!("expected pie layout");
     };
     let title = pie.title.as_ref().expect("title should be laid out");

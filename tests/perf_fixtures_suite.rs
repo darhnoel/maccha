@@ -8,7 +8,7 @@ fn parse(name: &str) {
         .join("tests/perf")
         .join(name);
     let input = std::fs::read_to_string(&path).unwrap();
-    mermaidrs::parse_mermaid_strict(&input)
+    mermaidrs::__internal::parse_mermaid_strict(&input)
         .unwrap_or_else(|err| panic!("{} does not parse: {err}", path.display()));
 }
 

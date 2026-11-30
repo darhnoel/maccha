@@ -257,14 +257,17 @@ fn main() -> anyhow::Result<()> {
 }
 ```
 
-`mermaidrs::text` also exposes `measure_line(fonts, line, size, family,
-weight, fast)`, `wrap(..)` and `resolve_fonts_for(fonts, text, family,
-weight) -> Vec<TextRun>` for tools that need the same widths, line breaks
-and runs the renderer uses (`wrap` breaks ASCII lines with the renderer's
-ASCII wrapper too), and `with_font_set(fonts, f)` to run any code with a font
-set as the current one (it also returns the warnings recorded inside).
-`write_output_png` rasterizes with the current `with_font_set` scope's set,
-or the default set outside a scope.
+`mermaidrs::text` exposes `FontSet`, `FontSetBuilder` and
+`with_font_set(fonts, f)`, which runs any code with a font set as the current
+one (it also returns the warnings recorded inside). The lower-level helpers
+`measure_line(fonts, line, size, family, weight, fast)`, `wrap(..)` and
+`resolve_fonts_for(fonts, text, family, weight) -> Vec<TextRun>` give tools the
+same widths, line breaks and runs the renderer uses (`wrap` breaks ASCII lines
+with the renderer's ASCII wrapper too). They are not part of the supported
+API: they live in the hidden `mermaidrs::__internal::text` module and may
+change in any release. `write_output_png` (`mermaidrs::__internal`)
+rasterizes with the current `with_font_set` scope's set, or the default set
+outside a scope.
 
 ## Rasterizing the SVG yourself
 

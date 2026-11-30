@@ -523,7 +523,8 @@ mod tests {
 
     #[test]
     fn khmer_label_box_is_not_inflated_by_guard() {
-        use crate::text::{measure_line, with_font_set};
+        use crate::text::measure::measure_line;
+        use crate::text::with_font_set;
         let set = crate::text::test_support::test_font_set();
         let theme = Theme::mermaid_default();
         let config = LayoutConfig::default();
@@ -547,7 +548,8 @@ mod tests {
 
     #[test]
     fn missing_glyphs_are_noted_once_per_final_line() {
-        use crate::text::{FontSet, measure_line, with_font_set};
+        use crate::text::measure::measure_line;
+        use crate::text::{FontSet, with_font_set};
         let set = std::sync::Arc::new(
             FontSet::builder()
                 .system_fonts(false)

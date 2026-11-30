@@ -9,7 +9,7 @@
 //! definition in `src/config/file.rs`, via the config corpus parser.
 
 use crate::corpus::{self, Field, StructDef};
-use mermaidrs::Config;
+use mermaidrs::__internal::Config;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -679,7 +679,7 @@ pub const FIXTURE_DIRS: &[&str] = &[
     "tests/i18n/fixtures",
 ];
 
-/// Every `init_config` `mermaidrs::parse_mermaid` extracts from a fixture,
+/// Every `init_config` `mermaidrs::__internal::parse_mermaid` extracts from a fixture,
 /// as `(relative path, init)`, plus the number of files scanned.
 pub fn fixture_directives() -> (Vec<(String, Value)>, usize) {
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -716,7 +716,7 @@ pub fn fixture_directives() -> (Vec<(String, Value)>, usize) {
                 .strip_prefix("%%{")
                 .is_some_and(|rest| rest.trim_start().starts_with("init"))
         });
-        match mermaidrs::parse_mermaid(&text) {
+        match mermaidrs::__internal::parse_mermaid(&text) {
             Ok(parsed) => match parsed.init_config {
                 Some(init) => out.push((rel, init)),
                 None => assert!(
@@ -746,7 +746,7 @@ pub struct Input {
 pub fn bases(structs: &BTreeMap<String, StructDef>) -> Vec<(String, Config)> {
     let mut out = vec![("config-default".to_string(), Config::default())];
     for name in ["default", "modern", "dark", "forest", "neutral"] {
-        let config = mermaidrs::config::load_config_with_theme(None, Some(name))
+        let config = mermaidrs::__internal::config::load_config_with_theme(None, Some(name))
             .unwrap_or_else(|err| panic!("load theme {name}: {err:#}"));
         out.push((format!("theme-{name}"), config));
     }
@@ -757,7 +757,7 @@ pub fn bases(structs: &BTreeMap<String, StructDef>) -> Vec<(String, Config)> {
     std::fs::create_dir_all(&scratch).expect("create scratch dir");
     let file = scratch.join("all_fields_valid1.json");
     std::fs::write(&file, all1).expect("write all-fields file");
-    let config = mermaidrs::config::load_config_with_theme(Some(file.as_path()), None)
+    let config = mermaidrs::__internal::config::load_config_with_theme(Some(file.as_path()), None)
         .unwrap_or_else(|err| panic!("load all-fields valid1: {err:#}"));
     let _ = std::fs::remove_dir_all(&scratch);
     out.push(("all-valid1".to_string(), config));

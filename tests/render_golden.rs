@@ -1,4 +1,4 @@
-//! Golden SVG harness for `mermaidrs::render::render_svg_with_dimensions`.
+//! Golden SVG harness for `mermaidrs::__internal::render::render_svg_with_dimensions`.
 //!
 //! Record the base renders, then check a refactor against them:
 //!
@@ -24,8 +24,8 @@
 #[path = "config_golden/corpus.rs"]
 mod corpus;
 
-use mermaidrs::config::{Config, load_config_with_theme};
-use mermaidrs::text::{FontSet, with_font_set};
+use mermaidrs::__internal::config::{Config, load_config_with_theme};
+use mermaidrs::__internal::text::{FontSet, with_font_set};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -260,16 +260,17 @@ fn render_caught(source: &str, config: &Config, dimensions: Option<(f32, f32)>) 
 
 /// Parse, merge the init directive, lay out and draw, as `mmdr` does.
 fn render(source: &str, config: &Config, dimensions: Option<(f32, f32)>) -> String {
-    let parsed = match mermaidrs::parse_mermaid(source) {
+    let parsed = match mermaidrs::__internal::parse_mermaid(source) {
         Ok(parsed) => parsed,
         Err(err) => return format!("parse error: {err:#}\n"),
     };
     let mut config = config.clone();
     if let Some(init) = parsed.init_config {
-        config = mermaidrs::merge_init_config(config, init);
+        config = mermaidrs::__internal::merge_init_config(config, init);
     }
-    let layout = mermaidrs::compute_layout(&parsed.graph, &config.theme, &config.layout);
-    mermaidrs::render::render_svg_with_dimensions(
+    let layout =
+        mermaidrs::__internal::compute_layout(&parsed.graph, &config.theme, &config.layout);
+    mermaidrs::__internal::render::render_svg_with_dimensions(
         &layout,
         &config.theme,
         &config.layout,

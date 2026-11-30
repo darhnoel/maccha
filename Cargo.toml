@@ -84,6 +84,11 @@ criterion = { version = "0.8", optional = true, default-features = false, featur
 usvg = "0.50.0"
 icu_segmenter = { version = "2.4", default-features = false, features = ["compiled_data"] }
 
+# `mermaidrs_api_check` is set only by the public-API nameability gate
+# (scripts/check_public_api.py, CI "Check public API").
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(mermaidrs_api_check)'] }
+
 [profile.release]
 lto = true
 codegen-units = 1

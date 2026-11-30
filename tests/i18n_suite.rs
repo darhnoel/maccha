@@ -31,7 +31,7 @@ use std::sync::{Arc, LazyLock};
 use icu_segmenter::options::LineBreakOptions;
 use icu_segmenter::{GraphemeClusterSegmenter, LineSegmenter};
 use ink::{Ink, collect_shapes, is_rotated, map_box, outline_box};
-use mermaidrs::text::{FontSet, measure_line};
+use mermaidrs::__internal::text::{FontSet, measure_line};
 use mermaidrs::{RenderOptions, RenderWarning, Theme, render_with_warnings};
 use usvg::fontdb::{Database, ID};
 

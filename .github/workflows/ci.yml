@@ -47,6 +47,14 @@ jobs:
         run: python3 scripts/check_repo.py
       - name: Check source file sizes
         run: python3 scripts/check_file_sizes.py
+      - name: Check public API
+        env:
+          CARGO_TARGET_DIR: target/api-check
+          RUSTFLAGS: --cfg mermaidrs_api_check
+        run: |
+          python3 scripts/check_public_api.py
+          cargo check --locked -p mermaidrs --lib --all-features
+          cargo check --locked -p mermaidrs --lib --no-default-features
       - name: Check function sizes
         run: python3 scripts/check_fn_sizes.py
       - name: Check layout imports

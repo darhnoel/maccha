@@ -22,12 +22,12 @@ use std::path::{Path, PathBuf};
 
 mod common;
 
-use mermaidrs::config::LayoutConfig;
-use mermaidrs::ir::{DiagramKind, Graph};
-use mermaidrs::layout::compute_layout;
-use mermaidrs::parser::parse_mermaid;
-use mermaidrs::render::render_svg;
-use mermaidrs::theme::Theme;
+use mermaidrs::__internal::config::LayoutConfig;
+use mermaidrs::__internal::ir::{DiagramKind, Graph};
+use mermaidrs::__internal::layout::compute_layout;
+use mermaidrs::__internal::parser::parse_mermaid;
+use mermaidrs::__internal::render::render_svg;
+use mermaidrs::__internal::theme::Theme;
 
 /// A single correctness finding for one fixture.
 #[derive(Debug, Clone)]
@@ -331,7 +331,7 @@ fn text_contains_label(
 
 /// Nodes represented entirely by glyph geometry do not contribute visible
 /// text and therefore must not participate in label-parity checks.
-fn is_non_text_node(node: &mermaidrs::ir::Node) -> bool {
+fn is_non_text_node(node: &mermaidrs::__internal::ir::Node) -> bool {
     let id = node.id.as_str();
     id.starts_with("__start_")
         || id.starts_with("__end_")
@@ -339,7 +339,7 @@ fn is_non_text_node(node: &mermaidrs::ir::Node) -> bool {
         || id == "__start_root__"
         || id == "__end_root__"
         || (id.starts_with("__") && id.ends_with("__"))
-        || node.shape == mermaidrs::ir::NodeShape::ForkJoin
+        || node.shape == mermaidrs::__internal::ir::NodeShape::ForkJoin
 }
 
 /// Check that every node label and edge label appears in the rendered text.
@@ -562,7 +562,7 @@ fn viewbox_check_flags_nonpositive_size() {
 
 #[test]
 fn synthetic_state_nodes_are_excluded() {
-    let graph = mermaidrs::parse_mermaid(
+    let graph = mermaidrs::__internal::parse_mermaid(
         "stateDiagram-v2\nstate Fork <<fork>>\nstate Active\n[*] --> Active",
     )
     .unwrap()

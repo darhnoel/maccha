@@ -48,11 +48,11 @@ pub(crate) fn css_font_weight(value: &str) -> u16 {
 
 /// The width in px of `line` set in `font_family` at `font_size` px and CSS
 /// font `weight` (400 normal, 700 bold) with the faces of `fonts`. See the
-/// [module docs](self) for the rules; `weight` only changes non-ASCII lines.
+/// module docs for the rules; `weight` only changes non-ASCII lines.
 ///
 /// This records no warnings: layout measures many trial lines while
 /// wrapping. Callers that know a line will be drawn call
-/// [`note_missing_glyphs`] for it.
+/// `note_missing_glyphs` for it.
 pub fn measure_line(
     fonts: &FontSet,
     line: &str,

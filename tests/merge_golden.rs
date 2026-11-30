@@ -1,4 +1,4 @@
-//! Golden behaviour harness for `mermaidrs::merge_init_config`.
+//! Golden behaviour harness for `mermaidrs::__internal::merge_init_config`.
 //!
 //! Record the base behaviour, then check a refactor against it:
 //!
@@ -19,7 +19,7 @@ mod corpus;
 mod merge_corpus;
 
 use merge_corpus::{Input, NO_INIT};
-use mermaidrs::Config;
+use mermaidrs::__internal::Config;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -30,7 +30,8 @@ fn golden_dir() -> PathBuf {
 }
 
 fn evaluate(input: &Input, bases: &[(String, Config)]) -> String {
-    let merged = mermaidrs::merge_init_config(bases[input.base].1.clone(), input.init.clone());
+    let merged =
+        mermaidrs::__internal::merge_init_config(bases[input.base].1.clone(), input.init.clone());
     let mut out = format!("{merged:#?}");
     out.push('\n');
     out

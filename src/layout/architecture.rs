@@ -691,7 +691,7 @@ mod tests {
 
     /// `(left, right, bottom)` of each service label as drawn: centred under
     /// its icon, `lines × 24px` from 24px below the icon.
-    fn label_boxes(layout: &crate::Layout) -> Vec<(String, f32, f32, f32)> {
+    fn label_boxes(layout: &crate::layout::Layout) -> Vec<(String, f32, f32, f32)> {
         layout
             .nodes
             .values()

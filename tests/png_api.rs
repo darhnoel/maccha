@@ -89,6 +89,51 @@ fn render_png_scale_doubles_dimensions() {
 }
 
 #[test]
+fn render_png_huge_scale_is_an_error() {
+    // 1e6 asks for a ~10^8 x 10^8 pixel image; that must be an error, not an
+    // allocator abort.
+    let result = render_png(
+        "flowchart LR; A-->B",
+        RenderOptions::default(),
+        PngOptions::default().with_scale(1e6),
+    );
+    match result {
+        Err(Error::Png(e)) => {
+            let message = e.to_string();
+            assert!(message.contains("32768"), "names the side limit: {message}");
+            assert!(
+                message.contains("134217728"),
+                "names the area limit: {message}"
+            );
+        }
+        other => panic!("expected Error::Png, got {other:?}"),
+    }
+}
+
+#[test]
+fn render_png_scale_at_limit_edge() {
+    // `flowchart LR; A-->B` is 193 x 75 px at scale 1, so the 2^27 px limit
+    // lands between scale 96 (18528 x 7200 = 133.4 Mpx) and 97 (18721 x 7275 =
+    // 136.2 Mpx). Scale 97 is refused with the size in the message. A success
+    // right under the limit costs ~20 s and 1 GB, so the passing side of the
+    // edge is pinned on the size check itself, in `render::png`'s unit tests
+    // (`pixel_size_limits_are_exact`), and ordinary scales render in
+    // `render_png_scale_doubles_dimensions`.
+    let result = render_png(
+        "flowchart LR; A-->B",
+        RenderOptions::default(),
+        PngOptions::default().with_scale(97.0),
+    );
+    match result {
+        Err(Error::Png(e)) => {
+            let message = e.to_string();
+            assert!(message.contains("18721x7275"), "names the size: {message}");
+        }
+        other => panic!("expected Error::Png, got {other:?}"),
+    }
+}
+
+#[test]
 fn render_png_rejects_bad_scale() {
     for scale in [0.0, -1.0, f32::NAN, f32::INFINITY] {
         let result = render_png(

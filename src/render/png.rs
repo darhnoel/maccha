@@ -53,11 +53,12 @@ pub(crate) fn rasterize_png(
 
     let tree = usvg::Tree::from_str(svg, &opt)?;
     // Scale the whole-pixel size `mmdr` draws, so `scale = 2.0` is exactly twice
-    // `scale = 1.0` in each dimension. `as u32` saturates, so an absurd scale
-    // fails in `Pixmap::new` below.
+    // `scale = 1.0` in each dimension. `as u32` saturates, and the size is
+    // checked against the limits before anything is allocated.
     let size = tree.size().to_int_size();
     let width = ((size.width() as f32 * scale).ceil() as u32).max(1);
     let height = ((size.height() as f32 * scale).ceil() as u32).max(1);
+    check_pixel_size(width, height, scale)?;
     let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)
         .ok_or_else(|| anyhow::anyhow!("Failed to allocate pixmap"))?;
     if let Some(color) = parse_hex_color(&theme.background) {
@@ -71,6 +72,28 @@ pub(crate) fn rasterize_png(
         &mut pixmap_mut,
     );
     Ok(pixmap.encode_png()?)
+}
+
+/// The longest side a PNG may have, in pixels.
+#[cfg(feature = "png")]
+const MAX_PNG_SIDE: u32 = 32_768;
+
+/// The most pixels a PNG may have: 2^27, which is 512 MiB of RGBA.
+#[cfg(feature = "png")]
+const MAX_PNG_PIXELS: u64 = 1 << 27;
+
+/// The target size must fit the limits, so a huge `scale` is an error and not
+/// an allocation the process cannot survive.
+#[cfg(feature = "png")]
+fn check_pixel_size(width: u32, height: u32, scale: f32) -> Result<()> {
+    anyhow::ensure!(
+        width <= MAX_PNG_SIDE
+            && height <= MAX_PNG_SIDE
+            && u64::from(width) * u64::from(height) <= MAX_PNG_PIXELS,
+        "PNG of {width}x{height} pixels (scale {scale}) is too large: each side may be at most \
+         {MAX_PNG_SIDE} pixels and the image at most {MAX_PNG_PIXELS} pixels in all"
+    );
+    Ok(())
 }
 
 /// `scale` must be finite and positive.
@@ -134,6 +157,25 @@ mod tests {
         assert_eq!(parse_hex_color("#a\u{00FF}bcd"), None);
         // 2-byte char inside an 8-byte string
         assert_eq!(parse_hex_color("#abcde\u{0100}f"), None);
+    }
+
+    #[cfg(feature = "png")]
+    #[test]
+    fn pixel_size_limits_are_exact() {
+        // A side of exactly 32768 and exactly 2^27 pixels in all both pass.
+        assert!(check_pixel_size(32_768, 4_096, 1.0).is_ok());
+        assert!(check_pixel_size(1, 32_768, 1.0).is_ok());
+        assert!(check_pixel_size(11_585, 11_585, 1.0).is_ok());
+        // One pixel more fails: a side past 32768, or past 2^27 in all.
+        assert!(check_pixel_size(32_769, 1, 1.0).is_err());
+        assert!(check_pixel_size(1, 32_769, 1.0).is_err());
+        assert!(check_pixel_size(32_768, 4_097, 1.0).is_err());
+        assert!(check_pixel_size(11_586, 11_585, 1.0).is_err());
+        // Saturated sides from an absurd scale do not overflow the product.
+        let err = check_pixel_size(u32::MAX, u32::MAX, 1e30)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("32768") && err.contains("134217728"), "{err}");
     }
 
     #[cfg(feature = "png")]

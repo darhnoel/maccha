@@ -90,6 +90,12 @@ def test_png_scale_2_doubles_size():
     assert png_size(render_png(src)) == (w2, h2)
 
 
+def test_huge_scale_raises_render_error():
+    # A scale that asks for a ~10^8 pixel side is an error, not an allocator abort.
+    with pytest.raises(RenderError, match="too large"):
+        render_png("flowchart LR\n  A --> B\n", scale=1e6)
+
+
 def test_png_background():
     src = "flowchart LR\n  A --> B\n"
     transparent = render_png(src, scale=1.0, background="#00000000")

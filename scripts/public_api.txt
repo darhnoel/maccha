@@ -1,0 +1,210 @@
+BlendMode [feature=scene]
+Color [feature=scene]
+Config
+DiagramKind
+Direction
+Edge
+EdgeArrowhead
+EdgeDecoration
+EdgeLayout
+EdgeStyle
+Error
+FillRule [feature=scene]
+FlowchartLayoutEngine
+GradientStop [feature=scene]
+Graph
+LayeredEdgeSnapshot
+LayeredFeedbackEdgeSnapshot
+LayeredLayoutMetrics
+LayeredLayoutSnapshot
+LayeredNodeSnapshot
+LayeredRankSnapshot
+Layout
+LayoutConfig
+LayoutStageMetrics
+MissingGlyphsError
+Node
+NodeLayout
+NodeLink
+NodeShape
+Paint [feature=scene]
+ParseError
+ParseOutput
+PathCommand [feature=scene]
+RadarCurve
+RadarData
+RadarEntry
+RadarGraticule
+RenderConfig
+RenderDetailedResult
+RenderOptions
+RenderOutput
+RenderResult
+RenderWarning
+Scene [feature=scene]
+SceneCommand [feature=scene]
+SceneError [feature=scene]
+SequenceActivation
+SequenceActivationKind
+SequenceBox
+StateNote
+StateNotePosition
+Subgraph
+SubgraphLayout
+SvgDimensions
+Theme
+compute_layout
+compute_layout_with_metrics
+config
+config::C4Config
+config::Config
+config::FlowchartAutoSpacingBucket
+config::FlowchartAutoSpacingConfig
+config::FlowchartLayoutConfig
+config::FlowchartLayoutEngine
+config::FlowchartObjectiveConfig
+config::FlowchartRoutingConfig
+config::GitGraphConfig
+config::LayoutConfig
+config::MindmapConfig
+config::PieConfig
+config::PieRenderMode
+config::RenderConfig
+config::RequirementConfig
+config::TimelineConfig
+config::TreemapConfig
+config::TreemapRenderMode
+config::load_config
+config::load_config_with_theme
+config::merge_init_config
+config::parse_aspect_ratio_value
+error
+error::Error
+error::ParseError
+error::SceneError [feature=scene]
+ir
+ir::ArchDir
+ir::BlockDiagram
+ir::BlockNode
+ir::C4Boundary
+ir::C4Data
+ir::C4Rel
+ir::C4RelKind
+ir::C4Shape
+ir::C4ShapeKind
+ir::DiagramKind
+ir::Direction
+ir::Edge
+ir::EdgeArrowhead
+ir::EdgeDecoration
+ir::EdgeStyle
+ir::EdgeStyleOverride
+ir::GanttStatus
+ir::GanttTask
+ir::GitGraphBranch
+ir::GitGraphCommit
+ir::GitGraphCommitType
+ir::GitGraphData
+ir::Graph
+ir::MindmapData
+ir::MindmapNode
+ir::MindmapNodeType
+ir::Node
+ir::NodeLink
+ir::NodeShape
+ir::NodeStyle
+ir::PieSlice
+ir::QuadrantData
+ir::QuadrantPoint
+ir::RadarCurve
+ir::RadarData
+ir::RadarEntry
+ir::RadarGraticule
+ir::SequenceActivation
+ir::SequenceActivationKind
+ir::SequenceBox
+ir::SequenceFrame
+ir::SequenceFrameKind
+ir::SequenceFrameSection
+ir::SequenceNote
+ir::SequenceNotePosition
+ir::StateNote
+ir::StateNotePosition
+ir::Subgraph
+ir::TimelineData
+ir::TimelineEvent
+ir::XYChartData
+ir::XYSeries
+ir::XYSeriesKind
+layout
+layout::FlowchartQualityMetrics
+layout::LayeredEdgeSnapshot
+layout::LayeredFeedbackEdgeSnapshot
+layout::LayeredLayoutMetrics
+layout::LayeredLayoutSnapshot
+layout::LayeredNodeSnapshot
+layout::LayeredRankSnapshot
+layout::LayoutInvariantError
+layout::LayoutStageMetrics
+layout::compute_layout
+layout::compute_layout_with_metrics
+layout::flowchart_quality_metrics
+layout::types::*
+layout::validate_layout_invariants
+layout::write_layered_layout_dump
+layout_dump
+layout_dump::EdgeDump
+layout_dump::LayoutDump
+layout_dump::NodeDump
+layout_dump::SubgraphDump
+layout_dump::write_layout_dump
+measure
+measure_svg_dimensions
+measure_with_dimensions
+merge_init_config
+parse_mermaid
+parse_mermaid_strict
+parser
+parser::ParseOutput
+parser::parse_mermaid
+render
+render::SvgDimensions
+render::arrowhead_inset
+render::measure_svg_dimensions
+render::render_svg
+render::render_svg_with_dimensions
+render::write_output_png [feature=png]
+render::write_output_svg
+render_scene [feature=scene]
+render_strict
+render_svg
+render_with_detailed_timing
+render_with_options
+render_with_timing
+render_with_warnings
+scene [feature=scene]
+scene::BlendMode [feature=scene]
+scene::Color [feature=scene]
+scene::FillRule [feature=scene]
+scene::GradientStop [feature=scene]
+scene::Paint [feature=scene]
+scene::PathCommand [feature=scene]
+scene::Scene [feature=scene]
+scene::SceneCommand [feature=scene]
+scene::render_scene [feature=scene]
+text
+text::FontSet
+text::FontSetBuilder
+text::TextRun
+text::measure_line
+text::resolve_fonts_for
+text::with_font_set
+text::wrap
+theme
+theme::Theme
+usvg [feature=png|scene]
+validator
+validator::validate
+write_layered_layout_dump
+write_output_png [feature=png]
+write_output_svg

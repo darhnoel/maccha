@@ -8,13 +8,18 @@ carries ` [feature=<f>]` (`any` joins with `|`, `all` and stacked attributes
 with `+`). The sorted list is compared with scripts/public_api.txt; after an
 intended API change, run `python3 scripts/check_public_api.py --update`.
 
-A glob re-export is listed as `<source path>::*`, because its names cannot be
-known without a compiler. `pub(crate)` and other restricted items, `#[doc(hidden)]` items (skipped before
-their cfg is read) and crate-level `#![...]` attributes are ignored.
+The check is by name only: a new method, variant or field on a listed type does
+not change the surface. `pub(crate)` and other restricted items and crate-level
+`#![...]` attributes are ignored. `#[doc(hidden)]` does not hide an item (it is
+still reachable), except the root `pub mod __internal`, which is skipped before
+its cfg is read. Every `#[macro_export] macro_rules! m` under src/ (outside test
+code) is listed as `m!` at the root. A glob re-export (`pub use a::*;`) in the
+public surface is an error: list the names explicitly. `pub use` of a module
+lists only that name; `#[path]` attributes are ignored.
 
 Exit codes: 0 matches, 1 mismatch (a diff is printed), 2 a source file or
 scripts/public_api.txt could not be read, or the source uses a construct this
-script cannot classify (such as `cfg(not(...))`).
+script cannot classify (such as `cfg(not(...))` or a glob re-export).
 """
 import argparse
 import re
@@ -33,6 +38,7 @@ _PUB_DECL = re.compile(
     r"(fn|struct|enum|union|trait|type|const|static|mod|use)(?![\w!])"
 )
 _MACRO_DECL = re.compile(r"macro_rules!\s*(?:r#)?(\w+)")
+_PUB_EXTERN_CRATE = re.compile(r"pub\s+extern\s+crate\s+(?:r#)?(\w+)(?:\s+as\s+(?:r#)?(\w+))?\s*;")
 _NAME = re.compile(r"\s*(?:mut\s+)?(?:r#)?(\w+)")
 _FEATURE = re.compile(r'feature\s*=\s*"([^"]+)"')
 _USE_TOKEN = re.compile(r"\s*(::|[{},*;]|(?:r#)?\w+)")
@@ -187,22 +193,31 @@ def _suffix(features):
     return f" [feature={'+'.join(features)}]" if features else ""
 
 
-def _module_names(prefix, items, modules, inherited, out):
+class GlobReexportError(ValueError):
+    """A `pub use path::*;` in the public surface, whose names this script cannot list."""
+
+
+def _module_names(prefix, items, modules, inherited, out, files, line_base=0):
+    where = files.get(prefix[:-2], f"module `{prefix[:-2]}`") if prefix else files[""]
     for item in items:
         text = item.text
         attrs, decl = _split_attributes(text)
         mask = ri.code_mask(text)[decl:]
-        if mask.startswith("#!") or any(_is_doc_hidden(a) for a in attrs):
-            continue  # crate-level inner attributes; `#[doc(hidden)]` items, before any cfg
+        if mask.startswith("#!"):
+            continue  # crate-level inner attribute
+        m = _PUB_DECL.match(mask)
+        if m and m.group(1) == "mod" and not prefix:
+            nm = _NAME.match(mask, m.end())
+            if nm and nm.group(1) == HIDDEN_MODULE:
+                continue  # the one hidden root module; skipped before its cfg is read
         features, skip = _features_of(attrs)
         if skip:
             continue
         features = inherited + [f for f in features if f not in inherited]
-        m = _PUB_DECL.match(mask)
         if not m:
-            mm = _MACRO_DECL.match(mask)
-            if mm and any(a == "macro_export" or a.startswith("macro_export(") for a in attrs):
-                out.append(prefix + mm.group(1) + _suffix(features))
+            ec = _PUB_EXTERN_CRATE.match(mask)
+            if ec:
+                out.append(prefix + (ec.group(2) or ec.group(1)) + _suffix(features))
             continue
         kind = m.group(1)
         if kind == "use":
@@ -210,37 +225,110 @@ def _module_names(prefix, items, modules, inherited, out):
             if end < 0:
                 raise ValueError(f"unterminated use in item at line {item.start}")
             for name in parse_use_tree(mask[m.end():end]):
+                if name.endswith("*"):
+                    line = line_base + item.start + text.count("\n", 0, decl)
+                    raise GlobReexportError(
+                        f"{where}:{line}: glob re-export `pub use {name}` hides the public "
+                        "names; list them explicitly")
                 out.append(prefix + name + _suffix(features))
             continue
         name = _NAME.match(mask, m.end()).group(1)
         if kind in _ITEM_KINDS:
             out.append(prefix + name + _suffix(features))
-        elif kind == "mod" and name != HIDDEN_MODULE:
+        elif kind == "mod":
             out.append(prefix + name + _suffix(features))
             path = prefix + name
             body_start = mask.find("{", m.end())
             semi = mask.find(";", m.end())
             if body_start >= 0 and (semi < 0 or body_start < semi):
                 body = text[decl + body_start + 1:decl + mask.rfind("}")]
+                base = line_base + item.start - 1 + text.count("\n", 0, decl + body_start + 1)
                 children = ri.top_level_items(body)
             else:
                 if path not in modules:
                     raise ValueError(f"no source text for public module {path}")
-                children = ri.top_level_items(modules[path])
-            _module_names(path + "::", children, modules, features, out)
+                children, base = ri.top_level_items(modules[path]), 0
+            _module_names(path + "::", children, modules, features, out, files, base)
 
 
-def api_surface(lib_rs_text, module_texts):
-    """Sorted public names of a crate root; `module_texts` maps `a::b` to that module's source."""
+def _is_test_cfg(attr):
+    """True for `cfg(test)` and `cfg(all(.., test, ..))`; never raises."""
+    m = re.fullmatch(r"cfg\s*\((.*)\)", attr, re.S)
+    if not m:
+        return False
+    expr = m.group(1).strip()
+    if expr == "test":
+        return True
+    inner = re.fullmatch(r"all\s*\((.*)\)", expr, re.S)
+    return bool(inner) and any(p.strip() == "test" for p in _split_top_level(inner.group(1)))
+
+
+def _is_test_path(key):
+    return "tests" in key.split("::")
+
+
+def _scan_macros(path, items, modules, out, excluded):
+    """Collect `#[macro_export]` names in `items` (module `path`) and test-only child modules."""
+    for item in items:
+        text = item.text
+        attrs, decl = _split_attributes(text)
+        mask = ri.code_mask(text)[decl:]
+        test_only = any(_is_test_cfg(a) for a in attrs)
+        mm = _MACRO_DECL.match(mask)
+        if mm:
+            if not test_only and any(a == "macro_export" or a.startswith("macro_export(")
+                                     for a in attrs):
+                out.append(mm.group(1) + "!")
+            continue
+        m = re.match(r"(?:pub(?:\s*\([^)]*\))?\s+)?mod\s+(?:r#)?(\w+)", mask)
+        if not m:
+            continue
+        child = f"{path}::{m.group(1)}" if path else m.group(1)
+        body_start = mask.find("{", m.end())
+        semi = mask.find(";", m.end())
+        if body_start >= 0 and (semi < 0 or body_start < semi):
+            if not test_only:
+                body = text[decl + body_start + 1:decl + mask.rfind("}")]
+                _scan_macros(child, ri.top_level_items(body), modules, out, excluded)
+        elif test_only:
+            excluded.add(child)
+
+
+def exported_macros(lib_rs_text, module_texts):
+    """`name!` for every non-test `#[macro_export] macro_rules!` in any module file."""
+    found, excluded = [], set()
+    sources = {"": lib_rs_text, **module_texts}
+    scanned = {}
+    for key in sorted(sources, key=lambda k: k.count("::")):
+        parent = key.rsplit("::", 1)[0] if "::" in key else ""
+        if key and (_is_test_path(key) or parent in excluded or key in excluded):
+            excluded.add(key)
+            continue
+        names = []
+        _scan_macros(key, ri.top_level_items(sources[key]), module_texts, names, excluded)
+        scanned[key] = names
+    for key, names in scanned.items():
+        if key not in excluded:
+            found += names
+    return found
+
+
+def api_surface(lib_rs_text, module_texts, files=None):
+    """Sorted public names of a crate root; `module_texts` maps `a::b` to that module's source.
+
+    `files` optionally maps a module path to the file name used in error messages.
+    """
     out = []
-    _module_names("", ri.top_level_items(lib_rs_text), module_texts, [], out)
+    files = {"": "src/lib.rs", **(files or {})}
+    _module_names("", ri.top_level_items(lib_rs_text), module_texts, [], out, files)
+    out += exported_macros(lib_rs_text, module_texts)
     return sorted(set(out))
 
 
-def load_module_texts(root):
-    """Map module path (`text`, `text::fonts`) to source text for every src/**/*.rs file."""
+def module_files(root):
+    """Map module path (`text`, `text::fonts`) to its source file for every src/**/*.rs."""
     src = root / "src"
-    modules = {}
+    files = {}
     for path in sorted(src.rglob("*.rs")):
         rel = path.relative_to(src)
         if rel.parts == ("lib.rs",) or rel.parts[0] == "bin" or rel.parts == ("main.rs",):
@@ -248,8 +336,13 @@ def load_module_texts(root):
         parts = list(rel.with_suffix("").parts)
         if parts[-1] == "mod":
             parts.pop()
-        modules["::".join(parts)] = path.read_text(encoding="utf-8")
-    return modules
+        files["::".join(parts)] = path
+    return files
+
+
+def load_module_texts(root):
+    """Map module path to source text for every src/**/*.rs file."""
+    return {k: p.read_text(encoding="utf-8") for k, p in module_files(root).items()}
 
 
 def main(argv=None):
@@ -261,7 +354,8 @@ def main(argv=None):
     api_path = args.root / "scripts" / API_NAME
     try:
         lib = (args.root / "src" / "lib.rs").read_text(encoding="utf-8")
-        names = api_surface(lib, load_module_texts(args.root))
+        files = {k: p.relative_to(args.root).as_posix() for k, p in module_files(args.root).items()}
+        names = api_surface(lib, load_module_texts(args.root), files)
     except (OSError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2

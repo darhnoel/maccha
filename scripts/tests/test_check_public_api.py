@@ -28,9 +28,54 @@ class ApiSurfaceTest(unittest.TestCase):
     def test_doc_hidden_module_with_unsupported_cfg_is_skipped(self):
         text = ("pub use error::Error;\n"
                 "#[doc(hidden)]\n#[cfg(not(mermaidrs_api_check))]\n"
-                '#[path = "internal.rs"]\npub mod __internal;\n'
-                "#[doc(hidden)]\n#[cfg(not(x))]\npub fn hidden() {}\n")
+                '#[path = "internal.rs"]\npub mod __internal;\n')
         self.assertEqual(cpa.api_surface(text, {}), ["Error"])
+
+    def test_doc_hidden_fn_is_still_listed(self):
+        self.assertEqual(cpa.api_surface("#[doc(hidden)]\npub fn f() {}\n", {}), ["f"])
+
+    def test_doc_hidden_items_in_modules_are_listed(self):
+        text = "pub mod a;\n"
+        modules = {"a": "#[doc(hidden)]\npub struct S;\n#[doc(hidden)]\npub mod __internal;\n",
+                   "a::__internal": "pub fn g() {}\n"}
+        self.assertEqual(cpa.api_surface(text, modules),
+                         ["a", "a::S", "a::__internal", "a::__internal::g"])
+
+    def test_doc_hidden_visible_item_with_unsupported_cfg_errors(self):
+        with self.assertRaises(ValueError):
+            cpa.api_surface("#[doc(hidden)]\n#[cfg(not(x))]\npub fn g() {}\n", {})
+
+    def test_glob_reexport_in_public_surface_exits_2(self):
+        with self.assertRaises(cpa.GlobReexportError) as cm:
+            cpa.api_surface("pub use a::b::*;\n", {})
+        self.assertIn("src/lib.rs:1", str(cm.exception))
+        self.assertIn("explicitly", str(cm.exception))
+        with self.assertRaises(cpa.GlobReexportError) as cm:
+            cpa.api_surface("pub mod m;\n", {"m": "\n\npub use types::{A, *};\n"},
+                            {"m": "src/m/mod.rs"})
+        self.assertIn("src/m/mod.rs:3", str(cm.exception))
+
+    def test_glob_reexport_in_private_or_hidden_places_is_ignored(self):
+        text = ("mod p;\npub(crate) use a::*;\n#[cfg(test)]\npub use t::*;\n"
+                "#[doc(hidden)]\npub mod __internal { pub use crate::x::*; }\n")
+        self.assertEqual(cpa.api_surface(text, {"p": "pub use q::*;\n"}), [])
+
+    def test_macro_export_in_private_module_is_listed_at_root(self):
+        text = "mod a;\npub mod b {\n    #[macro_export]\n    macro_rules! n { () => {} }\n}\n"
+        modules = {"a": "#[macro_export]\nmacro_rules! m { () => {} }\n"}
+        self.assertEqual(cpa.api_surface(text, modules), ["b", "m!", "n!"])
+
+    def test_macro_export_in_test_code_is_ignored(self):
+        text = ("mod t;\nmod tests;\n#[cfg(test)]\nmod helpers;\n"
+                "#[cfg(test)]\nmod x {\n    #[macro_export]\n    macro_rules! a { () => {} }\n}\n")
+        macro_ = "#[macro_export]\nmacro_rules! m { () => {} }\n"
+        modules = {"t::tests": macro_, "tests": macro_, "helpers": macro_,
+                   "t": "mod tests;\n"}
+        self.assertEqual(cpa.api_surface(text, modules), [])
+
+    def test_pub_extern_crate_is_listed(self):
+        text = "pub extern crate x;\npub extern crate y as z;\nextern crate w;\n"
+        self.assertEqual(cpa.api_surface(text, {}), ["x", "z"])
 
     def test_crate_inner_cfg_attr_is_ignored(self):
         text = ("#![cfg_attr(\n    mermaidrs_api_check,\n"
@@ -56,8 +101,9 @@ class ApiSurfaceTest(unittest.TestCase):
                          ["C", "E", "S", "ST", "T", "Tr", "f", "g", "h"])
 
     def test_use_tree_self_glob_and_underscore(self):
-        text = "pub use a::{self, b::*, C as _, d::{self as e}};\n"
-        self.assertEqual(cpa.api_surface(text, {}), ["a", "a::b::*", "e"])
+        text = "pub use a::{self, C as _, d::{self as e}};\n"
+        self.assertEqual(cpa.api_surface(text, {}), ["a", "e"])
+        self.assertEqual(cpa.parse_use_tree(" a::{b::*, c}"), ["a::b::*", "c"])
 
     def test_cfg_any_all_and_stacked(self):
         text = ('#[cfg(any(feature = "png", feature = "scene"))]\npub use usvg;\n'
@@ -95,7 +141,7 @@ class ApiSurfaceTest(unittest.TestCase):
 
     def test_macro_export(self):
         text = "#[macro_export]\nmacro_rules! m { () => {} }\nmacro_rules! private { () => {} }\n"
-        self.assertEqual(cpa.api_surface(text, {}), ["m"])
+        self.assertEqual(cpa.api_surface(text, {}), ["m!"])
 
     def test_missing_module_text_is_an_error(self):
         with self.assertRaises(ValueError):
@@ -146,6 +192,17 @@ class CliTest(unittest.TestCase):
             root = self.make_tree(d, "")
             (root / "scripts" / "public_api.txt").unlink()
             self.assertEqual(self.run_main(root)[0], 2)
+
+    def test_glob_reexport_exits_2_with_location(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = self.make_tree(d, "")
+            (root / "src" / "text" / "mod.rs").write_text("\npub use fonts::*;\n")
+            out = io.StringIO()
+            err = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = cpa.main(["--root", str(root)])
+            self.assertEqual(code, 2)
+            self.assertIn("src/text/mod.rs:2", err.getvalue())
 
     def test_missing_module_file_exits_2(self):
         with tempfile.TemporaryDirectory() as d:

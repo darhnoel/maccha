@@ -1,5 +1,8 @@
 //! Helpers shared by the corpus-wide integration suites.
 
+#[allow(dead_code)] // used by the golden harness and the strip suite only
+pub mod element_groups;
+
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 

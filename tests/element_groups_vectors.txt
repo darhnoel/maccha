@@ -1,0 +1,115 @@
+# Shared test vectors for the element-wrapper stripper, read by
+# scripts/tests/test_element_groups.py and tests/common/element_groups.rs.
+#
+# A case is
+#   @@ name
+#   <input lines>
+#   @@ stripped
+#   <expected lines>
+#   @@ end
+# Lines of a section are joined with "\n"; no newline is added after the last
+# one. Lines starting with "#" outside a case are comments.
+
+@@ no_wrappers_is_unchanged
+<svg><g class="a"><rect/></g><g><path d="M0 0"/></g></svg>
+@@ stripped
+<svg><g class="a"><rect/></g><g><path d="M0 0"/></g></svg>
+@@ end
+
+@@ wrapper_around_one_element
+<svg><g id="mmdr-node-A" data-mmdr-id="A" data-mmdr-kind="node"><rect/></g></svg>
+@@ stripped
+<svg><rect/></svg>
+@@ end
+
+@@ plain_g_inside_a_wrapper_survives
+<g id="mmdr-node-A" data-mmdr-id="A" data-mmdr-kind="node"><g class="shape"><rect/></g><text>A</text></g>
+@@ stripped
+<g class="shape"><rect/></g><text>A</text>
+@@ end
+
+@@ wrapper_inside_a_wrapper_is_removed
+<g id="mmdr-edge-A" data-mmdr-id="A" data-mmdr-kind="edge"><path/><g id="mmdr-edge_label-A.2Flabel" data-mmdr-id="A/label" data-mmdr-kind="edge_label"><text>x</text></g></g>
+@@ stripped
+<path/><text>x</text>
+@@ end
+
+@@ wrapper_inside_a_plain_g_keeps_the_plain_g
+<g class="edges"><g id="mmdr-edge-A" data-mmdr-id="A" data-mmdr-kind="edge" data-index="0"><path/></g></g>
+@@ stripped
+<g class="edges"><path/></g>
+@@ end
+
+@@ plain_g_after_a_wrapper_keeps_its_own_close
+<g data-mmdr-kind="node"><rect/></g><g class="x"><circle/></g>
+@@ stripped
+<rect/><g class="x"><circle/></g>
+@@ end
+
+@@ whitespace_and_newlines_outside_tags_are_kept
+<svg>
+  <g data-mmdr-kind="cluster">
+    <rect/>
+  </g>
+</svg>
+@@ stripped
+<svg>
+  
+    <rect/>
+  
+</svg>
+@@ end
+
+@@ self_closing_wrapper_is_removed
+<a/><g id="mmdr-node-A" data-mmdr-kind="node"/><b/>
+@@ stripped
+<a/><b/>
+@@ end
+
+@@ gt_inside_a_quoted_value_does_not_end_the_tag
+<g title="a>b" data-mmdr-kind="node"><rect/></g><g title="x>y"><rect/></g>
+@@ stripped
+<rect/><g title="x>y"><rect/></g>
+@@ end
+
+@@ the_attribute_name_must_be_exact
+<g data-mmdr-kind-x="node" title="data-mmdr-kind=edge"><rect/></g>
+@@ stripped
+<g data-mmdr-kind-x="node" title="data-mmdr-kind=edge"><rect/></g>
+@@ end
+
+@@ similar_tag_names_are_not_g
+<linearGradient id="g1"><stop/></linearGradient><glyph data-mmdr-kind="node"></glyph><gx></gx>
+@@ stripped
+<linearGradient id="g1"><stop/></linearGradient><glyph data-mmdr-kind="node"></glyph><gx></gx>
+@@ end
+
+@@ comments_are_not_scanned
+<!-- <g data-mmdr-kind="node"> --><g data-mmdr-kind="node"><rect/></g>
+@@ stripped
+<!-- <g data-mmdr-kind="node"> --><rect/>
+@@ end
+
+@@ single_quoted_and_spaced_attributes
+<g  data-mmdr-kind = 'node' ><rect/></g >
+@@ stripped
+<rect/>
+@@ end
+
+@@ unmatched_close_is_kept
+<rect/></g><g data-mmdr-kind="node"><circle/></g>
+@@ stripped
+<rect/></g><circle/>
+@@ end
+
+@@ unclosed_wrapper_is_left_for_the_gate_to_catch
+<g data-mmdr-kind="node"><rect/>
+@@ stripped
+<g data-mmdr-kind="node"><rect/>
+@@ end
+
+@@ multibyte_text_is_kept
+<g data-mmdr-kind="label"><text>សួស្តី ✓</text></g>
+@@ stripped
+<text>សួស្តី ✓</text>
+@@ end

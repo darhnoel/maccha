@@ -58,7 +58,52 @@ class ParallelTest(unittest.TestCase):
     def test_render_all_keeps_sorted_file_order(self):
         from unittest import mock
         files = ["a.mmd", "b.mmd", "c.mmd"]
-        with mock.patch.object(cr, "render_one", side_effect=lambda b, r, f: (0, f.encode(), b"")):
+        with mock.patch.object(cr, "render_one", side_effect=lambda b, r, f, *_: (0, f.encode(), b"")):
             out = cr.render_all(Path("mmdr"), Path("."), files, jobs=3)
         self.assertEqual(list(out), files)
         self.assertEqual(out["b.mmd"], (0, b"b.mmd", b""))
+
+
+class StripAndFormatTest(unittest.TestCase):
+    WRAPPED = b'<svg><g id="mmdr-node-A" data-mmdr-kind="node"><rect/></g></svg>'
+
+    def test_strip_results_strips_stdout_only(self):
+        results = {"a": (0, self.WRAPPED, b"<g data-mmdr-kind=\"node\">warn")}
+        out = cr.strip_results(results)
+        self.assertEqual(out["a"], (0, b"<svg><rect/></svg>", b"<g data-mmdr-kind=\"node\">warn"))
+
+    def test_stripped_head_equals_unwrapped_base(self):
+        base = {"a": (0, b"<svg><rect/></svg>", b"")}
+        head = {"a": (0, self.WRAPPED, b"")}
+        self.assertEqual(cr.differences(base, head), ["a"])
+        self.assertEqual(cr.differences(base, cr.strip_results(head)), [])
+
+    def test_format_arg_defaults_to_svg_and_accepts_png(self):
+        ap = cr.build_parser()
+        self.assertEqual(ap.parse_args(["--base", "x"]).format, "svg")
+        self.assertFalse(ap.parse_args(["--base", "x"]).strip_element_groups)
+        args = ap.parse_args(["--base", "x", "--format", "png", "--strip-element-groups"])
+        self.assertEqual((args.format, args.strip_element_groups), ("png", True))
+        with self.assertRaises(SystemExit):
+            ap.parse_args(["--base", "x", "--format", "pdf"])
+
+    def test_png_with_strip_is_rejected(self):
+        self.assertEqual(cr.main(["--base", "x", "--format", "png", "--strip-element-groups"]), 2)
+
+    def test_render_one_png_reads_the_output_file(self):
+        from unittest import mock
+        def fake_run(cmd, cwd, capture_output):
+            self.assertEqual(cmd[1:4], ["-i", "f.mmd", "-e"])
+            self.assertEqual(cmd[4], "png")
+            Path(cmd[cmd.index("-o") + 1]).write_bytes(b"\x89PNG-bytes")
+            return mock.Mock(returncode=0, stdout=b"", stderr=b"err")
+        with mock.patch.object(cr.subprocess, "run", side_effect=fake_run):
+            self.assertEqual(cr.render_one(Path("mmdr"), Path("."), "f.mmd", "png"),
+                             (0, b"\x89PNG-bytes", b"err"))
+
+    def test_render_one_svg_is_unchanged(self):
+        from unittest import mock
+        run = mock.Mock(return_value=mock.Mock(returncode=0, stdout=b"<svg/>", stderr=b""))
+        with mock.patch.object(cr.subprocess, "run", run):
+            self.assertEqual(cr.render_one(Path("mmdr"), Path("."), "f.mmd"), (0, b"<svg/>", b""))
+        self.assertEqual(run.call_args.args[0], ["mmdr", "-i", "f.mmd"])

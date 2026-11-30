@@ -164,6 +164,7 @@ def check_workflows(errors: list[str]) -> None:
         "cargo test --locked -p maccha --no-default-features --lib",
         "cargo test --locked --workspace --doc --all-features",
         "MACCHA_SNAPSHOTS=check cargo test --locked -p maccha --test snapshot_suite -- --ignored",
+        "python3 scripts/check_element_wrappers.py --base css-base",
         "cargo check --locked -p mmdr --no-default-features",
         "cargo test --locked --workspace --all-features --lib --bins --tests --examples",
         "cargo package --locked -p maccha -p mmdr",

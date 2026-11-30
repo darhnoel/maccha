@@ -11,7 +11,13 @@ empty corpus.
 Both builds run concurrently and the fixtures render on `--jobs N` threads
 (default: one per core); the report is the same as a serial run's.
 
+`--strip-element-groups` removes the element wrappers (`<g ...
+data-mmdr-kind=...>`, see `scripts/element_groups.py`) from both sides' SVG
+before comparing, so wrappers are the only change it allows. `--format png`
+renders with `-e png` and compares the PNG bytes, which are never stripped.
+
 Usage: python3 scripts/compare_renders.py --base REF [--jobs N]
+       [--strip-element-groups] [--format svg|png]
 """
 
 from __future__ import annotations
@@ -26,6 +32,9 @@ from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TypeVar
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from element_groups import strip_bytes  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS_DIRS = (
@@ -123,19 +132,37 @@ def build(worktree: Path, target_dir: Path) -> Path:
     return target_dir / "release-fast" / "mmdr"
 
 
-def render_one(binary: Path, root: Path, f: str) -> Result:
-    """Run `mmdr -i <f>` with cwd=root."""
-    p = subprocess.run([str(binary), "-i", f], cwd=root, capture_output=True)
-    return (p.returncode, p.stdout, p.stderr)
+def render_one(binary: Path, root: Path, f: str, fmt: str = "svg") -> Result:
+    """Run `mmdr -i <f>` with cwd=root.
+
+    For `fmt="png"` it runs `mmdr -i <f> -e png -o <tmp>.png` and returns the
+    PNG file's bytes in place of stdout (empty if none was written).
+    """
+    if fmt == "svg":
+        p = subprocess.run([str(binary), "-i", f], cwd=root, capture_output=True)
+        return (p.returncode, p.stdout, p.stderr)
+    with tempfile.TemporaryDirectory(prefix="maccha-png-") as d:
+        out = Path(d) / "out.png"
+        p = subprocess.run(
+            [str(binary), "-i", f, "-e", fmt, "-o", str(out)], cwd=root, capture_output=True
+        )
+        return (p.returncode, out.read_bytes() if out.exists() else b"", p.stderr)
 
 
-def render_all(binary: Path, root: Path, files: list[str], jobs: int = 1) -> dict[str, Result]:
+def render_all(
+    binary: Path, root: Path, files: list[str], jobs: int = 1, fmt: str = "svg"
+) -> dict[str, Result]:
     """Run `mmdr -i <file>` for each file with cwd=root, on `jobs` threads.
 
     The dict keeps the order of `files`.
     """
-    results = parallel_map(lambda f: render_one(binary, root, f), files, jobs)
+    results = parallel_map(lambda f: render_one(binary, root, f, fmt), files, jobs)
     return dict(zip(files, results))
+
+
+def strip_results(results: dict[str, Result]) -> dict[str, Result]:
+    """`results` with the element wrappers removed from every stdout."""
+    return {k: (code, strip_bytes(out), err) for k, (code, out, err) in results.items()}
 
 
 def _git(*args: str) -> None:
@@ -169,11 +196,29 @@ def remove_worktree(tmp: Path, tree: Path) -> None:
     subprocess.run(["git", "worktree", "prune"], cwd=ROOT, capture_output=True)
 
 
-def main() -> int:
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--base", required=True, help="commit/ref to compare against")
+    ap.add_argument(
+        "--strip-element-groups",
+        action="store_true",
+        help="remove the element wrapper <g> tags from both sides' SVG before comparing",
+    )
+    ap.add_argument(
+        "--format",
+        choices=("svg", "png"),
+        default="svg",
+        help="output format to compare (default svg; png bytes are never stripped)",
+    )
     add_jobs_arg(ap)
-    args = ap.parse_args()
+    return ap
+
+
+def main(argv: "list[str] | None" = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.format == "png" and args.strip_element_groups:
+        print("error: --strip-element-groups applies to SVG only; PNG bytes are never stripped", file=sys.stderr)
+        return 2
     jobs = resolve_jobs(args.jobs)
 
     compare_dir = ROOT / "target" / "compare"
@@ -189,8 +234,10 @@ def main() -> int:
             2,
         )
         files = corpus(ROOT)
-        base = render_all(base_bin, ROOT, files, jobs)
-        head = render_all(head_bin, ROOT, files, jobs)
+        base = render_all(base_bin, ROOT, files, jobs, args.format)
+        head = render_all(head_bin, ROOT, files, jobs, args.format)
+        if args.strip_element_groups:
+            base, head = strip_results(base), strip_results(head)
     except subprocess.CalledProcessError as e:
         cmd = " ".join(map(str, e.cmd))
         print(f"error: `{cmd}` failed with exit code {e.returncode}", file=sys.stderr)

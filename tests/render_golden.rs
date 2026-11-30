@@ -7,6 +7,12 @@
 //! MACCHA_RENDER_GOLDEN=check  cargo test --locked --profile release-fast --test render_golden -- --ignored
 //! ```
 //!
+//! Record at the base (M3a: the tag `css-base`, before any element wrapper
+//! existed); record writes the output as is. Check strips the element
+//! wrappers (`<g ... data-mmdr-kind=...>`, `tests/common/element_groups.rs`)
+//! from the current output before comparing, so wrappers are the only change
+//! it allows. `MACCHA_RENDER_GOLDEN_DIR` overrides the golden directory.
+//!
 //! The record and check tests need a profile without debug assertions (the
 //! profile `mmdr` and `compare_renders.py` use): with them, the flowchart
 //! layout's geometry assertions panic on some inputs before anything is
@@ -17,12 +23,14 @@
 //! per-kind renderers) is rendered once per (theme preset, option variant),
 //! the way `mmdr` does it: `load_config_with_theme`, the CLI overrides, the
 //! `%%{init}%%` merge, `compute_layout`, then `render_svg_with_dimensions`.
-//! Each SVG goes to `target/m25/render-golden/<fixture>__<theme>__<variant>.svg`.
+//! Each SVG goes to `target/m3a/render-golden/<fixture>__<theme>__<variant>.svg`.
 //! The recorded files are not committed.
 
 #[allow(dead_code)]
 #[path = "config_golden/corpus.rs"]
 mod corpus;
+#[path = "common/element_groups.rs"]
+mod element_groups;
 
 use maccha::__internal::config::{Config, load_config_with_theme};
 use maccha::__internal::text::{FontSet, with_font_set};
@@ -31,6 +39,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 const ENV: &str = "MACCHA_RENDER_GOLDEN";
+/// Overrides the golden directory (default `target/m3a/render-golden`).
+const DIR_ENV: &str = "MACCHA_RENDER_GOLDEN_DIR";
 
 /// The `compare_renders.py` corpus directories.
 const CORPUS_DIRS: [&str; 4] = [
@@ -51,7 +61,10 @@ fn root() -> PathBuf {
 }
 
 fn golden_dir() -> PathBuf {
-    root().join("target/m25/render-golden")
+    match std::env::var_os(DIR_ENV) {
+        Some(dir) => PathBuf::from(dir),
+        None => root().join("target/m3a/render-golden"),
+    }
 }
 
 /// The `MACCHA_RENDER_GOLDEN` mode. These tests only run with
@@ -502,7 +515,7 @@ fn render_refactor_matches_golden() {
     for (name, _, svg) in &renders {
         expected.insert(name.clone());
         match std::fs::read_to_string(dir.join(name)) {
-            Ok(golden) if golden == *svg => {}
+            Ok(golden) if golden == element_groups::strip(svg) => {}
             Ok(_) => mismatches.push(name.clone()),
             Err(_) => missing.push(name.clone()),
         }

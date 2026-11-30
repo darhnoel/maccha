@@ -1,5 +1,7 @@
 mod architecture;
 mod c4;
+#[allow(dead_code)] // the renderers adopt it kind by kind (M3a)
+mod element;
 mod er;
 mod error;
 mod gantt;

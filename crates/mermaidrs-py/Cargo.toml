@@ -14,6 +14,9 @@ crate-type = ["cdylib"]
 # Set by maturin (see pyproject.toml). Off for a plain `cargo build`, so the
 # workspace links against libpython and `cargo test --workspace` still works.
 extension-module = ["pyo3/extension-module"]
+# Adds `_debug_panic()` so a test can check that a Rust panic becomes
+# `RenderError`. Never enabled in a published wheel.
+test-hooks = []
 
 [dependencies]
 mermaidrs = { path = "../..", features = ["png", "bundled-fonts"] }

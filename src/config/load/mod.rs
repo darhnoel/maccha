@@ -32,25 +32,43 @@ pub fn load_config_with_theme(
     path: Option<&Path>,
     cli_theme: Option<&str>,
 ) -> anyhow::Result<Config> {
-    let mut config = Config::default();
-    let cli_theme = match cli_theme {
-        Some(name) => Some(Theme::from_name(name).ok_or_else(|| {
+    let cli_theme = resolve_cli_theme(cli_theme)?;
+    let Some(path) = path else {
+        return Ok(config_with_cli_theme(cli_theme));
+    };
+    let contents = std::fs::read_to_string(path)?;
+    config_from_json(&contents, cli_theme)
+}
+
+/// [`load_config_with_theme`] for config JSON that is already in memory (the
+/// contents of what would be the config file). Applied exactly as the file is.
+pub fn load_config_from_str(contents: &str, cli_theme: Option<&str>) -> anyhow::Result<Config> {
+    config_from_json(contents, resolve_cli_theme(cli_theme)?)
+}
+
+fn resolve_cli_theme(cli_theme: Option<&str>) -> anyhow::Result<Option<Theme>> {
+    match cli_theme {
+        Some(name) => Theme::from_name(name).map(Some).ok_or_else(|| {
             anyhow::anyhow!(
                 "unknown theme preset '{name}' (expected one of: default, dark, forest, neutral, modern)"
             )
-        })?),
-        None => None,
-    };
-    let Some(path) = path else {
-        if let Some(theme) = cli_theme {
-            config.theme = theme;
-            config.render.background = config.theme.background.clone();
-        }
-        return Ok(config);
-    };
+        }),
+        None => Ok(None),
+    }
+}
 
-    let contents = std::fs::read_to_string(path)?;
-    let parsed: ConfigFile = serde_json::from_str(&contents)?;
+fn config_with_cli_theme(cli_theme: Option<Theme>) -> Config {
+    let mut config = Config::default();
+    if let Some(theme) = cli_theme {
+        config.theme = theme;
+        config.render.background = config.theme.background.clone();
+    }
+    config
+}
+
+fn config_from_json(contents: &str, cli_theme: Option<Theme>) -> anyhow::Result<Config> {
+    let mut config = Config::default();
+    let parsed: ConfigFile = serde_json::from_str(contents)?;
 
     if let Some(theme_name) = parsed.theme.as_deref()
         && let Some(theme) = Theme::from_name(theme_name)
@@ -254,6 +272,25 @@ pub(super) fn apply_pie_config_file(target: &mut PieConfig, pie: PieConfigFile) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn config_from_str_matches_the_config_file_path() {
+        let json = r##"{"themeVariables": {"primaryColor": "#ff0000"}, "fastTextMetrics": true}"##;
+        let mut path = std::env::temp_dir();
+        path.push(format!("mermaid_rs_from_str_{}.json", std::process::id()));
+        std::fs::write(&path, json).expect("should write temp config");
+
+        let from_file = load_config_with_theme(Some(&path), Some("dark")).expect("file config");
+        let from_str = load_config_from_str(json, Some("dark")).expect("str config");
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(from_str.theme.primary_color, "#ff0000");
+        assert_eq!(from_str.theme.primary_color, from_file.theme.primary_color);
+        assert_eq!(from_str.theme.background, from_file.theme.background);
+        assert!(from_str.layout.fast_text_metrics);
+        assert!(load_config_from_str("not json", None).is_err());
+        assert!(load_config_from_str("{}", Some("nope")).is_err());
+    }
 
     #[test]
     fn fast_text_metrics_applied_by_load_config() {

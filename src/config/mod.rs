@@ -9,7 +9,9 @@ pub use diagrams::{
     FlowchartObjectiveConfig, FlowchartRoutingConfig, GitGraphConfig, MindmapConfig, PieConfig,
     PieRenderMode, RequirementConfig, TimelineConfig, TreemapConfig, TreemapRenderMode,
 };
-pub use load::{load_config, load_config_with_theme, parse_aspect_ratio_value};
+pub use load::{
+    load_config, load_config_from_str, load_config_with_theme, parse_aspect_ratio_value,
+};
 pub use merge::merge_init_config;
 use serde::{Deserialize, Serialize};
 

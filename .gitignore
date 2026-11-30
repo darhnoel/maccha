@@ -18,3 +18,9 @@ tmp/
 .venv/
 python/maccha/*.so
 python/maccha/*.pyd
+
+# Generated reports (scripts/layout_compare_report.py, scripts/render_comparison.py)
+docs/layout-compare-report/
+docs/comparisons/
+docs/conformance-report/
+docs/comparison.html

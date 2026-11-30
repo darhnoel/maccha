@@ -18,6 +18,7 @@ use crate::text::scope::current_font_set;
 
 /// A vector display list in paint order. Consumers should clip to its canvas.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Scene {
     pub width: f32,
     pub height: f32,
@@ -26,6 +27,7 @@ pub struct Scene {
 
 /// Drawing and balanced graphics-state commands. Paths never require stroking.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum SceneCommand {
     FillPath {
         path: Vec<PathCommand>,
@@ -91,6 +93,7 @@ pub struct Color {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BlendMode {
     Normal,
     Multiply,
@@ -103,6 +106,7 @@ pub struct GradientStop {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum Paint {
     Solid(Color),
     /// Canvas-local gradient axis. Stops interpolate in sRGB and extend with

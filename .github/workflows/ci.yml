@@ -61,6 +61,7 @@ jobs:
         run: python3 scripts/check_layout_imports.py
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - run: cargo clippy --locked -p mermaidrs --lib --no-default-features -- -D warnings
       - run: cargo check --locked -p mermaidrs --no-default-features
       - run: cargo check --locked -p mermaidrs --no-default-features --features png
       - run: cargo check --locked -p mmdr --no-default-features

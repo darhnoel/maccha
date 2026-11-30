@@ -440,6 +440,8 @@ fn mindmap_tidy_layouts_never_panic() {
 
     let mut rng = Lcg(7);
     let mut panics = Vec::new();
+    let mut failed = Vec::new();
+    let mut rendered = 0usize;
     for _ in 0..1500 {
         for algorithm in ["tidy-tree", "lr-tree"] {
             let mut input = format!(
@@ -447,11 +449,12 @@ fn mindmap_tidy_layouts_never_panic() {
             );
             let mut budget = 30;
             grow(&mut rng, 1, &mut budget, &mut input);
-            let result = panic::catch_unwind(AssertUnwindSafe(|| {
-                let _ = mermaidrs::render(&input);
-            }));
-            if result.is_err() {
-                panics.push(input);
+            let result =
+                panic::catch_unwind(AssertUnwindSafe(|| mermaidrs::render(&input).is_ok()));
+            match result {
+                Ok(true) => rendered += 1,
+                Ok(false) => failed.push(input),
+                Err(_) => panics.push(input),
             }
         }
     }
@@ -461,4 +464,13 @@ fn mindmap_tidy_layouts_never_panic() {
         panics.len(),
         panics[0]
     );
+    // A parse or init change that rejected these inputs would stop the test
+    // reaching `place_tidy_tree` while still passing, so require every one Ok.
+    assert!(
+        failed.is_empty(),
+        "render() returned Err on {} generated mindmap(s), so the tidy layout was never reached; first:\n{}",
+        failed.len(),
+        failed[0]
+    );
+    assert_eq!(rendered, 3000, "every generated mindmap must render Ok");
 }

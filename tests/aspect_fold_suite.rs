@@ -19,10 +19,8 @@ const GOAL_4_3: f32 = 4.0 / 3.0;
 
 fn layout_with_goal(source: &str, goal: Option<f32>) -> Layout {
     let parsed = parse_mermaid(source).expect("fixture should parse");
-    let config = LayoutConfig {
-        preferred_aspect_ratio: goal,
-        ..Default::default()
-    };
+    let mut config = LayoutConfig::default();
+    config.preferred_aspect_ratio = goal;
     compute_layout(&parsed.graph, &Theme::mermaid_default(), &config)
 }
 
@@ -185,10 +183,8 @@ fn no_goal_layout_identical_to_pre_fold_pipeline() {
     // across machines. Regenerate with:
     //   UPDATE_ASPECT_FOLD_GOLDEN=1 cargo test --test aspect_fold_suite
     let parsed = parse_mermaid(CHAIN_LR).expect("fixture should parse");
-    let config = LayoutConfig {
-        fast_text_metrics: true,
-        ..Default::default()
-    };
+    let mut config = LayoutConfig::default();
+    config.fast_text_metrics = true;
     let layout = compute_layout(&parsed.graph, &Theme::mermaid_default(), &config);
     let serialized = serialize_layout(&layout);
 

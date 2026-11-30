@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 #[derive(Default)]
+#[non_exhaustive]
 pub enum TreemapRenderMode {
     Error,
     #[default]
@@ -10,6 +11,7 @@ pub enum TreemapRenderMode {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct TreemapConfig {
     pub render_mode: TreemapRenderMode,
     pub width: f32,

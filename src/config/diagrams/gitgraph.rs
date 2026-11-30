@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct GitGraphConfig {
     pub diagram_padding: f32,
     pub title_top_margin: f32,

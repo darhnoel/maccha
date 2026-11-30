@@ -36,6 +36,7 @@ const MINDMAP_SECTION_LABEL_COLORS: [&str; 12] = [
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct MindmapConfig {
     pub use_max_width: bool,
     pub padding: f32,

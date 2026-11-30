@@ -157,7 +157,7 @@ mod tidy_tree {
         while let (Some(srv), Some(clv)) = (sr, cl) {
             #[expect(
                 clippy::unwrap_used,
-                reason = "`ih_stack` is never empty here: `first_walk` seeds it and pushes after each `separate`; its oldest entry holds the deepest bottom of the forest (`el`/`er` point at the deepest extreme because `set_left_thread`/`set_right_thread` re-point them to the deeper side, and `bottom` grows along every contour), so the strict `bottom(srv) > low_y` pop below never removes it"
+                reason = "`ih_stack` is never empty here: `first_walk` seeds it and pushes after each `separate`; its oldest entry holds the deepest bottom of the forest (`el`/`er` point at the deepest extreme because `set_left_thread`/`set_right_thread` re-point them to the deeper side, and `bottom` strictly increases from parent to child, which `build` guarantees by giving each child `y = depth_y + tt_h` with `tt_h = width + horizontal_gap`, so a child starts at its parent's bottom and ends below it), so the strict `bottom(srv) > low_y` pop below never removes it"
             )]
             let top_low_y = ih_stack.last().unwrap().0;
             if bottom(arena, srv) > top_low_y {

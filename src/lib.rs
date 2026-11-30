@@ -59,12 +59,17 @@
 //! - Pure Rust, no browser or Node.js required
 //! - ~3ms cold start vs ~2500ms for mermaid-cli
 //! - ~15MB memory vs ~300MB for mermaid-cli
-//! - SVG and PNG output (PNG via resvg)
+//! - SVG output, plus PNG output in the `mmdr` CLI
 //! - Customizable themes and layout configuration
 //!
 //! ## Cargo Features
 //!
-//! - **`png`** (default) - PNG output via resvg. Disable for SVG-only usage.
+//! - **`png`** (default) - powers `mmdr`'s PNG output; the library adds
+//!   `usvg` re-export and `FontSet::usvg_options`. Library users who need PNG
+//!   today rasterize the SVG with `mermaidrs::usvg` and resvg using
+//!   `FontSet::usvg_options`; the theme background is drawn by the SVG, and a
+//!   diagram's `%%{init}%%` font override is not exposed. A `render_png` API is
+//!   planned with the Python package. Disable for SVG-only usage.
 //! - **`bundled-fonts`** (default) - embeds Noto Sans Khmer (OFL, ~136 KB) so
 //!   Khmer labels render without installed Khmer fonts. See [`text::FontSet`].
 //! - **`scene`** (optional) - Renderer-neutral native vector commands via SVG/usvg
@@ -76,6 +81,61 @@
 //! [dependencies]
 //! mermaidrs = { version = "0.1.0", default-features = false }
 //! ```
+
+/// Guards that the public configuration types stay `#[non_exhaustive]`: a
+/// struct literal or functional-update expression from another crate must not
+/// compile, so adding a field is never a breaking change.
+///
+/// ```compile_fail,E0639
+/// let _ = mermaidrs::LayoutConfig { node_spacing: 1.0, ..Default::default() };
+/// ```
+///
+/// ```compile_fail,E0639
+/// let _ = mermaidrs::Theme { ..mermaidrs::Theme::modern() };
+/// ```
+///
+/// The supported way to customize a value:
+///
+/// ```
+/// let mut layout = mermaidrs::LayoutConfig::default();
+/// layout.node_spacing = 1.0;
+/// let mut theme = mermaidrs::Theme::modern();
+/// theme.font_size = 14.0;
+/// ```
+mod non_exhaustive_struct_guards {}
+
+/// Guards that `SceneCommand` stays `#[non_exhaustive]`: an exhaustive `match`
+/// from another crate must not compile, so a new command is not a breaking
+/// change.
+///
+/// ```compile_fail,E0004
+/// fn count(command: &mermaidrs::SceneCommand) -> u32 {
+///     match command {
+///         mermaidrs::SceneCommand::FillPath { .. } => 1,
+///         mermaidrs::SceneCommand::PushClip { .. } => 2,
+///         mermaidrs::SceneCommand::PopClip => 3,
+///         mermaidrs::SceneCommand::PushLayer { .. } => 4,
+///         mermaidrs::SceneCommand::PopLayer => 5,
+///     }
+/// }
+/// ```
+///
+/// With a wildcard arm the same match compiles:
+///
+/// ```
+/// fn count(command: &mermaidrs::SceneCommand) -> u32 {
+///     match command {
+///         mermaidrs::SceneCommand::FillPath { .. } => 1,
+///         mermaidrs::SceneCommand::PushClip { .. } => 2,
+///         mermaidrs::SceneCommand::PopClip => 3,
+///         mermaidrs::SceneCommand::PushLayer { .. } => 4,
+///         mermaidrs::SceneCommand::PopLayer => 5,
+///         _ => 0,
+///     }
+/// }
+/// ```
+#[cfg(feature = "scene")]
+mod non_exhaustive_enum_guards {}
 
 mod config;
 mod edge_geometry;
@@ -135,6 +195,7 @@ use text::{FontSet, with_font_set};
 
 /// Options for the high-level `render` function.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct RenderOptions {
     /// Theme to use for colors and styling.
     pub theme: Theme,

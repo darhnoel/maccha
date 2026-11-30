@@ -30,6 +30,7 @@ use serde::Serialize;
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[non_exhaustive]
 pub struct SvgDimensions {
     pub width: f32,
     pub height: f32,

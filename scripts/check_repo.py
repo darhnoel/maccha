@@ -155,6 +155,7 @@ def check_workflows(errors: list[str]) -> None:
         "nix build .#packages.x86_64-linux.default --print-build-logs",
         "cargo fmt --all -- --check",
         "cargo clippy --workspace --all-targets --all-features -- -D warnings",
+        "cargo clippy --locked -p mermaidrs --lib --no-default-features -- -D warnings",
         "cargo check --locked -p mermaidrs --no-default-features",
         "cargo check --locked -p mermaidrs --no-default-features --features png",
         'deps="$(cargo tree --locked -p mermaidrs --no-default-features -e normal)"',

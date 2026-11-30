@@ -3,6 +3,8 @@
 Library code (`src/`, outside `#[cfg(test)]`) may not call `unwrap()` or
 `expect()` unless the call site says why it cannot fail.
 
+**Scope.** The lint covers the `mermaidrs` library crate only, not `crates/mmdr`.
+
 **The lint enforces this.** `src/lib.rs` has
 `#![deny(clippy::unwrap_used, clippy::expect_used)]`, and `clippy.toml` sets
 `allow-unwrap-in-tests` and `allow-expect-in-tests` so test code is exempt.
@@ -38,7 +40,7 @@ clippy report, not from `grep`: 26 sites, of which 21 are kept and 5 removed.
 | `src/layout/sequence/rows.rs:248` `nodes.get(&edge.to)` | Same. |
 | `src/layout/mindmap/tidy.rs:124` `el.unwrap()` in `set_left_thread` | `first` was walked by `first_walk`; its closing `set_extremes` sets `el` to `Some` for a leaf and copies a walked child's `el` otherwise. `set_left_thread` only assigns another node's `Some` `el`. |
 | `src/layout/mindmap/tidy.rs:141` `er.unwrap()` in `set_right_thread` | `cur` was walked before `separate` ran; same induction on `er`. |
-| `src/layout/mindmap/tidy.rs:162` `ih_stack.last().unwrap()` | The stack is never empty: `first_walk` seeds it and pushes after each `separate`. Its oldest entry holds the deepest bottom of the forest, because `set_left_thread` and `set_right_thread` re-point `el`/`er` at the deeper side and `bottom` never decreases along a contour. The strict `bottom(srv) > low_y` pop therefore never removes it. This is the least local invariant here; `tests/robustness_suite.rs::mindmap_tidy_layouts_never_panic` exercises it with 3000 generated trees. |
+| `src/layout/mindmap/tidy.rs:162` `ih_stack.last().unwrap()` | The stack is never empty: `first_walk` seeds it and pushes after each `separate`. Its oldest entry holds the deepest bottom of the forest, because `set_left_thread` and `set_right_thread` re-point `el`/`er` at the deeper side and `bottom` strictly increases from parent to child: `build` (in `tidy.rs`) gives each child `y = depth_y + tt_h`, where `tt_h = width + horizontal_gap`, so a child starts at its parent's bottom and ends below it. The strict `bottom(srv) > low_y` pop therefore never removes it. This is the least local invariant here; `tests/robustness_suite.rs::mindmap_tidy_layouts_never_panic` exercises it with 3000 generated trees. |
 | `src/layout/mindmap/tidy.rs:174` `ih_stack.last().unwrap()` | The stack was non-empty at the top of the iteration and the only pop since cannot remove its oldest entry (see the previous row). |
 | `src/layout/mindmap/tidy.rs:226` `el.unwrap()` in `first_walk` | `first_walk(arena, first)` just ran; its closing `set_extremes` leaves `el` `Some`. |
 | `src/layout/mindmap/tidy.rs:236` `er.unwrap()` in `first_walk` | `first_walk(arena, child)` just ran; same. |

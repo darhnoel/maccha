@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct C4Config {
     pub use_max_width: bool,
     pub diagram_margin_x: f32,

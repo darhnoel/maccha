@@ -2,6 +2,7 @@ use crate::config::FlowchartLayoutEngine;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct FlowchartLayoutConfig {
     pub engine: FlowchartLayoutEngine,
     pub order_passes: usize,
@@ -32,6 +33,7 @@ impl Default for FlowchartLayoutConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct FlowchartObjectiveConfig {
     pub enabled: bool,
     pub max_aspect_ratio: f32,
@@ -71,6 +73,7 @@ pub struct FlowchartAutoSpacingBucket {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct FlowchartAutoSpacingConfig {
     pub enabled: bool,
     pub min_spacing: f32,
@@ -114,6 +117,7 @@ impl Default for FlowchartAutoSpacingConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct FlowchartRoutingConfig {
     pub enable_grid_router: bool,
     pub grid_cell: f32,

@@ -59,9 +59,13 @@ for warning in &out.warnings {
 }
 ```
 
+To pass a Mermaid config, prefix the diagram with a `%%{init: {...}}%%` line.
+
+For PNG, library users rasterize the SVG with `mermaidrs::usvg` and resvg, using `FontSet::usvg_options` (the theme background is drawn by the SVG, and a diagram's `%%{init}%%` font override is not exposed). A `render_png` API is planned with the Python package.
+
 | Cargo feature | Default | Adds |
 |---|:-:|---|
-| `png` | yes | PNG output (resvg) |
+| `png` | yes | `mmdr`'s PNG output; in the library, the `usvg` re-export and `FontSet::usvg_options` |
 | `bundled-fonts` | yes | Noto Sans Khmer, so Khmer renders with no font installed |
 | `scene` | no | `render_scene`: vector drawing commands for native/GPU painters |
 

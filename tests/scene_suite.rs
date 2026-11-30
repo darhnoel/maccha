@@ -24,6 +24,7 @@ fn validate(scene: &Scene) {
                             assert!((0.0..=1.0).contains(&s.color.a));
                         }
                     }
+                    other => panic!("unvalidated paint: {other:?}"),
                 }
                 path
             }
@@ -44,6 +45,7 @@ fn validate(scene: &Scene) {
                 assert_eq!(stack.pop(), Some("layer"));
                 continue;
             }
+            other => panic!("unvalidated scene command: {other:?}"),
         };
         assert!(!path.is_empty());
         for c in path {

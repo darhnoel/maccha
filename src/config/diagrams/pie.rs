@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum PieRenderMode {
     #[default]
     Error,
@@ -8,6 +9,7 @@ pub enum PieRenderMode {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct PieConfig {
     pub render_mode: PieRenderMode,
     pub use_max_width: bool,

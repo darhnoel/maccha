@@ -610,11 +610,9 @@ improve -->|Yes| drawn
 improve -->|No| e(End)
 "#,
     ];
-    let spaced = LayoutConfig {
-        node_spacing: 100.0,
-        rank_spacing: 80.0,
-        ..LayoutConfig::default()
-    };
+    let mut spaced = LayoutConfig::default();
+    spaced.node_spacing = 100.0;
+    spaced.rank_spacing = 80.0;
 
     for input in inputs {
         assert_branch_ports(input, &LayoutConfig::default());
@@ -1699,10 +1697,8 @@ fn edge_label_line_count(label: &str) -> usize {
         .sans_serif_family("Noto Sans")
         .build();
     let parsed = parse_mermaid(&format!("flowchart LR\n  A -->|{label}| B\n")).expect("parse");
-    let config = LayoutConfig {
-        max_label_width_chars: 100,
-        ..LayoutConfig::default()
-    };
+    let mut config = LayoutConfig::default();
+    config.max_label_width_chars = 100;
     let (layout, _) = mermaidrs::text::with_font_set(std::sync::Arc::new(fonts), || {
         compute_layout(&parsed.graph, &Theme::modern(), &config)
     });

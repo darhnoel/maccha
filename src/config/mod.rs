@@ -14,6 +14,7 @@ pub use merge::merge_init_config;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct LayoutConfig {
     pub node_spacing: f32,
     pub rank_spacing: f32,
@@ -42,6 +43,7 @@ pub struct LayoutConfig {
 /// its deterministic pre-routing metrics satisfy the guarded Pareto policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub enum FlowchartLayoutEngine {
     #[default]
     Current,

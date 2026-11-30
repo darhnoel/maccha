@@ -27,6 +27,10 @@ pub(super) fn measure_sequence_participants(
     let mut max_label_height = 0.0f32;
 
     for id in participants {
+        #[expect(
+            clippy::expect_used,
+            reason = "`id` comes from `collect_sequence_participants`: `graph.nodes` keys plus `sequence_participants`, which `normalize_graph_for_layout` (the only caller path, via `compute_layout_with_metrics`) has inserted into `graph.nodes`"
+        )]
         let node = ctx.graph.nodes.get(id).expect("participant missing");
         let label = measure_sequence_text(&node.label, ctx.theme, ctx.config);
         max_label_height = max_label_height.max(label.height);
@@ -53,6 +57,10 @@ pub(super) fn place_sequence_participant_nodes(
     let graph = ctx.graph;
     let geometry = ctx.geometry;
     for (idx, id) in participants.iter().enumerate() {
+        #[expect(
+            clippy::expect_used,
+            reason = "same participants as `measure_sequence_participants`: `graph.nodes` keys plus `sequence_participants`, which `normalize_graph_for_layout` has inserted into `graph.nodes`"
+        )]
         let node = graph.nodes.get(id).expect("participant missing");
         let actor_width = measures
             .participant_widths
@@ -228,7 +236,15 @@ pub(super) fn build_sequence_edges(
     let nodes = &state.nodes;
     let mut edges = Vec::new();
     for (idx, edge) in graph.edges.iter().enumerate() {
+        #[expect(
+            clippy::expect_used,
+            reason = "`normalize_graph_for_layout` inserts every edge endpoint into `graph.nodes`, `collect_sequence_participants` lists every `graph.nodes` key, and `place_sequence_participant_nodes` inserts one `state.nodes` entry per participant"
+        )]
         let from = nodes.get(&edge.from).expect("from node missing");
+        #[expect(
+            clippy::expect_used,
+            reason = "same as `from`: every edge endpoint is a placed participant"
+        )]
         let to = nodes.get(&edge.to).expect("to node missing");
         let y = state
             .message_ys

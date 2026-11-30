@@ -401,3 +401,64 @@ fn render_never_panics_on_any_fixture() {
         panics.join("\n")
     );
 }
+
+/// `place_tidy_tree` unwraps the top of its interval stack (see the
+/// `#[expect]` in `src/layout/mindmap/tidy.rs`). That is sound only while the
+/// stack's oldest entry holds the forest's deepest bottom, so exercise it with
+/// many generated trees of mixed label widths and depths, under both tidy
+/// algorithms, and require that `render()` never panics.
+#[test]
+fn mindmap_tidy_layouts_never_panic() {
+    struct Lcg(u64);
+    impl Lcg {
+        fn below(&mut self, n: u64) -> u64 {
+            self.0 = self
+                .0
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (self.0 >> 33) % n
+        }
+    }
+    fn grow(rng: &mut Lcg, depth: usize, budget: &mut i32, out: &mut String) {
+        let kids = if depth >= 5 { 0 } else { rng.below(4) };
+        for _ in 0..kids {
+            if *budget <= 0 {
+                return;
+            }
+            *budget -= 1;
+            let max_len = if rng.below(3) == 0 { 60 } else { 6 };
+            let len = 1 + rng.below(max_len) as usize;
+            let label: String = (0..len)
+                .map(|_| (b'a' + rng.below(26) as u8) as char)
+                .collect();
+            out.push_str(&"  ".repeat(depth + 1));
+            out.push_str(&label);
+            out.push('\n');
+            grow(rng, depth + 1, budget, out);
+        }
+    }
+
+    let mut rng = Lcg(7);
+    let mut panics = Vec::new();
+    for _ in 0..1500 {
+        for algorithm in ["tidy-tree", "lr-tree"] {
+            let mut input = format!(
+                "%%{{init: {{\"mindmap\": {{\"layoutAlgorithm\": \"{algorithm}\"}}}}}}%%\nmindmap\n  root((r))\n"
+            );
+            let mut budget = 30;
+            grow(&mut rng, 1, &mut budget, &mut input);
+            let result = panic::catch_unwind(AssertUnwindSafe(|| {
+                let _ = mermaidrs::render(&input);
+            }));
+            if result.is_err() {
+                panics.push(input);
+            }
+        }
+    }
+    assert!(
+        panics.is_empty(),
+        "render() panicked on {} generated mindmap(s); first:\n{}",
+        panics.len(),
+        panics[0]
+    );
+}

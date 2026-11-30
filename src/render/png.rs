@@ -20,9 +20,14 @@ pub fn write_output_png(
     render_cfg: &RenderConfig,
     theme: &Theme,
 ) -> Result<()> {
+    #[expect(
+        clippy::unwrap_used,
+        reason = "`Size::from_wh` returns None only for a non-positive or non-finite side; 800.0 x 600.0 are positive finite literals"
+    )]
+    let fallback_size = usvg::Size::from_wh(800.0, 600.0).unwrap();
     let opt = usvg::Options {
         default_size: usvg::Size::from_wh(render_cfg.width, render_cfg.height)
-            .unwrap_or(usvg::Size::from_wh(800.0, 600.0).unwrap()),
+            .unwrap_or(fallback_size),
         ..current_font_set().usvg_options(&theme.font_family)
     };
 

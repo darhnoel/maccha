@@ -214,12 +214,15 @@ pub(crate) fn find_face(
         .copied()
         .filter(|&id| db.face(id).map(family_name) == name && usable(id))
         .min_by_key(|&id| {
-            let face = db.face(id).expect("ids come from the database");
-            (
-                face.style != Style::Normal,
-                face.weight.0.abs_diff(weight),
-                face.stretch != Stretch::Normal,
-            )
+            // Every id comes from `by_family_name`, which lists the same
+            // database's faces, so `face` is always `Some`.
+            db.face(id).map(|face| {
+                (
+                    face.style != Style::Normal,
+                    face.weight.0.abs_diff(weight),
+                    face.stretch != Stretch::Normal,
+                )
+            })
         })
 }
 

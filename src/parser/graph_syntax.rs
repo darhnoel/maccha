@@ -4,6 +4,10 @@ use crate::ir::{Direction, Graph};
 use once_cell::sync::Lazy;
 use regex::Regex;
 
+#[expect(
+    clippy::unwrap_used,
+    reason = "constant regex literal, independent of user input; a syntax error would panic on first use in any parser test, never on user input"
+)]
 pub(super) static PIPE_LABEL_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(
         r"^(?P<left>.+?)\s*(?P<arrow><[-.=ox]*[-=]+[-.=ox]*>|<[-.=ox]*[-=]+[-.=ox]*|[-.=ox]*[-=]+[-.=ox]*>|[-.=ox]*[-=]+[-.=ox]*)\|(?P<label>.+?)\|\s*(?P<right>.+)$",
@@ -11,6 +15,10 @@ pub(super) static PIPE_LABEL_RE: Lazy<Regex> = Lazy::new(|| {
     .unwrap()
 });
 
+#[expect(
+    clippy::unwrap_used,
+    reason = "constant regex literal, independent of user input; a syntax error would panic on first use in any parser test, never on user input"
+)]
 pub(super) static QUOTED_LABEL_ARROW_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(
         r#"^(?P<left>.+?)\s*(?P<start><)?(?P<dash1>[-.=ox]*[-=]+[-.=ox]*)\s+"(?P<label>[^"]+)"\s+(?P<dash2>[-.=ox]*[-=]+[-.=ox]*)(?P<end>>)?\s*(?P<right>.+)$"#,
@@ -18,6 +26,10 @@ pub(super) static QUOTED_LABEL_ARROW_RE: Lazy<Regex> = Lazy::new(|| {
     .unwrap()
 });
 
+#[expect(
+    clippy::unwrap_used,
+    reason = "constant regex literal, independent of user input; a syntax error would panic on first use in any parser test, never on user input"
+)]
 pub(super) static LABEL_ARROW_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(
         r"^(?P<left>.+?)\s*(?P<start><)?(?P<dash1>[-.=ox]*[-=]+[-.=ox]*)\s+(?P<label>[^<>=]+?)\s+(?P<dash2>[-.=ox]*[-=]+[-.=ox]*)(?P<end>>)?\s*(?P<right>.+)$",
@@ -25,6 +37,10 @@ pub(super) static LABEL_ARROW_RE: Lazy<Regex> = Lazy::new(|| {
     .unwrap()
 });
 
+#[expect(
+    clippy::unwrap_used,
+    reason = "constant regex literal, independent of user input; a syntax error would panic on first use in any parser test, never on user input"
+)]
 pub(super) static COMPACT_DOTTED_LABEL_ARROW_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(
         r"^(?P<left>.+?)\s*(?P<start><)?(?P<dash1>[-=ox]*[-=]+[-=ox]*)\.(?P<label>[^<>=|].*?)\.(?P<dash2>[-.=ox]*[-=]+[-.=ox]*)(?P<end>>)?\s*(?P<right>.+)$",
@@ -32,6 +48,10 @@ pub(super) static COMPACT_DOTTED_LABEL_ARROW_RE: Lazy<Regex> = Lazy::new(|| {
     .unwrap()
 });
 
+#[expect(
+    clippy::unwrap_used,
+    reason = "constant regex literal, independent of user input; a syntax error would panic on first use in any parser test, never on user input"
+)]
 static ARROW_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(
         r"^(?P<left>.+?)\s*(?P<arrow><[-.=ox]*[-=]+[-.=ox]*>|<[-.=ox]*[-=]+[-.=ox]*|[-.=ox]*[-=]+[-.=ox]*>|[-.=ox]*[-=]+[-.=ox]*)\s*(?P<right>.+)$",
@@ -373,10 +393,7 @@ pub(super) fn parse_class_line(line: &str, graph: &mut Graph) {
     if parts.len() < 3 {
         return;
     }
-    let class_name = parts
-        .last()
-        .expect("parts.len() >= 3 checked above")
-        .to_string();
+    let class_name = parts[parts.len() - 1].to_string();
     let class_names: Vec<String> = class_name
         .split(',')
         .map(|name| name.trim().to_string())

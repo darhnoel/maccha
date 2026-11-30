@@ -117,6 +117,10 @@ mod tidy_tree {
 
     fn set_left_thread(arena: &mut Arena, t: usize, i: usize, cl: usize, modsumcl: f32) {
         let first = arena.nodes[t].children[0];
+        #[expect(
+            clippy::unwrap_used,
+            reason = "`first` was walked by `first_walk`, whose closing `set_extremes` sets `el` to Some for a leaf and copies a walked child's `el` otherwise; `set_left_thread` only assigns another node's Some `el`"
+        )]
         let li = arena.nodes[first].el.unwrap();
         arena.nodes[li].tl = Some(cl);
         let diff = (modsumcl - arena.nodes[cl].modf) - arena.nodes[first].msel;
@@ -130,6 +134,10 @@ mod tidy_tree {
     fn set_right_thread(arena: &mut Arena, t: usize, i: usize, sr: usize, modsumsr: f32) {
         let cur = arena.nodes[t].children[i];
         let prev = arena.nodes[t].children[i - 1];
+        #[expect(
+            clippy::unwrap_used,
+            reason = "`cur` was walked by `first_walk` before `separate` ran, so its `er` is Some (same induction as `el` in `set_left_thread`)"
+        )]
         let ri = arena.nodes[cur].er.unwrap();
         arena.nodes[ri].tr = Some(sr);
         let diff = (modsumsr - arena.nodes[sr].modf) - arena.nodes[cur].mser;
@@ -140,18 +148,29 @@ mod tidy_tree {
     }
 
     fn separate(arena: &mut Arena, t: usize, i: usize, ih_stack: &mut Vec<(f32, usize)>) {
-        let mut sr = Some(arena.nodes[t].children[i - 1]);
-        let mut mssr = arena.nodes[sr.unwrap()].modf;
-        let mut cl = Some(arena.nodes[t].children[i]);
-        let mut mscl = arena.nodes[cl.unwrap()].modf;
+        let sr0 = arena.nodes[t].children[i - 1];
+        let mut sr = Some(sr0);
+        let mut mssr = arena.nodes[sr0].modf;
+        let cl0 = arena.nodes[t].children[i];
+        let mut cl = Some(cl0);
+        let mut mscl = arena.nodes[cl0].modf;
         while let (Some(srv), Some(clv)) = (sr, cl) {
-            if bottom(arena, srv) > ih_stack.last().unwrap().0 {
+            #[expect(
+                clippy::unwrap_used,
+                reason = "`ih_stack` is never empty here: `first_walk` seeds it and pushes after each `separate`; its oldest entry holds the deepest bottom of the forest (`el`/`er` point at the deepest extreme because `set_left_thread`/`set_right_thread` re-point them to the deeper side, and `bottom` grows along every contour), so the strict `bottom(srv) > low_y` pop below never removes it"
+            )]
+            let top_low_y = ih_stack.last().unwrap().0;
+            if bottom(arena, srv) > top_low_y {
                 ih_stack.pop();
             }
             let distance = mssr + arena.nodes[srv].prelim + arena.nodes[srv].w
                 - (mscl + arena.nodes[clv].prelim);
             if distance > 0.0 {
                 mscl += distance;
+                #[expect(
+                    clippy::unwrap_used,
+                    reason = "the stack was non-empty at the top of this iteration and the only pop since cannot remove its oldest entry (see `top_low_y`)"
+                )]
                 let ih_index = ih_stack.last().unwrap().1;
                 move_subtree(arena, t, i, ih_index, distance);
             }
@@ -200,11 +219,20 @@ mod tidy_tree {
         let first = arena.nodes[t].children[0];
         first_walk(arena, first);
         let mut ih_stack: Vec<(f32, usize)> = Vec::new();
-        let low_y = bottom(arena, arena.nodes[first].el.unwrap());
+        #[expect(
+            clippy::unwrap_used,
+            reason = "`first_walk(arena, first)` just ran, and its closing `set_extremes` leaves `el` Some"
+        )]
+        let first_el = arena.nodes[first].el.unwrap();
+        let low_y = bottom(arena, first_el);
         ih_stack.push((low_y, 0));
         for i in 1..cs {
             let child = arena.nodes[t].children[i];
             first_walk(arena, child);
+            #[expect(
+                clippy::unwrap_used,
+                reason = "`first_walk(arena, child)` just ran, and its closing `set_extremes` leaves `er` Some"
+            )]
             let er = arena.nodes[child].er.unwrap();
             let min_y = bottom(arena, er);
             separate(arena, t, i, &mut ih_stack);

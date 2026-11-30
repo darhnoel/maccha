@@ -1,3 +1,4 @@
+#![deny(clippy::unwrap_used, clippy::expect_used)]
 #![allow(clippy::field_reassign_with_default)]
 #![allow(clippy::manual_strip)]
 #![allow(clippy::needless_range_loop)]

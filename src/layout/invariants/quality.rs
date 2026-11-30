@@ -65,7 +65,7 @@ pub fn flowchart_quality_metrics(layout: &Layout) -> Option<FlowchartQualityMetr
         };
 
         let start = edge.points[0];
-        let end = *edge.points.last().unwrap();
+        let end = edge.points[edge.points.len() - 1];
         let next = edge.points[1];
         let prev = edge.points[edge.points.len() - 2];
         let start_side = endpoint_side_for_point(from, start);

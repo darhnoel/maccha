@@ -236,6 +236,10 @@ pub(super) fn compute_ranks_dagre_style(
             left.push((*id).to_string());
             *id
         } else {
+            #[expect(
+                clippy::expect_used,
+                reason = "`degrees` has one entry per node in `active`, and the enclosing `while !active.is_empty()` guarantees at least one"
+            )]
             let (id, _, _) = degrees
                 .iter()
                 .max_by(|(a_id, a_in, a_out), (b_id, b_in, b_out)| {

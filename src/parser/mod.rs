@@ -50,9 +50,17 @@ use treemap::parse_treemap_diagram;
 use xychart::parse_xy_chart_diagram;
 use zenuml::parse_zenuml_diagram;
 
+#[expect(
+    clippy::unwrap_used,
+    reason = "constant regex literal, independent of user input; a syntax error would panic on first use in any parser test, never on user input"
+)]
 static INIT_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"^%%\{\s*init\s*:\s*(\{.*\})\s*\}%%").unwrap());
 
+#[expect(
+    clippy::unwrap_used,
+    reason = "constant regex literal, independent of user input; a syntax error would panic on first use in any parser test, never on user input"
+)]
 static ARROW_TOKEN_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"<[-.=ox]*[-=]+[-.=ox]*>|<[-.=ox]*[-=]+[-.=ox]*|[-.=ox]*[-=]+[-.=ox]*>|[-.=ox]*[-=]+[-.=ox]*").unwrap()
 });

@@ -20,8 +20,16 @@ type NodeTokenParts = (
     Vec<String>,
 );
 
+#[expect(
+    clippy::unwrap_used,
+    reason = "constant regex literal, independent of user input; a syntax error would panic on first use in any parser test, never on user input"
+)]
 static HEADER_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^(flowchart|graph)\s+(\w+)").unwrap());
 
+#[expect(
+    clippy::unwrap_used,
+    reason = "constant regex literal, independent of user input; a syntax error would panic on first use in any parser test, never on user input"
+)]
 static SUBGRAPH_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^subgraph\s+(.*)$").unwrap());
 
 pub(super) fn parse_flowchart(input: &str) -> Result<ParseOutput> {

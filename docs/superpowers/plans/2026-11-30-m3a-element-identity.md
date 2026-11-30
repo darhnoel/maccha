@@ -2,13 +2,13 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Every node, edge, edge label, cluster and label that mermaidrs draws, in all 23 diagram types, is wrapped in an SVG `<g>`. Each wrapper carries a stable Mermaid-derived ID, and nothing else in the output changes.
+**Goal:** Every node, edge, edge label, cluster and label that maccha draws, in all 23 diagram types, is wrapped in an SVG `<g>`. Each wrapper carries a stable Mermaid-derived ID, and nothing else in the output changes.
 
 **Architecture:**
 - **One tag writer.** A small `render::element` module opens and closes the wrapper groups and keeps generated `id`s unique per document.
 - **One ID module.** An `element_ids` module computes the stable IDs from the parsed IR: duplicates get `#n`, edges are `A->B#n`, and explicit Mermaid 11 edge IDs are used when given.
 - **Renderers call both.** Each renderer calls the writer around what it already draws, without reordering any paint.
-- **A gate proves nothing else changed.** A normalizer strips exactly those wrappers. Every SVG must then equal tag `m3-step0` byte for byte, and every PNG must be byte-identical with no stripping.
+- **A gate proves nothing else changed.** A normalizer strips exactly those wrappers. Every SVG must then equal tag `css-base` byte for byte, and every PNG must be byte-identical with no stripping.
 
 **Tech Stack:** Rust 2024; Python 3 stdlib for scripts.
 
@@ -52,17 +52,17 @@
 - Anything drawn that is not a named element (backgrounds, grids, axes, legends) is wrapped with kind `decoration` only when a renderer already groups it. Otherwise it stays unwrapped. M3b synthesizes `_decoration/n` in the scene.
 
 **The gate.** These must hold at the end of every task:
-- **Stripped SVG equals the base.** `python3 scripts/compare_renders.py --base m3-step0 --strip-element-groups` prints `293 fixtures, 0 differences`.
-- **PNG equals the base, unstripped.** `python3 scripts/compare_renders.py --base m3-step0 --format png` prints `293 fixtures, 0 differences`.
-- **Render golden.** `MERMAIDRS_RENDER_GOLDEN=check` compares stripped output against goldens recorded at `m3-step0` and reports all 10,255 identical.
+- **Stripped SVG equals the base.** `python3 scripts/compare_renders.py --base css-base --strip-element-groups` prints `293 fixtures, 0 differences`.
+- **PNG equals the base, unstripped.** `python3 scripts/compare_renders.py --base css-base --format png` prints `293 fixtures, 0 differences`.
+- **Render golden.** `MACCHA_RENDER_GOLDEN=check` compares stripped output against goldens recorded at `css-base` and reports all 10,255 identical.
 
-**Snapshots.** `tests/snapshots` is re-recorded only for the diagram kinds a task tags. `scripts/check_element_wrappers.py --base m3-step0` must pass: for every snapshot, stripped(current) equals the base's bytes.
+**Snapshots.** `tests/snapshots` is re-recorded only for the diagram kinds a task tags. `scripts/check_element_wrappers.py --base css-base` must pass: for every snapshot, stripped(current) equals the base's bytes.
 
 **Repo limits:**
 - Files ≤ 1000 lines (`scripts/check_file_sizes.py`). Functions ≤ 200 lines (`scripts/check_fn_sizes.py`). No glob imports in `src/layout` outside `tests.rs`.
-- The public API stays the 44 names in `scripts/public_api.txt`; M3a adds nothing public.
+- The public API stays the 47 names in `scripts/public_api.txt`; M3a adds nothing public.
 
-**Commits:** branch `m3a-ids` from `master` (tag `m3-step0`), one commit per task. Message trailer: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Never push.
+**Commits:** branch `m3a-ids` from `master` (tag `css-base`), one commit per task. Message trailer: `Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>`. Never push.
 
 ## Review Focus
 
@@ -87,12 +87,12 @@
 - Modify: `scripts/compare_renders.py`: add `--strip-element-groups` (apply `strip` to both sides) and `--format svg|png` (default `svg`; `png` compares PNG bytes, never stripped).
 - Modify: `tests/render_golden.rs`: in check mode, strip the head output with a Rust port of the same algorithm in `tests/common/element_groups.rs` before comparing.
 - Create: `tests/element_groups_vectors.txt`, shared test vectors (input SVG / stripped SVG pairs) used by both the Python and the Rust strip tests.
-- Modify: `.github/workflows/ci.yml` and `scripts/check_repo.py`: add the step `python3 scripts/check_element_wrappers.py --base m3-step0` (CI needs `fetch-depth: 0` or a tag fetch for that job).
+- Modify: `.github/workflows/ci.yml` and `scripts/check_repo.py`: add the step `python3 scripts/check_element_wrappers.py --base css-base` (CI needs `fetch-depth: 0` or a tag fetch for that job).
 - Test: `src/render/element.rs` inline tests; `scripts/tests/test_element_groups.py`; `scripts/tests/test_check_element_wrappers.py`.
 
 **Interfaces:**
 - Produces: `ElementWriter::open/close`, `escape_id`, `ElementKind`, `ElementTag`; `strip()` in Python and Rust; the two `compare_renders` flags.
-- Produces: the record step. Before any renderer changes, re-record the render goldens at `m3-step0` with `MERMAIDRS_RENDER_GOLDEN=record` (into `target/m3a/render-golden/`; document the path).
+- Produces: the record step. Before any renderer changes, re-record the render goldens at `css-base` with `MACCHA_RENDER_GOLDEN=record` (into `target/m3a/render-golden/`; document the path).
 
 - [ ] **Step 1: Write the failing tests.**
   - `escape_round_trips_and_ids_are_unique`: `escape_id("A->B#1")` gives exactly `"A-.3EB.231"`, and `escape_id("a.b")` gives `"a.2Eb"`, because `.` is the escape character and is itself escaped. `escape_id("សួស្តី")` uses only `[A-Za-z0-9_.-]`. Two `open` calls with the same `(Edge, "A->B")` give ids `mmdr-edge-A-.3EB` and `mmdr-edge-A-.3EB.2Fpart-2`.
@@ -100,9 +100,9 @@
   - Python `test_strip_removes_only_wrappers`: nested plain `<g>` inside a wrapper survive; a wrapper inside a wrapper is removed; bytes outside are identical. Load `tests/element_groups_vectors.txt`.
   - Rust `strip_matches_python_vectors`: the same vectors file.
   - `test_check_element_wrappers_reports_a_changed_byte`: in a temp git repo, a snapshot that differs after stripping exits 1 and names the file.
-- [ ] **Step 2:** run them and see each fail: `cargo test --locked -p mermaidrs --lib render::element` and `python3 -m unittest discover -s scripts/tests`.
+- [ ] **Step 2:** run them and see each fail: `cargo test --locked -p maccha --lib render::element` and `python3 -m unittest discover -s scripts/tests`.
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run the gate on the unchanged renderers.** All three gate commands print 0 differences. `python3 scripts/check_element_wrappers.py --base m3-step0` passes. `cargo clippy --workspace --all-targets --all-features -- -D warnings` is clean.
+- [ ] **Step 4: Run the gate on the unchanged renderers.** All three gate commands print 0 differences. `python3 scripts/check_element_wrappers.py --base css-base` passes. `cargo clippy --workspace --all-targets --all-features -- -D warnings` is clean.
 - [ ] **Step 5: Commit.** `feat(render): element tag writer and the strip-wrappers gate`
 
 ### Task 2: Stable element IDs, and explicit edge IDs in the flowchart parser
@@ -124,7 +124,7 @@
   - `explicit_edge_id_is_used`: parsing `flowchart LR\nA e1@--> B\nA --> B` gives edge IDs `["e1", "A->B"]`.
   - `duplicate_pair_edges_get_hash_suffix`: `A-->B; A-->B; A-->B` gives `["A->B", "A->B#1", "A->B#2"]`.
   - `duplicate_labels_get_hash_suffix_in_source_order`: `pie\n"X": 1\n"Y": 2\n"X": 3` gives node IDs `X`, `Y`, `X#1`, in slice order.
-  - `edge_syntax_without_id_is_unchanged`: for every `tests/fixtures/**/*flowchart*.mmd`, the parsed `Graph` equals the one at `m3-step0`, compared with `Debug` output and ignoring the new `Edge.id` (always `None` there).
+  - `edge_syntax_without_id_is_unchanged`: for every `tests/fixtures/**/*flowchart*.mmd`, the parsed `Graph` equals the one at `css-base`, compared with `Debug` output and ignoring the new `Edge.id` (always `None` there).
 - [ ] **Step 2:** run and see them fail.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run.** The gate (all three outputs 0 differences; no renderer changed), workspace tests and clippy.
@@ -152,7 +152,7 @@
   - `--strip-element-groups` SVG: 0 differences.
   - PNG: 0 differences.
   - Render golden: stripped, identical.
-  - Re-record the snapshots of these kinds only (`MERMAIDRS_SNAPSHOTS=update` on the listed files), then `check_element_wrappers.py --base m3-step0` must pass.
+  - Re-record the snapshots of these kinds only (`MACCHA_SNAPSHOTS=update` on the listed files), then `check_element_wrappers.py --base css-base` must pass.
 - [ ] **Step 4: Commit.** `feat(render): element wrappers for graph-family diagrams`
 
 ### Task 4: Tag sequence diagrams
@@ -205,7 +205,7 @@
 
 - [ ] **Step 1: Write the test.** Run it on Task 6's tree; it must pass. Then show it catches a miss: comment out one renderer's wrapper, see it fail, restore. Record both outputs in the report.
 - [ ] **Step 2: Write `docs/elements.md`.**
-- [ ] **Step 3: Run the full gate plus everything.** Workspace tests, doc tests, no-default lib tests, clippy (both), fmt, `check_public_api.py` (still 44 names), the size checks, the script unittests, and `check_element_wrappers.py`.
+- [ ] **Step 3: Run the full gate plus everything.** Workspace tests, doc tests, no-default lib tests, clippy (both), fmt, `check_public_api.py` (still 47 names), the size checks, the script unittests, and `check_element_wrappers.py`.
 - [ ] **Step 4: Commit.** `docs: element ID contract (docs/elements.md); invariant test over every fixture`
 
 ## Self-review (done while writing)
@@ -230,7 +230,7 @@
   - `serde`;
   - `libm`, WebAssembly and determinism;
   - the crates.io release.
-- **The base is `m3-step0`, not `m2`.** All M2.5 and step-0 output equals `m2`, so this is the same check the spec names.
+- **The base is `css-base`, not `m2`.** All M2.5 and step-0 output equals `m2`, so this is the same check the spec names.
 - **Left to the implementer:**
   - the exact Rust names of local helpers;
   - which IR field holds each label-ID kind's label (Task 2 records it).

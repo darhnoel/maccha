@@ -149,7 +149,7 @@ fn edge_syntax_without_id_is_unchanged() {
         "found only {} flowchart fixtures",
         current.len()
     );
-    if std::env::var_os("MERMAIDRS_RECORD_PARSE_GOLDEN").is_some() {
+    if std::env::var_os("MACCHA_RECORD_PARSE_GOLDEN").is_some() {
         std::fs::write(&path, current.join("\n") + "\n").unwrap();
         return;
     }
@@ -158,7 +158,7 @@ fn edge_syntax_without_id_is_unchanged() {
     let current: Vec<&str> = current.iter().map(String::as_str).collect();
     assert_eq!(
         current, expected,
-        "a flowchart fixture parses differently from m3-step0 (Edge.id ignored)"
+        "a flowchart fixture parses differently from css-base (Edge.id ignored)"
     );
 }
 

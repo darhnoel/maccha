@@ -223,7 +223,10 @@ fn a_class_name_outside_the_identifier_grammar_is_not_written() {
 /// `(diagram, tag, class alternatives)` for every row of the table in
 /// `docs/css.md` that names a tag and at least one class.
 fn css_table() -> Vec<(String, String, Vec<String>)> {
-    let doc = include_str!("../../../docs/css.md");
+    // Read at run time: `docs/` is not in the published package, whose
+    // tests must still compile.
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/css.md");
+    let doc = std::fs::read_to_string(&path).expect("docs/css.md");
     let tag = Regex::new(r"`<([a-z]+)>`").unwrap();
     let code = Regex::new(r"`([^`<]+)`").unwrap();
     doc.lines()

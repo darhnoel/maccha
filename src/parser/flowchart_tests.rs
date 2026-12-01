@@ -163,6 +163,9 @@ fn edge_syntax_without_id_is_unchanged() {
     let current: Vec<String> = fixture_sources()
         .into_iter()
         .filter_map(|(rel, source)| {
+            // The recorded names use `/`; on Windows the walk gives `\`.
+            // The order is the walk's (by path component) on both.
+            let rel = rel.replace('\\', "/");
             let dump = match parse_mermaid(&source) {
                 Ok(parsed) if parsed.graph.kind == DiagramKind::Flowchart => dump(&parsed.graph),
                 Ok(_) => return None,

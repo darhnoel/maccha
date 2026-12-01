@@ -160,7 +160,10 @@ fn load_vectors(file: &str) -> Vec<(String, String, String)> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
         .join(file);
-    let text = std::fs::read_to_string(&path).expect("read vectors");
+    // A Windows checkout may hold the file with CRLF line ends.
+    let text = std::fs::read_to_string(&path)
+        .expect("read vectors")
+        .replace("\r\n", "\n");
     let (mut cases, mut name) = (Vec::new(), String::new());
     let (mut input, mut output): (Vec<&str>, Vec<&str>) = (Vec::new(), Vec::new());
     let mut state = None;

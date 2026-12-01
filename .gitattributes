@@ -2,3 +2,7 @@ tests/snapshots/** -text
 tests/fonts/** binary
 assets/fonts/** binary
 tests/i18n/fixtures/** text eol=lf
+# Test vectors and expectations are compared byte for byte.
+tests/*.txt text eol=lf
+tests/css/** text eol=lf
+tests/data/** text eol=lf

@@ -339,7 +339,8 @@ mod tests {
 
     #[test]
     fn scope_css_vectors() {
-        let vectors = include_str!("../../tests/css/scope_vectors.txt");
+        // A Windows checkout may hold the file with CRLF line ends.
+        let vectors = include_str!("../../tests/css/scope_vectors.txt").replace("\r\n", "\n");
         let mut seen = 0;
         for block in vectors.split("\n\n") {
             let lines: Vec<&str> = block

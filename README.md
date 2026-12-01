@@ -45,7 +45,7 @@ Useful flags (run `mmdr --help` for all of them):
 maccha = { git = "https://github.com/darhnoel/maccha", rev = "<commit>" }
 ```
 
-After the first release this becomes `maccha = "0.1.0"`, or `maccha = { version = "0.1.0", default-features = false }` for SVG only.
+After the first crates.io release this becomes `maccha = "0.1.1"`, or `maccha = { version = "0.1.1", default-features = false }` for SVG only.
 
 ```rust
 use maccha::{render, render_with_warnings, RenderOptions};
@@ -77,7 +77,7 @@ let png = render_png("flowchart LR; A-->B", RenderOptions::default(), PngOptions
 
 ## Use from Python
 
-After the first release (nothing is on PyPI yet), `pip install maccha` gives you the same renderer with no Rust needed ([details](python/README.md)):
+`pip install maccha` gives you the same renderer with no Rust needed ([details](python/README.md)):
 
 ```python
 import maccha

@@ -7,7 +7,7 @@ default-members = [".", "crates/mmdr"]
 
 # One version for the library, the CLI and the Python package.
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 
 [package]
 name = "maccha"

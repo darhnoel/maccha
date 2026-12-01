@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## maccha 0.1.1 (2026-12-01)
+
+Python package on PyPI. The Rust crates are not on crates.io yet.
+
 ### Security: values from a diagram could inject SVG attributes
 - A colour in the diagram source (`style`, `classDef`, `linkStyle`) or in an `%%{init}%%` directive's `themeVariables` was written into the SVG as it was. A value such as `red" onmouseover="…` ended the attribute and added one of its own, which runs script when the SVG is put inline in a web page. 0.1.0 is affected.
 - Fixed: `"`, `<`, `>`, `&` and control characters are removed from style values, theme colours, font names and the `requirement` and `mindmap` config colours before they are written. Normal values are unchanged, and so is every existing output.
@@ -14,6 +18,10 @@
 - `classDef`, `style` and `linkStyle` outrank CSS, as in mermaid.js, on flowchart-family nodes, edges and clusters (`docs/css.md` lists where they do not yet).
 - Mermaid 11 edge IDs are parsed: `A e1@--> B`.
 - SVG output changes for every diagram (the new groups, `class` and `style` attributes). Nothing drawn changes: PNG output is byte-identical when no CSS is given.
+
+## maccha 0.1.0 (2026-11-30)
+
+The first Python package on PyPI.
 
 ### Renamed to maccha
 - Renamed to maccha (from mermaidrs) before the first release; the CLI stays `mmdr`. The Rust crate is `maccha`, the Python package and import are `maccha`, the cfg flag is `maccha_api_check` and the test environment variables are `MACCHA_*`. Rendered output is unchanged.
@@ -42,7 +50,7 @@ Every root module is now private, and the crate root exports only what a rendere
 - `usvg` and `resvg` are now 0.50 (were 0.47).
 - Docs: `docs/text-pipeline.md`; `scripts/contact_sheet.py` renders the Khmer fixtures into an HTML page for review.
 
-## maccha v0.1.0 (unreleased)
+### Forked from mermaid-rs-renderer
 
 - Forked from mermaid-rs-renderer v0.3.1 (https://github.com/1jehuang/mermaid-rs-renderer) and renamed to `maccha`. Entries below this one are the upstream project's history.
 - The CLI moved to the `mmdr` crate; `maccha::run` and the `cli` feature are gone.

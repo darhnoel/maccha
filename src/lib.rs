@@ -76,7 +76,7 @@
 //!
 //! ```toml
 //! [dependencies]
-//! maccha = { version = "0.1.0", default-features = false }
+//! maccha = { version = "0.1.1", default-features = false }
 //! ```
 
 /// Guards that the public configuration types stay `#[non_exhaustive]`: a

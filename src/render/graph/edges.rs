@@ -4,7 +4,7 @@ use crate::layout::label_placement::{
     edge_endpoint_label_position, edge_label_padding, endpoint_label_padding,
 };
 use crate::layout::{EdgeLayout, Layout, SequenceData};
-use crate::render::element::{ElementKind, ElementTag, ElementWriter};
+use crate::render::element::{ElementKind, ElementTag, ElementWriter, with_class};
 use crate::render::paths::{
     EdgeLabelKind, LabelRect, basis_curve_path, edge_label_background_visible, points_to_path,
     rounded_polyline_path,
@@ -22,20 +22,46 @@ use labels::{LabelCtx, draw_edge_labels};
 /// Sequence messages with their labels, then the autonumber badges.
 pub(super) fn draw_sequence_edges(
     svg: &mut String,
+    tags: &mut ElementWriter,
     layout: &Layout,
     theme: &Theme,
     config: &LayoutConfig,
     seq_data: Option<&SequenceData>,
     color_ids: &HashMap<String, usize>,
 ) {
+    let ids = &layout.elements.ids;
     for (edge_idx, edge) in layout.edges.iter().enumerate() {
-        draw_sequence_edge(svg, layout, theme, config, edge_idx, edge, color_ids);
+        let edge_id = edge_dom_id(edge_idx);
+        let ctx = SequenceLabelCtx {
+            layout,
+            theme,
+            config,
+            edge,
+            edge_id: &edge_id,
+            label_fill: theme.edge_label_background.as_str(),
+            label_stroke: theme.primary_border_color.as_str(),
+        };
+        let element_id = ids.edge(edge_idx);
+        tags.open(
+            svg,
+            &ElementTag {
+                source: Some(ids.node(&edge.from)),
+                target: Some(ids.node(&edge.to)),
+                index: Some(edge_idx),
+                ..ElementTag::new(ElementKind::Edge, element_id)
+            },
+        );
+        let (stroke, stroke_width) = push_sequence_edge_path(svg, theme, edge, &edge_id, color_ids);
+        push_sequence_edge_decorations(svg, edge, &stroke, stroke_width);
+        ElementWriter::close(svg);
+        draw_sequence_edge_labels(svg, tags, &ctx, element_id);
     }
 
     push_sequence_autonumber_badges(svg, theme, seq_data);
 }
 
 /// What the three label emitters of one sequence edge share.
+#[derive(Clone, Copy)]
 struct SequenceLabelCtx<'a> {
     layout: &'a Layout,
     theme: &'a Theme,
@@ -46,30 +72,31 @@ struct SequenceLabelCtx<'a> {
     label_stroke: &'a str,
 }
 
-/// One sequence message: its path, decorations and labels.
-fn draw_sequence_edge(
+/// The labels of one sequence message, each in its own wrapper named
+/// `<element_id>/label`, `/start-label` or `/end-label`.
+fn draw_sequence_edge_labels(
     svg: &mut String,
-    layout: &Layout,
-    theme: &Theme,
-    config: &LayoutConfig,
-    edge_idx: usize,
-    edge: &EdgeLayout,
-    color_ids: &HashMap<String, usize>,
+    tags: &mut ElementWriter,
+    ctx: &SequenceLabelCtx,
+    element_id: &str,
 ) {
-    let edge_id = edge_dom_id(edge_idx);
-    let (stroke, stroke_width) = push_sequence_edge_path(svg, theme, edge, &edge_id, color_ids);
-    push_sequence_edge_decorations(svg, edge, &stroke, stroke_width);
-
-    let ctx = SequenceLabelCtx {
+    let SequenceLabelCtx {
         layout,
         theme,
-        config,
         edge,
-        edge_id: &edge_id,
-        label_fill: theme.edge_label_background.as_str(),
-        label_stroke: theme.primary_border_color.as_str(),
+        ..
+    } = *ctx;
+    let mut wrapped = |svg: &mut String, part: &str, label: String| {
+        if !label.is_empty() {
+            let id = format!("{element_id}/{part}");
+            tags.open(svg, &ElementTag::new(ElementKind::EdgeLabel, &id));
+            svg.push_str(&label);
+            ElementWriter::close(svg);
+        }
     };
-    push_sequence_center_label(svg, &ctx);
+    let mut label = String::new();
+    push_sequence_center_label(&mut label, ctx);
+    wrapped(svg, "label", label);
 
     let (endpoint_pad_x, endpoint_pad_y) = endpoint_label_padding(layout.kind);
     let end_label_offset = (theme.font_size * 0.6).max(8.0);
@@ -78,20 +105,24 @@ fn draw_sequence_edge(
         .label_color
         .as_deref()
         .unwrap_or(theme.primary_text_color.as_str());
+    let mut label = String::new();
     push_sequence_start_label(
-        svg,
-        &ctx,
+        &mut label,
+        ctx,
         (endpoint_pad_x, endpoint_pad_y),
         end_label_offset,
         label_color,
     );
+    wrapped(svg, "start-label", label);
+    let mut label = String::new();
     push_sequence_end_label(
-        svg,
-        &ctx,
+        &mut label,
+        ctx,
         (endpoint_pad_x, endpoint_pad_y),
         end_label_offset,
         label_color,
     );
+    wrapped(svg, "end-label", label);
 }
 
 /// Emits the message path and returns the stroke colour and width it used.
@@ -127,8 +158,14 @@ fn push_sequence_edge_path(
         dash = format!("stroke-dasharray=\"{}\"", dash_override);
     }
     let stroke_width = edge.override_style.stroke_width.unwrap_or(1.5);
+    // mermaid.js: `messageLine0` is a solid message line, `messageLine1` a dotted one.
+    let line_class = if edge.style == crate::ir::EdgeStyle::Dotted {
+        "messageLine1"
+    } else {
+        "messageLine0"
+    };
     svg.push_str(&format!(
-        "<path id=\"{edge_id}\" class=\"edgePath\" data-edge-id=\"{edge_id}\" d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" {} {} {} stroke-linecap=\"round\" stroke-linejoin=\"round\" />",
+        "<path id=\"{edge_id}\" class=\"edgePath {line_class}\" data-edge-id=\"{edge_id}\" d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" {} {} {} stroke-linecap=\"round\" stroke-linejoin=\"round\" />",
         d, stroke, stroke_width, marker_end, marker_start, dash
     ));
     (stroke, stroke_width)
@@ -231,7 +268,7 @@ fn push_sequence_center_label(svg: &mut String, ctx: &SequenceLabelCtx) {
         svg.push_str(&format!(
             "<g class=\"edgeLabel\" data-edge-id=\"{edge_id}\" data-label-kind=\"center\">"
         ));
-        svg.push_str(&text_block_svg(
+        let text = text_block_svg(
             mid_x,
             label_y,
             label,
@@ -239,7 +276,8 @@ fn push_sequence_center_label(svg: &mut String, ctx: &SequenceLabelCtx) {
             config,
             false,
             Some(label_color),
-        ));
+        );
+        svg.push_str(&with_class(&text, &["text"], "messageText"));
         svg.push_str("</g>");
     }
 }

@@ -201,11 +201,13 @@ pub(super) fn draw_graph_nodes(
 /// Sequence actors: the participant boxes, then the footboxes.
 pub(super) fn draw_sequence_actors(
     svg: &mut String,
+    tags: &mut ElementWriter,
     layout: &Layout,
     theme: &Theme,
     config: &LayoutConfig,
     seq_data: Option<&SequenceData>,
 ) {
+    let ids = &layout.elements.ids;
     for node in layout.nodes.values() {
         if node.hidden {
             continue;
@@ -213,6 +215,7 @@ pub(super) fn draw_sequence_actors(
         if node.anchor_subgraph.is_some() {
             continue;
         }
+        tags.open(svg, &ElementTag::new(ElementKind::Node, ids.node(&node.id)));
         let link_attrs = node.link.as_ref().and_then(link_attrs);
         if let (Some(link), Some(attrs)) = (node.link.as_ref(), link_attrs.as_deref()) {
             svg.push_str(&format!("<a {attrs}>"));
@@ -221,7 +224,7 @@ pub(super) fn draw_sequence_actors(
             }
         }
         svg.push_str(&format!(
-            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"3\" ry=\"3\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1.0\"/>",
+            "<rect class=\"actor actor-top\" x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"3\" ry=\"3\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1.0\"/>",
             node.x,
             node.y,
             node.width,
@@ -235,7 +238,7 @@ pub(super) fn draw_sequence_actors(
             || node.id.starts_with("__start_")
             || node.id.starts_with("__end_");
         if !hide_label {
-            svg.push_str(&text_block_svg(
+            let name = text_block_svg(
                 center_x,
                 center_y,
                 &node.label,
@@ -243,13 +246,19 @@ pub(super) fn draw_sequence_actors(
                 config,
                 false,
                 node.style.text_color.as_deref(),
-            ));
+            );
+            svg.push_str(&with_class(&name, &["text"], "actor actor-box"));
         }
         if link_attrs.is_some() {
             svg.push_str("</a>");
         }
+        ElementWriter::close(svg);
     }
     for footbox in seq_data.map(|s| s.footboxes.as_slice()).unwrap_or_default() {
+        tags.open(
+            svg,
+            &ElementTag::new(ElementKind::Node, ids.node(&footbox.id)),
+        );
         let link_attrs = footbox.link.as_ref().and_then(link_attrs);
         if let (Some(link), Some(attrs)) = (footbox.link.as_ref(), link_attrs.as_deref()) {
             svg.push_str(&format!("<a {attrs}>"));
@@ -258,7 +267,7 @@ pub(super) fn draw_sequence_actors(
             }
         }
         svg.push_str(&format!(
-            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"3\" ry=\"3\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1.0\"/>",
+            "<rect class=\"actor actor-bottom\" x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"3\" ry=\"3\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1.0\"/>",
             footbox.x,
             footbox.y,
             footbox.width,
@@ -276,7 +285,7 @@ pub(super) fn draw_sequence_actors(
             || footbox.id.starts_with("__start_")
             || footbox.id.starts_with("__end_");
         if !hide_label {
-            svg.push_str(&text_block_svg(
+            let name = text_block_svg(
                 center_x,
                 center_y,
                 &footbox.label,
@@ -284,10 +293,12 @@ pub(super) fn draw_sequence_actors(
                 config,
                 false,
                 footbox.style.text_color.as_deref(),
-            ));
+            );
+            svg.push_str(&with_class(&name, &["text"], "actor actor-box"));
         }
         if link_attrs.is_some() {
             svg.push_str("</a>");
         }
+        ElementWriter::close(svg);
     }
 }

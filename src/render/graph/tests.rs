@@ -241,34 +241,158 @@ fn css_table() -> Vec<(String, String, Vec<String>)> {
         .collect()
 }
 
-#[test]
-fn graph_kinds_follow_the_css_table() {
+/// Every row of `docs/css.md` for diagram `name` matches an element of `svg`.
+fn assert_follows_css_table(name: &str, svg: &str) {
     let table = css_table();
-    for (name, source) in KINDS {
-        let svg = svg_of(source);
-        let rows: Vec<_> = table.iter().filter(|(kind, ..)| kind == name).collect();
-        if *name != "treemap" {
-            assert!(rows.len() >= 2, "{name}: no rows in docs/css.md");
-        }
-        for (_, tag, classes) in rows {
-            let written: Vec<Vec<String>> = tags(&svg, tag)
-                .iter()
-                .filter_map(|a| a.get("class"))
-                .map(|c| c.split(' ').map(str::to_string).collect())
-                .collect();
-            // Every class of the row is written on some element of that tag;
-            // the first (the full list) is written as one contiguous run.
-            for (i, class) in classes.iter().enumerate() {
-                let want: Vec<&str> = class.split(' ').collect();
-                let found = written.iter().any(|have| {
-                    if i == 0 {
-                        have.windows(want.len()).any(|w| w == want.as_slice())
-                    } else {
-                        want.iter().all(|t| have.iter().any(|h| h == t))
-                    }
-                });
-                assert!(found, "{name}: no <{tag}> with class `{class}`");
-            }
+    let rows: Vec<_> = table.iter().filter(|(kind, ..)| kind == name).collect();
+    if name != "treemap" {
+        assert!(rows.len() >= 2, "{name}: no rows in docs/css.md");
+    }
+    for (_, tag, classes) in rows {
+        let written: Vec<Vec<String>> = tags(svg, tag)
+            .iter()
+            .filter_map(|a| a.get("class"))
+            .map(|c| c.split(' ').map(str::to_string).collect())
+            .collect();
+        // Every class of the row is written on some element of that tag;
+        // the first (the full list) is written as one contiguous run.
+        for (i, class) in classes.iter().enumerate() {
+            let want: Vec<&str> = class.split(' ').collect();
+            let found = written.iter().any(|have| {
+                if i == 0 {
+                    have.windows(want.len()).any(|w| w == want.as_slice())
+                } else {
+                    want.iter().all(|t| have.iter().any(|h| h == t))
+                }
+            });
+            assert!(found, "{name}: no <{tag}> with class `{class}`");
         }
     }
+}
+
+#[test]
+fn graph_kinds_follow_the_css_table() {
+    for (name, source) in KINDS {
+        assert_follows_css_table(name, &svg_of(source));
+    }
+}
+
+#[test]
+fn sequence_follows_the_css_table() {
+    let source =
+        "sequenceDiagram\nA->>B: m\nNote over A: n\nalt yes\nB-->>A: r\nelse no\nB->>A: s\nend";
+    assert_follows_css_table("sequence", &svg_of(source));
+}
+
+const SEQUENCE: &str =
+    "sequenceDiagram\nAlice->>Bob: hi\nNote right of Bob: n\nloop l\nBob-->>Alice: ok\nend";
+
+#[test]
+fn sequence_participant_parts_share_one_id() {
+    let svg = svg_of(SEQUENCE);
+    let alice: Vec<String> = wrappers(&svg, "node")
+        .into_iter()
+        .filter(|(id, _)| id == "Alice")
+        .map(|(_, attrs)| attrs["id"].clone())
+        .collect();
+    // Today's paint order: lifeline, head box, footbox.
+    assert_eq!(
+        alice,
+        [
+            "mmdr-node-Alice",
+            "mmdr-node-Alice.2Fpart-2",
+            "mmdr-node-Alice.2Fpart-3"
+        ]
+    );
+    assert_eq!(wrappers(&svg, "node").len(), 6);
+}
+
+#[test]
+fn sequence_messages_use_pair_ids() {
+    let svg = svg_of("sequenceDiagram\nA->>B: x\nA->>B: y\nB-->>A: z");
+    let edges = wrappers(&svg, "edge");
+    assert_eq!(
+        edges.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(),
+        ["A->B", "A->B#1", "B->A"]
+    );
+    assert_eq!(edges[1].1["data-mmdr-source"], "A");
+    assert_eq!(edges[1].1["data-mmdr-target"], "B");
+    assert_eq!(edges[1].1["data-index"], "1");
+    assert_eq!(
+        wrappers(&svg, "edge_label")
+            .iter()
+            .map(|(id, _)| id.as_str())
+            .collect::<Vec<_>>(),
+        ["A->B/label", "A->B#1/label", "B->A/label"]
+    );
+}
+
+#[test]
+fn sequence_frames_and_notes_are_tagged() {
+    let source = "sequenceDiagram\nA->>B: m\nNote over A: first\nloop outer\nalt yes\nB->>A: r\nelse no\nB->>A: s\nend\nopt\nA->>B: t\nend\nend\nNote over B: second";
+    let graph = graph_of(source);
+    let ids = ElementIds::for_graph(&graph);
+    let svg = svg_of(source);
+    let clusters = wrappers(&svg, "cluster");
+    assert_eq!(
+        id_set(clusters.iter().map(|(id, _)| id.as_str())),
+        id_set(["outer", "yes", "opt"])
+    );
+    assert_eq!(
+        id_set(clusters.iter().map(|(id, _)| id.as_str())),
+        id_set(ids.cluster_ids().iter().map(String::as_str))
+    );
+    let labels = wrappers(&svg, "label");
+    assert_eq!(
+        labels.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(),
+        ["note/0", "note/1"]
+    );
+    // Each note wrapper holds its own text.
+    let first = svg.find(r#"data-mmdr-id="note/0""#).unwrap();
+    let second = svg.find(r#"data-mmdr-id="note/1""#).unwrap();
+    assert!(svg[first..second].contains(">first<"));
+    assert!(svg[second..].contains(">second<"));
+}
+
+#[test]
+fn zenuml_is_tagged_like_a_sequence_diagram() {
+    let svg = svg_of("zenuml\n  Alice->Bob: Hello\n  Bob-->Alice: Reply");
+    assert_eq!(
+        wrappers(&svg, "edge")
+            .iter()
+            .map(|(id, _)| id.as_str())
+            .collect::<Vec<_>>(),
+        ["Alice->Bob", "Bob->Alice"]
+    );
+    assert!(wrappers(&svg, "node").iter().any(|(id, _)| id == "Alice"));
+}
+
+#[test]
+fn sequence_carries_mermaid_classes() {
+    let svg = svg_of(SEQUENCE);
+    for (tag, class) in [
+        ("rect", "actor actor-top"),
+        ("rect", "actor actor-bottom"),
+        ("text", "actor actor-box"),
+        ("line", "actor-line"),
+        ("text", "messageText"),
+        ("path", "note"),
+        ("text", "noteText"),
+        ("rect", "loopLine"),
+        ("text", "loopText"),
+        ("polygon", "labelBox"),
+        ("text", "labelText"),
+        ("rect", "edgeLabel sequenceEdgeLabel"),
+    ] {
+        assert!(has_class(&svg, tag, class), "<{tag} class=\"{class}\">");
+    }
+    for line in ["messageLine0", "messageLine1"] {
+        let class = format!("edgePath {line}");
+        let count = tags(&svg, "path")
+            .iter()
+            .filter(|a| a.get("class") == Some(&class))
+            .count();
+        assert_eq!(count, 1, "{class}");
+    }
+    assert_eq!(tags(&svg, "svg")[0].get("class"), None);
 }

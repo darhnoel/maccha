@@ -72,12 +72,14 @@ pub fn render_svg_with_dimensions(
         state_font_size,
     );
 
-    draw_sequence_overlays(&mut svg, theme, config, seq_data);
+    draw_sequence_overlays(&mut svg, &mut tags, layout, theme, config, seq_data);
 
     draw_state_notes(&mut svg, &mut tags, layout, theme, config, state_font_size);
 
     if is_sequence {
-        draw_sequence_edges(&mut svg, layout, theme, config, seq_data, &color_ids);
+        draw_sequence_edges(
+            &mut svg, &mut tags, layout, theme, config, seq_data, &color_ids,
+        );
     } else {
         draw_graph_edges(
             &mut svg,
@@ -101,7 +103,7 @@ pub fn render_svg_with_dimensions(
             state_font_size,
         );
     } else {
-        draw_sequence_actors(&mut svg, layout, theme, config, seq_data);
+        draw_sequence_actors(&mut svg, &mut tags, layout, theme, config, seq_data);
     }
 
     svg.push_str("</svg>");

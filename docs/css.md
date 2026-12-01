@@ -82,6 +82,19 @@ To select one element, use its ID attribute: `[data-mmdr-id="A"]` for node `A`, 
 | packet | field `<rect>` | `packetBlock` |
 | packet | field label `<text>` | `packetLabel` |
 | treemap | (every element) | none |
+| sequence | actor box at the top `<rect>` | `actor actor-top` |
+| sequence | actor box at the bottom `<rect>` | `actor actor-bottom` |
+| sequence | actor name `<text>` | `actor actor-box` |
+| sequence | lifeline `<line>` | `actor-line` |
+| sequence | message line `<path>` | `edgePath messageLine0`; `messageLine1` when dotted |
+| sequence | message text `<text>` | `messageText` |
+| sequence | note box `<path>` | `note` |
+| sequence | note text `<text>` | `noteText` |
+| sequence | frame border `<rect>` | `loopLine` |
+| sequence | frame divider `<line>` | `loopLine` |
+| sequence | frame keyword box `<polygon>` | `labelBox` |
+| sequence | frame keyword `<text>` | `labelText` |
+| sequence | frame title `<text>` | `loopText` |
 
 ### Left out, and why
 
@@ -93,4 +106,5 @@ To select one element, use its ID attribute: `[data-mmdr-id="A"]` for node `A`, 
 - **Class diagrams:** `divider`, `label-group`, `members-group`, `methods-group`, `annotation-group`.
 - **Treemap:** mermaid.js nests sections and leaves in groups our renderer does not draw, and its root class is `flowchart`, which would be wrong for us to copy.
 - **Packet:** `packetByte` (we draw no bit numbers) and `packetTitle`.
+- **Sequence diagrams:** `activation0` (numbered by nesting depth; one source only), `actor-man` (we draw actors as boxes), `sectionTitle`, and the `200` mermaid.js writes after `actor-line`. A `box` group has no class in mermaid.js. ZenUML is drawn as a sequence diagram and carries the same classes.
 - **Edges of kanban and packet** keep `edgePath` only; mermaid.js draws no edges there.

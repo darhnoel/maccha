@@ -13,14 +13,16 @@ pub(super) fn layout_sequence_frames(
     let graph = ctx.graph;
     let mut sequence_frames = Vec::new();
     if !graph.sequence_frames.is_empty() && !state.message_ys.is_empty() {
-        let mut frames = graph.sequence_frames.clone();
-        frames.sort_by(|a, b| {
+        let mut frames: Vec<(usize, &SequenceFrame)> =
+            graph.sequence_frames.iter().enumerate().collect();
+        frames.sort_by(|(_, a), (_, b)| {
             a.start_idx
                 .cmp(&b.start_idx)
                 .then_with(|| b.end_idx.cmp(&a.end_idx))
         });
-        for frame in frames {
-            if let Some(frame_layout) = layout_sequence_frame(ctx, state, &frame) {
+        for (source, frame) in frames {
+            if let Some(mut frame_layout) = layout_sequence_frame(ctx, state, frame) {
+                frame_layout.source = source;
                 sequence_frames.push(frame_layout);
             }
         }
@@ -65,6 +67,7 @@ fn layout_sequence_frame(
     );
 
     Some(SequenceFrameLayout {
+        source: 0,
         kind: frame.kind,
         x: frame_x,
         y: frame_y,

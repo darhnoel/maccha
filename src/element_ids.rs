@@ -83,7 +83,7 @@ impl ElementMeta {
         // Only where `Graph::subgraphs` are the clusters (see `fill_clusters`).
         if !matches!(
             graph.kind,
-            DiagramKind::Sequence | DiagramKind::Timeline | DiagramKind::C4
+            DiagramKind::Sequence | DiagramKind::ZenUML | DiagramKind::Timeline | DiagramKind::C4
         ) {
             meta.fill_parents(graph);
         }
@@ -357,7 +357,7 @@ impl ElementIds {
     fn fill_clusters(&mut self, graph: &Graph) {
         let mut dedup = Dedup::default();
         match graph.kind {
-            DiagramKind::Sequence => {
+            DiagramKind::Sequence | DiagramKind::ZenUML => {
                 for frame in &graph.sequence_frames {
                     let title = frame
                         .sections

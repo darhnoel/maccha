@@ -90,6 +90,9 @@ pub struct SequenceLabel {
 
 #[derive(Debug, Clone)]
 pub struct SequenceFrameLayout {
+    /// Index of the frame in `Graph::sequence_frames` (the layout sorts
+    /// frames outermost first).
+    pub source: usize,
     pub kind: crate::ir::SequenceFrameKind,
     pub x: f32,
     pub y: f32,

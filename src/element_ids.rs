@@ -272,6 +272,12 @@ impl ElementIds {
         &self.clusters
     }
 
+    /// Every item ID of every group.
+    #[cfg(test)]
+    pub(crate) fn all_item_ids(&self) -> impl Iterator<Item = &str> {
+        self.items.values().flatten().map(String::as_str)
+    }
+
     #[cfg(test)]
     pub(crate) fn item_ids(&self, group: ItemGroup) -> &[String] {
         self.items.get(&group).map(Vec::as_slice).unwrap_or(&[])

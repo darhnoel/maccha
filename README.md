@@ -99,7 +99,8 @@ png = maccha.render_png("flowchart LR; A-->B", scale=2)  # bytes
 - **SVGs name their fonts but don't embed them.** A browser shows the text correctly only if the viewer has those fonts. PNG output always uses the fonts that were measured.
 - **Very dense flowcharts are slow.** One with 80 nodes and 320 edges takes about 46 s.
 - **Output can differ from mermaid.js.** Layouts are computed natively and aren't pixel copies.
-- **Diagrams can be styled with CSS.** Elements carry mermaid.js's class names and a stable ID, and `themeCSS` is supported. CSS changes colours and strokes, not the layout. See [CSS](docs/css.md).
+- **Diagrams can be styled with CSS.** Elements carry mermaid.js's class names, and `themeCSS` is supported. CSS changes colours and strokes, not the layout. See [CSS](docs/css.md).
+- **Every element can be found.** Each node, edge and cluster is a group with a stable ID from the diagram source, such as `data-mmdr-id="A->B"`. See [element IDs](docs/elements.md).
 
 More detail: [text pipeline](docs/text-pipeline.md) · [release process](docs/release.md) · [changelog](CHANGELOG.md).
 

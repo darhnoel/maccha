@@ -10,6 +10,8 @@ mod clusters;
 #[cfg(test)]
 mod dedicated_tests;
 mod edges;
+#[cfg(test)]
+mod fixture_tests;
 mod nodes;
 mod overlays;
 mod setup;

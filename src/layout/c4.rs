@@ -61,6 +61,9 @@ pub(super) fn compute_c4_layout(graph: &Graph, config: &LayoutConfig) -> Layout 
 
     let mut rels_out = layout_c4_rels(c4, conf, &shapes_out, fast_metrics);
     resolve_c4_rel_label_offsets(&mut rels_out, &shapes_out, conf);
+    for rel in &mut rels_out {
+        rel.index += graph.edges.len();
+    }
 
     let nodes = c4_shape_nodes(&shapes_out);
     let edges = c4_rel_edges(&rels_out);

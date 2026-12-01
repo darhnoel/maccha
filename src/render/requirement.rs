@@ -1,3 +1,4 @@
+use super::element::{ElementKind, ElementTag, ElementWriter, with_class};
 use super::paths::{EdgeLabelKind, LabelRect, edge_label_background_visible, points_to_path};
 use super::text::text_block_svg;
 use super::util::{TextAt, edge_dom_id, escape_xml, normalize_font_family, text_content_svg};
@@ -59,8 +60,23 @@ pub(super) fn render_requirement(layout: &Layout, theme: &Theme, config: &Layout
         ));
     }
 
+    let mut tags = ElementWriter::default();
+    let ids = &layout.elements.ids;
     for (edge_idx, edge) in layout.edges.iter().enumerate() {
-        push_requirement_edge(&mut svg, layout, edge_idx, edge, theme, config);
+        // The relation's line and its label, as one element.
+        tags.open(
+            &mut svg,
+            &ElementTag {
+                source: Some(ids.node(&edge.from)),
+                target: Some(ids.node(&edge.to)),
+                index: Some(edge_idx),
+                ..ElementTag::new(ElementKind::Edge, ids.edge(edge_idx))
+            },
+        );
+        let mut relation = String::new();
+        push_requirement_edge(&mut relation, layout, edge_idx, edge, theme, config);
+        svg.push_str(&with_class(&relation, &["path"], "relationshipLine"));
+        ElementWriter::close(&mut svg);
     }
 
     for node in layout.nodes.values() {
@@ -70,7 +86,15 @@ pub(super) fn render_requirement(layout: &Layout, theme: &Theme, config: &Layout
         if node.anchor_subgraph.is_some() {
             continue;
         }
+        tags.open(
+            &mut svg,
+            &ElementTag {
+                class: Some("node default"),
+                ..ElementTag::new(ElementKind::Node, ids.node(&node.id))
+            },
+        );
         push_requirement_node(&mut svg, node, theme, config, line_height, &render_line);
+        ElementWriter::close(&mut svg);
     }
 
     if has_padding {

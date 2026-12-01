@@ -1,3 +1,4 @@
+use super::element::{ElementKind, ElementTag, ElementWriter};
 use super::paths::points_to_path;
 use super::util::{TextAt, escape_xml, normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
@@ -191,6 +192,67 @@ fn architecture_icon_svg(icon_type: Option<&str>, w: f32, h: f32, fill: &str) ->
     }
 }
 
+/// Emits the edges, each in its element wrapper.
+fn push_architecture_edges(
+    svg: &mut String,
+    tags: &mut ElementWriter,
+    layout: &Layout,
+    theme: &Theme,
+    color_ids: &HashMap<String, usize>,
+) {
+    let meta = &layout.elements;
+    let default_marker_idx = color_ids.get(&theme.line_color).copied().unwrap_or(0);
+    svg.push_str("<g class=\"architecture-edges\">");
+    for (index, edge) in layout.edges.iter().enumerate() {
+        if edge.points.len() < 2 {
+            continue;
+        }
+        tags.open(
+            svg,
+            &ElementTag {
+                source: Some(meta.ids.node(&edge.from)),
+                target: Some(meta.ids.node(&edge.to)),
+                index: Some(index),
+                ..ElementTag::new(ElementKind::Edge, meta.ids.edge(index))
+            },
+        );
+        let stroke = edge
+            .override_style
+            .stroke
+            .as_ref()
+            .unwrap_or(&theme.line_color);
+        let stroke_width = edge.override_style.stroke_width.unwrap_or(3.0);
+        let marker_idx = color_ids.get(stroke).copied().unwrap_or(default_marker_idx);
+        let dash_attr = edge
+            .override_style
+            .dasharray
+            .as_ref()
+            .map(|dash| format!(" stroke-dasharray=\"{}\"", dash))
+            .unwrap_or_default();
+        let marker_start = if edge.arrow_start {
+            format!(" marker-start=\"url(#arrow-start-{marker_idx})\"")
+        } else {
+            String::new()
+        };
+        let marker_end = if edge.arrow_end {
+            format!(" marker-end=\"url(#arrow-{marker_idx})\"")
+        } else {
+            String::new()
+        };
+        svg.push_str(&format!(
+            "<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\"{}{}{} class=\"edge\" />",
+            points_to_path(&edge.points),
+            escape_xml(stroke),
+            stroke_width,
+            marker_start,
+            marker_end,
+            dash_attr,
+        ));
+        ElementWriter::close(svg);
+    }
+    svg.push_str("</g>");
+}
+
 pub(super) fn render_architecture(
     layout: &Layout,
     theme: &Theme,
@@ -228,54 +290,24 @@ pub(super) fn render_architecture(
             .unwrap_or(text)
     }
 
-    let default_marker_idx = color_ids.get(&theme.line_color).copied().unwrap_or(0);
     let mut svg = String::new();
+    let mut tags = ElementWriter::default();
+    let meta = &layout.elements;
 
-    svg.push_str("<g class=\"architecture-edges\">");
-    for edge in &layout.edges {
-        if edge.points.len() < 2 {
-            continue;
-        }
-        let stroke = edge
-            .override_style
-            .stroke
-            .as_ref()
-            .unwrap_or(&theme.line_color);
-        let stroke_width = edge.override_style.stroke_width.unwrap_or(3.0);
-        let marker_idx = color_ids.get(stroke).copied().unwrap_or(default_marker_idx);
-        let dash_attr = edge
-            .override_style
-            .dasharray
-            .as_ref()
-            .map(|dash| format!(" stroke-dasharray=\"{}\"", dash))
-            .unwrap_or_default();
-        let marker_start = if edge.arrow_start {
-            format!(" marker-start=\"url(#arrow-start-{marker_idx})\"")
-        } else {
-            String::new()
-        };
-        let marker_end = if edge.arrow_end {
-            format!(" marker-end=\"url(#arrow-{marker_idx})\"")
-        } else {
-            String::new()
-        };
-        svg.push_str(&format!(
-            "<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\"{}{}{} />",
-            points_to_path(&edge.points),
-            escape_xml(stroke),
-            stroke_width,
-            marker_start,
-            marker_end,
-            dash_attr,
-        ));
-    }
-    svg.push_str("</g>");
+    push_architecture_edges(&mut svg, &mut tags, layout, theme, color_ids);
 
     svg.push_str("<g class=\"architecture-services\">");
     for node in layout.nodes.values() {
         if node.hidden {
             continue;
         }
+        tags.open(
+            &mut svg,
+            &ElementTag {
+                parent: meta.node_parent(&node.id),
+                ..ElementTag::new(ElementKind::Node, meta.ids.node(&node.id))
+            },
+        );
         let is_junction = node.icon.as_deref() == Some("junction")
             || (node.shape == crate::ir::NodeShape::Circle
                 && node.label.lines.iter().all(|line| line.trim().is_empty()));
@@ -303,6 +335,7 @@ pub(super) fn render_architecture(
                 escape_xml(icon_fill)
             ));
             svg.push_str("</g>");
+            ElementWriter::close(&mut svg);
             continue;
         }
         svg.push_str(&format!(
@@ -327,11 +360,19 @@ pub(super) fn render_architecture(
             service_label_svg(node, &label_text, theme, config)
         ));
         svg.push_str("</g>");
+        ElementWriter::close(&mut svg);
     }
     svg.push_str("</g>");
 
     svg.push_str("<g class=\"architecture-groups\">");
     for subgraph in &layout.subgraphs {
+        tags.open(
+            &mut svg,
+            &ElementTag {
+                parent: meta.cluster_parent(subgraph.index),
+                ..ElementTag::new(ElementKind::Cluster, meta.ids.cluster(subgraph.index))
+            },
+        );
         let stroke = subgraph.style.stroke.as_deref().unwrap_or(GROUP_STROKE);
         let stroke_width = subgraph.style.stroke_width.unwrap_or(2.0);
         let dash_attr = subgraph
@@ -380,6 +421,7 @@ pub(super) fn render_architecture(
             escape_xml(&theme.primary_text_color),
             text_content_svg(first_line(&subgraph.label), &theme.font_family, TextAt { x: label_x, anchor: "start", font_size: theme.font_size, weight: NORMAL_WEIGHT })
         ));
+        ElementWriter::close(&mut svg);
     }
     svg.push_str("</g>");
 

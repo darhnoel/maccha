@@ -1,5 +1,7 @@
+use super::element::{ElementKind, ElementTag, ElementWriter, Tagger, with_class};
 use super::util::{TextAt, escape_xml, normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
+use crate::element_ids::ElementIds;
 use crate::layout::GitGraphLayout;
 use crate::text::measure::NORMAL_WEIGHT;
 use crate::theme::Theme;
@@ -8,27 +10,51 @@ pub(super) fn render_gitgraph(
     gitgraph: &GitGraphLayout,
     theme: &Theme,
     config: &LayoutConfig,
+    ids: &ElementIds,
 ) -> String {
     let gg = &config.gitgraph;
     let mut svg = String::new();
+    let mut tags = Tagger::new(ids);
     svg.push_str("<g>");
 
     if gg.show_branches {
-        push_gitgraph_branches(&mut svg, gitgraph, theme, gg);
+        push_gitgraph_branches(&mut svg, &mut tags, gitgraph, theme, gg);
     }
 
-    push_gitgraph_arrows(&mut svg, gitgraph, theme, gg);
+    push_gitgraph_arrows(&mut svg, &mut tags, gitgraph, theme, gg);
 
     svg.push_str("<g class=\"commit-bullets\">");
     for commit in &gitgraph.commits {
-        push_gitgraph_commit_bullet(&mut svg, commit, theme, gg);
+        let mut bullet = String::new();
+        push_gitgraph_commit_bullet(&mut bullet, commit, theme, gg);
+        let bullet = with_class(&bullet, &["circle"], "commit");
+        tags.wrap(
+            &mut svg,
+            ElementKind::Node,
+            ids.node(&commit.id),
+            None,
+            &bullet,
+        );
     }
     svg.push_str("</g>");
 
     svg.push_str("<g class=\"commit-labels\">");
     for commit in &gitgraph.commits {
-        push_gitgraph_commit_label(&mut svg, commit, theme, gg);
-        push_gitgraph_commit_tags(&mut svg, commit, theme, gg);
+        // The commit's second part: its label and tags, drawn after every bullet.
+        let mut label = String::new();
+        push_gitgraph_commit_label(&mut label, commit, theme, gg);
+        let label = with_class(&label, &["rect"], "commit-label-bkg");
+        let mut label = with_class(&label, &["text"], "commit-label");
+        push_gitgraph_commit_tags(&mut label, commit, theme, gg);
+        if !label.is_empty() {
+            tags.wrap(
+                &mut svg,
+                ElementKind::Node,
+                ids.node(&commit.id),
+                None,
+                &label,
+            );
+        }
     }
     svg.push_str("</g>");
 
@@ -39,6 +65,7 @@ pub(super) fn render_gitgraph(
 /// Emits each branch's guide line and its label chip.
 fn push_gitgraph_branches(
     svg: &mut String,
+    tags: &mut Tagger,
     gitgraph: &GitGraphLayout,
     theme: &Theme,
     gg: &crate::config::GitGraphConfig,
@@ -53,8 +80,10 @@ fn push_gitgraph_branches(
             }
             _ => (0.0, branch.pos, gitgraph.max_pos, branch.pos),
         };
+        // A branch is named by its Mermaid name: its line and label chip.
+        tags.open(svg, ElementKind::Cluster, &branch.name, None);
         svg.push_str(&format!(
-            "<line x1=\"{x1:.2}\" y1=\"{y1:.2}\" x2=\"{x2:.2}\" y2=\"{y2:.2}\" stroke=\"{}\" stroke-width=\"{}\" stroke-dasharray=\"{}\"/>",
+            "<line x1=\"{x1:.2}\" y1=\"{y1:.2}\" x2=\"{x2:.2}\" y2=\"{y2:.2}\" stroke=\"{}\" stroke-width=\"{}\" stroke-dasharray=\"{}\" class=\"branch\"/>",
             escape_xml(&theme.line_color),
             gg.branch_stroke_width,
             escape_xml(&gg.branch_dasharray)
@@ -66,7 +95,7 @@ fn push_gitgraph_branches(
         let label = &branch.label;
 
         svg.push_str(&format!(
-            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"{:.2}\" ry=\"{:.2}\" fill=\"{}\" stroke=\"none\"/>",
+            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"{:.2}\" ry=\"{:.2}\" fill=\"{}\" stroke=\"none\" class=\"branchLabelBkg\"/>",
             label.bg_x,
             label.bg_y,
             label.bg_width,
@@ -90,12 +119,14 @@ fn push_gitgraph_branches(
             gg.branch_label_line_height,
             text_color,
         ));
+        ElementWriter::close(svg);
     }
 }
 
 /// Emits the commit-to-commit arrows, when there are any.
 fn push_gitgraph_arrows(
     svg: &mut String,
+    tags: &mut Tagger,
     gitgraph: &GitGraphLayout,
     theme: &Theme,
     gg: &crate::config::GitGraphConfig,
@@ -105,12 +136,23 @@ fn push_gitgraph_arrows(
         for arrow in &gitgraph.arrows {
             let color_idx = arrow.color_index % theme.git_colors.len();
             let stroke = theme.git_colors[color_idx].as_str();
+            let ids = tags.ids;
+            tags.writer.open(
+                svg,
+                &ElementTag {
+                    source: Some(ids.node(&arrow.from)),
+                    target: Some(ids.node(&arrow.to)),
+                    index: Some(arrow.index),
+                    ..ElementTag::new(ElementKind::Edge, ids.edge(arrow.index))
+                },
+            );
             svg.push_str(&format!(
-                "<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" stroke-linecap=\"round\"/>",
+                "<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" stroke-linecap=\"round\" class=\"arrow\"/>",
                 escape_xml(&arrow.path),
                 escape_xml(stroke),
                 gg.arrow_stroke_width
             ));
+            ElementWriter::close(svg);
         }
         svg.push_str("</g>");
     }

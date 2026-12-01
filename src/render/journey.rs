@@ -1,5 +1,7 @@
+use super::element::{ElementKind, ElementWriter, Tagger, with_class};
 use super::text::{text_block_svg, text_line_svg};
 use crate::config::LayoutConfig;
+use crate::element_ids::ElementIds;
 use crate::layout::JourneyLayout;
 use crate::theme::Theme;
 use std::collections::HashMap;
@@ -8,11 +10,13 @@ pub(super) fn render_journey(
     layout: &JourneyLayout,
     theme: &Theme,
     config: &LayoutConfig,
+    ids: &ElementIds,
 ) -> String {
     let mut svg = String::new();
+    let mut tags = Tagger::new(ids);
 
     if let Some(ref title) = layout.title {
-        svg.push_str(&text_block_svg(
+        let text = text_block_svg(
             layout.width / 2.0,
             layout.title_y,
             title,
@@ -20,14 +24,20 @@ pub(super) fn render_journey(
             config,
             false,
             Some(theme.primary_text_color.as_str()),
-        ));
+        );
+        tags.wrap(&mut svg, ElementKind::Label, "title", None, &text);
     }
 
     let mut actor_colors: HashMap<String, String> = HashMap::new();
-    for actor in &layout.actors {
+    // mermaid.js numbers an actor's circles by its place in the legend.
+    let mut actor_numbers: HashMap<&str, usize> = HashMap::new();
+    for (number, actor) in layout.actors.iter().enumerate() {
         actor_colors.insert(actor.name.clone(), actor.color.clone());
+        actor_numbers.insert(actor.name.as_str(), number);
+        let id = ElementIds::legend(&actor.name);
+        tags.open(&mut svg, ElementKind::Label, &id, None);
         svg.push_str(&format!(
-            "<circle cx=\"{:.2}\" cy=\"{:.2}\" r=\"{:.2}\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1\"/>",
+            "<circle cx=\"{:.2}\" cy=\"{:.2}\" r=\"{:.2}\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1\" class=\"actor-{number}\"/>",
             actor.x,
             actor.y,
             actor.radius,
@@ -35,20 +45,24 @@ pub(super) fn render_journey(
             theme.line_color
         ));
         let label_x = actor.x + actor.radius + layout.actor_gap;
-        svg.push_str(&text_line_svg(
+        let name = text_line_svg(
             label_x,
             layout.actor_label_y,
             actor.name.as_str(),
             theme,
             theme.primary_text_color.as_str(),
             "start",
-        ));
+        );
+        svg.push_str(&with_class(&name, &["text"], "legend"));
+        ElementWriter::close(&mut svg);
     }
 
-    for section in &layout.sections {
+    for (index, section) in layout.sections.iter().enumerate() {
         let fill = section.color.as_str();
+        let id = tags.ids.cluster(index);
+        tags.open(&mut svg, ElementKind::Cluster, id, None);
         svg.push_str(&format!(
-            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"8\" ry=\"8\" fill=\"{}\" fill-opacity=\"0.18\" stroke=\"{}\" stroke-width=\"1\"/>",
+            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"8\" ry=\"8\" fill=\"{}\" fill-opacity=\"0.18\" stroke=\"{}\" stroke-width=\"1\" class=\"journey-section\"/>",
             section.x,
             section.y,
             section.width,
@@ -61,7 +75,7 @@ pub(super) fn render_journey(
         {
             let label_x = section.x + section.width / 2.0;
             let label_y = section.y + section.height / 2.0;
-            svg.push_str(&text_block_svg(
+            let title = text_block_svg(
                 label_x,
                 label_y,
                 &section.label,
@@ -69,13 +83,17 @@ pub(super) fn render_journey(
                 config,
                 false,
                 Some(theme.primary_text_color.as_str()),
-            ));
+            );
+            svg.push_str(&with_class(&title, &["text"], "journey-section"));
         }
+        ElementWriter::close(&mut svg);
     }
 
     for task in &layout.tasks {
+        let id = tags.ids.node(&task.id);
+        tags.open(&mut svg, ElementKind::Node, id, None);
         svg.push_str(&format!(
-            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"10\" ry=\"10\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1.2\"/>",
+            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"10\" ry=\"10\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1.2\" class=\"task\"/>",
             task.x,
             task.y,
             task.width,
@@ -85,7 +103,7 @@ pub(super) fn render_journey(
         ));
         let label_x = task.x + task.width / 2.0;
         let label_y = task.y + task.height / 2.0;
-        svg.push_str(&text_block_svg(
+        let label = text_block_svg(
             label_x,
             label_y,
             &task.label,
@@ -93,7 +111,8 @@ pub(super) fn render_journey(
             config,
             false,
             Some(theme.primary_text_color.as_str()),
-        ));
+        );
+        svg.push_str(&with_class(&label, &["text"], "task"));
 
         if let Some(score) = task.score {
             let score_x = task.x + layout.score_radius + theme.font_size * 0.2;
@@ -130,8 +149,12 @@ pub(super) fn render_journey(
                     let cx = start_x
                         + idx as f32 * (layout.actor_radius * 2.0 + layout.actor_gap)
                         + layout.actor_radius;
+                    let class = actor_numbers
+                        .get(actor.as_str())
+                        .map(|number| format!(" class=\"actor-{number}\""))
+                        .unwrap_or_default();
                     svg.push_str(&format!(
-                        "<circle cx=\"{:.2}\" cy=\"{:.2}\" r=\"{:.2}\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1\"/>",
+                        "<circle cx=\"{:.2}\" cy=\"{:.2}\" r=\"{:.2}\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1\"{class}/>",
                         cx,
                         actor_y,
                         layout.actor_radius,
@@ -141,6 +164,7 @@ pub(super) fn render_journey(
                 }
             }
         }
+        ElementWriter::close(&mut svg);
     }
 
     if let Some((x1, y, x2)) = layout.baseline {

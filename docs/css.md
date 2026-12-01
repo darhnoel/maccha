@@ -116,6 +116,34 @@ To select one element, use its ID attribute: `[data-mmdr-id="A"]` for node `A`, 
 | xychart | line wrapper `<g>` | `line-plot-1`, numbered the same way |
 | xychart | plot area `<g>` | `plot` |
 | xychart | title wrapper `<g>` | `chart-title` |
+| gantt | task bar `<rect>` (a `<polygon>` for a milestone) | `task` |
+| gantt | task label inside its bar `<text>` | `taskText` |
+| gantt | section band `<rect>` | `section` |
+| gantt | section title `<text>` | `sectionTitle` |
+| gantt | title `<text>` | `titleText` |
+| timeline | period wrapper `<g>` | `taskWrapper` |
+| timeline | event wrapper `<g>` | `eventWrapper` |
+| journey | task box `<rect>` | `task` |
+| journey | task label `<text>` | `task` |
+| journey | section box `<rect>` | `journey-section` |
+| journey | section title `<text>` | `journey-section` |
+| journey | actor `<circle>`, in the legend and on each task | `actor-0`, numbered by the actor's place in the legend, from 0 |
+| journey | legend `<text>` | `legend` |
+| gitgraph | commit `<circle>` | `commit` |
+| gitgraph | commit label `<text>` | `commit-label` |
+| gitgraph | commit label background `<rect>` | `commit-label-bkg` |
+| gitgraph | branch line `<line>` | `branch` |
+| gitgraph | branch label background `<rect>` | `branchLabelBkg` |
+| gitgraph | link between commits `<path>` | `arrow` |
+| gitgraph | group of all bullets, labels or links `<g>` | `commit-bullets`; `commit-labels`; `commit-arrows` |
+| c4 | shape `<g>` | `person-man` |
+| architecture | service `<g>` | `architecture-service` |
+| architecture | edge `<path>` | `edge` |
+| architecture | group of all edges, services or groups `<g>` | `architecture-edges`; `architecture-services`; `architecture-groups` |
+| requirement | root `<svg>` | `requirementDiagram` |
+| requirement | node wrapper `<g>` | `node default` |
+| requirement | relation `<path>` | `relationshipLine` |
+| requirement | relation label `<g>` | `edgeLabel` |
 | sankey | node `<g>` | `node` |
 | sankey | link `<g>` | `link` |
 | sankey | group of all nodes, links or labels `<g>` | `nodes`; `links`; `node-labels` |
@@ -132,4 +160,12 @@ To select one element, use its ID attribute: `[data-mmdr-id="A"]` for node `A`, 
 - **Packet:** `packetByte` (we draw no bit numbers) and `packetTitle`.
 - **Sequence diagrams:** `activation0` (numbered by nesting depth; one source only), `actor-man` (we draw actors as boxes), `sectionTitle`, and the `200` mermaid.js writes after `actor-line`. A `box` group has no class in mermaid.js. ZenUML is drawn as a sequence diagram and carries the same classes.
 - **Charts:** the groups mermaid.js nests charts in and we do not draw (`main`, `quadrants`, `data-points`, `labels`, `border`, `left-axis`, `bottom-axis`, `ticks`, `axis-line`, `background`). In an XY chart the class is on each bar's own group, so `.bar-plot-0 rect` selects the same bars as in mermaid.js.
+- **Gantt:** the numbered names (`section0`, `task1`, `taskText0`, `active0`, `done0`, `sectionTitle0`), `milestone`, the `width-…` tokens, `taskTextOutsideRight` (a label beside its bar has no class) and the axis groups (`grid`, `tick`, `today`, `domain`).
+- **Timeline:** `timeline-node`, `node-bkg`, `node-line-N`, `lineWrapper` and the `section-N` names; mermaid.js draws each card as a nested group we do not have.
+- **Journey:** `section-type-N` and `task-type-N`, the face (`face`, `mouth`) and `task-line`: we draw a score circle, not a face.
+- **Gitgraph:** the numbered names (`commit0`, `branch0`, `arrow0`, `label0`, `branch-label0`), the commit ID mermaid.js writes as a class, `commit-merge`, and the `branchLabel` and `label` groups we do not draw.
+- **C4:** mermaid.js writes one class, `person-man`, and only on a person; ours has been on every shape since before this page (existing classes stay).
+- **Architecture:** `node-bkg`, `background`, `arrow` and the text spans.
+- **Requirement:** `basic label-container`, `divider`, and the `edge-thickness-…` and `edge-pattern-…` names (the pattern depends on the relation type and one type is recorded).
+- **The error page** keeps its own `error-icon` and `error-text` and has no root class.
 - **Edges of kanban and packet** keep `edgePath` only; mermaid.js draws no edges there.

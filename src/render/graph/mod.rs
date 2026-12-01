@@ -7,6 +7,8 @@
 mod chart_tests;
 mod classes;
 mod clusters;
+#[cfg(test)]
+mod dedicated_tests;
 mod edges;
 mod nodes;
 mod overlays;
@@ -51,7 +53,7 @@ pub fn render_svg_with_dimensions(
     } = open_svg(layout, theme, config, dimensions);
 
     if let DiagramData::C4(ref c4) = layout.diagram {
-        svg.push_str(&render_c4(c4, config));
+        svg.push_str(&render_c4(c4, config, &layout.elements.ids));
         svg.push_str("</svg>");
         return svg;
     }

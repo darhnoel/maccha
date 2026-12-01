@@ -1,15 +1,19 @@
+use super::element::{ElementKind, ElementWriter, Tagger};
 use super::text::{
     text_block_svg, text_block_svg_with_font_size, text_block_svg_with_font_size_weight,
 };
 use crate::config::LayoutConfig;
+use crate::element_ids::{ElementIds, ItemGroup};
 use crate::theme::Theme;
 
 pub(super) fn render_timeline(
     layout: &crate::layout::TimelineLayout,
     theme: &Theme,
     config: &LayoutConfig,
+    ids: &ElementIds,
 ) -> String {
     let mut svg = String::new();
+    let mut tags = Tagger::new(ids);
 
     // Background
     svg.push_str(&format!(
@@ -19,7 +23,7 @@ pub(super) fn render_timeline(
 
     // Title
     if let Some(ref title) = layout.title {
-        svg.push_str(&text_block_svg(
+        let text = text_block_svg(
             layout.width / 2.0,
             layout.title_y,
             title,
@@ -27,10 +31,13 @@ pub(super) fn render_timeline(
             config,
             false,
             Some(theme.primary_text_color.as_str()),
-        ));
+        );
+        tags.wrap(&mut svg, ElementKind::Label, "title", None, &text);
     }
 
-    for section in &layout.sections {
+    for (index, section) in layout.sections.iter().enumerate() {
+        let id = tags.ids.cluster(index);
+        tags.open(&mut svg, ElementKind::Cluster, id, None);
         svg.push_str(&text_block_svg_with_font_size_weight(
             section.x + section.width / 2.0,
             section.y + section.height / 2.0,
@@ -43,6 +50,7 @@ pub(super) fn render_timeline(
             Some("bold"),
             false,
         ));
+        ElementWriter::close(&mut svg);
     }
 
     // Main timeline line
@@ -61,7 +69,12 @@ pub(super) fn render_timeline(
     ];
 
     // Events
+    // Every event text of every period, counted in source order.
+    let mut event_index = 0;
     for (i, event) in layout.events.iter().enumerate() {
+        // The period: its marker, connector, card and time.
+        let id = tags.ids.item(ItemGroup::TimelinePeriod, i);
+        tags.open(&mut svg, ElementKind::Node, id, Some("taskWrapper"));
         let color = colors[i % colors.len()];
         let vertical = layout.direction == crate::ir::Direction::TopDown;
         let center_x = event.x + event.width / 2.0;
@@ -118,6 +131,7 @@ pub(super) fn render_timeline(
             Some("bold"),
             true,
         ));
+        ElementWriter::close(&mut svg);
 
         // Event descriptions
         let time_extra = event.time.lines.len().saturating_sub(1) as f32
@@ -127,6 +141,9 @@ pub(super) fn render_timeline(
         let event_font_size = theme.font_size * 0.9;
         let event_line_height = event_font_size * config.label_line_height;
         for evt in &event.events {
+            let id = tags.ids.item(ItemGroup::TimelineEvent, event_index);
+            event_index += 1;
+            tags.open(&mut svg, ElementKind::Node, id, Some("eventWrapper"));
             svg.push_str(&text_block_svg_with_font_size(
                 text_x,
                 text_y,
@@ -138,6 +155,7 @@ pub(super) fn render_timeline(
                 Some(theme.primary_text_color.as_str()),
                 true,
             ));
+            ElementWriter::close(&mut svg);
             text_y += evt.lines.len() as f32 * event_line_height;
         }
     }

@@ -57,7 +57,7 @@ pub(super) fn layout_c4_rels(
     fast_metrics: bool,
 ) -> Vec<C4RelLayout> {
     let mut rels_out = Vec::new();
-    for rel in &c4.rels {
+    for (index, rel) in c4.rels.iter().enumerate() {
         let Some(from_shape) = shapes_out.iter().find(|s| s.id == rel.from) else {
             continue;
         };
@@ -103,6 +103,7 @@ pub(super) fn layout_c4_rels(
         });
         let waypoints = c4_route_around_shapes(start, end, &rel.from, &rel.to, shapes_out);
         rels_out.push(C4RelLayout {
+            index,
             kind: rel.kind,
             from: rel.from.clone(),
             to: rel.to.clone(),

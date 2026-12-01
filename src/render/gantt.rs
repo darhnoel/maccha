@@ -1,6 +1,8 @@
+use super::element::{ElementKind, ElementWriter, Tagger, with_class};
 use super::text::{text_block_svg, text_block_svg_with_font_size, text_line_svg_with_font_size};
 use super::util::{TextAt, escape_xml, normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
+use crate::element_ids::{ElementIds, ItemGroup};
 use crate::text::measure::NORMAL_WEIGHT;
 use crate::text::metrics;
 use crate::theme::{Theme, parse_color_to_hsl};
@@ -9,8 +11,10 @@ pub(super) fn render_gantt(
     layout: &crate::layout::GanttLayout,
     theme: &Theme,
     config: &LayoutConfig,
+    ids: &ElementIds,
 ) -> String {
     let mut svg = String::new();
+    let mut tags = Tagger::new(ids);
     let chart_left = layout.chart_x;
     let chart_right = layout.chart_x + layout.chart_width;
     let full_width = chart_right + layout.label_x;
@@ -20,7 +24,7 @@ pub(super) fn render_gantt(
 
     // Title
     if let Some(ref title) = layout.title {
-        svg.push_str(&text_block_svg(
+        let text = text_block_svg(
             layout.chart_x + layout.chart_width / 2.0,
             layout.title_y,
             title,
@@ -28,28 +32,37 @@ pub(super) fn render_gantt(
             config,
             false,
             Some(theme.primary_text_color.as_str()),
-        ));
+        );
+        let text = with_class(&text, &["text"], "titleText");
+        tags.wrap(&mut svg, ElementKind::Label, "title", None, &text);
     }
 
     push_gantt_grid(&mut svg, layout, theme, chart_left, chart_right);
 
     // Draw sections
     let task_font = theme.font_size * 0.85;
-    push_gantt_sections(&mut svg, layout, theme, config);
+    push_gantt_sections(&mut svg, &mut tags, layout, theme, config);
 
     push_gantt_row_lines(&mut svg, layout, full_width);
 
     // Draw tasks as bars
-    for task in &layout.tasks {
+    for (index, task) in layout.tasks.iter().enumerate() {
         let row_center = task.y + layout.row_height / 2.0;
+        let id = tags.ids.item(ItemGroup::GanttTask, index);
+        tags.open(&mut svg, ElementKind::Node, id, None);
+        // The bar (or milestone) and the label drawn inside it.
+        let mut shape = String::new();
         let label_rendered_inside =
-            push_gantt_task_shape(&mut svg, task, theme, row_center, bar_height, task_font);
+            push_gantt_task_shape(&mut shape, task, theme, row_center, bar_height, task_font);
+        let shape = with_class(&shape, &["rect", "polygon"], "task");
+        svg.push_str(&with_class(&shape, &["text"], "taskText"));
         // Task label
         if !label_rendered_inside {
             push_gantt_task_label(
                 &mut svg, task, layout, theme, config, row_center, bar_height, task_font,
             );
         }
+        ElementWriter::close(&mut svg);
     }
 
     svg
@@ -103,15 +116,18 @@ fn push_gantt_grid(
 /// Emits each section's background bands, colour tab and label.
 fn push_gantt_sections(
     svg: &mut String,
+    tags: &mut Tagger,
     layout: &crate::layout::GanttLayout,
     theme: &Theme,
     config: &LayoutConfig,
 ) {
     let section_font = theme.font_size * 0.9;
-    for section in &layout.sections {
+    for (index, section) in layout.sections.iter().enumerate() {
         let label_band_width = layout.chart_x;
+        let id = tags.ids.cluster(index);
+        tags.open(svg, ElementKind::Cluster, id, None);
         svg.push_str(&format!(
-            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"{}\" fill-opacity=\"0.22\" stroke=\"none\"/>",
+            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"{}\" fill-opacity=\"0.22\" stroke=\"none\" class=\"section\"/>",
             0.0,
             section.y,
             label_band_width,
@@ -119,7 +135,7 @@ fn push_gantt_sections(
             section.band_color
         ));
         svg.push_str(&format!(
-            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"{}\" fill-opacity=\"0.12\" stroke=\"none\"/>",
+            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"{}\" fill-opacity=\"0.12\" stroke=\"none\" class=\"section\"/>",
             layout.chart_x,
             section.y,
             layout.chart_width,
@@ -136,7 +152,7 @@ fn push_gantt_sections(
         ));
         let label_y = (section.y + layout.row_height * 0.55)
             .min(section.y + section.height - layout.row_height * 0.45);
-        svg.push_str(&text_block_svg_with_font_size(
+        let title = text_block_svg_with_font_size(
             layout.section_label_x,
             label_y,
             &section.label,
@@ -146,7 +162,9 @@ fn push_gantt_sections(
             "start",
             Some(theme.primary_text_color.as_str()),
             false,
-        ));
+        );
+        svg.push_str(&with_class(&title, &["text"], "sectionTitle"));
+        ElementWriter::close(svg);
     }
 }
 

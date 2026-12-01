@@ -3,7 +3,7 @@ use super::classes::marker_classes;
 use crate::config::LayoutConfig;
 use crate::layout::{DiagramData, Layout};
 use crate::render::architecture::render_architecture;
-use crate::render::element::with_class;
+use crate::render::element::{ElementKind, ElementTag, ElementWriter, with_class};
 use crate::render::error::{error_style_block, render_error};
 use crate::render::gantt::render_gantt;
 use crate::render::gitgraph::render_gitgraph;
@@ -29,6 +29,7 @@ pub(crate) fn root_class(kind: crate::ir::DiagramKind) -> Option<&'static str> {
         DiagramKind::State => Some("statediagram"),
         DiagramKind::Er => Some("erDiagram"),
         DiagramKind::Mindmap => Some("mindmapDiagram"),
+        DiagramKind::Requirement => Some("requirementDiagram"),
         _ => None,
     }
 }
@@ -268,7 +269,11 @@ pub(super) fn draw_dedicated_kind(
 ) -> bool {
     let ids = &layout.elements.ids;
     if let DiagramData::Error(ref error) = layout.diagram {
+        // The whole message is one decoration.
+        let mut tags = ElementWriter::default();
+        tags.open(svg, &ElementTag::new(ElementKind::Decoration, "error"));
         svg.push_str(&render_error(error, theme, config));
+        ElementWriter::close(svg);
         svg.push_str("</svg>");
         return true;
     }
@@ -310,7 +315,7 @@ pub(super) fn draw_dedicated_kind(
     }
 
     if let DiagramData::Gantt(ref gantt) = layout.diagram {
-        svg.push_str(&render_gantt(gantt, theme, config));
+        svg.push_str(&render_gantt(gantt, theme, config, ids));
         svg.push_str("</svg>");
         return true;
     }
@@ -322,19 +327,19 @@ pub(super) fn draw_dedicated_kind(
     }
 
     if let DiagramData::Timeline(ref timeline) = layout.diagram {
-        svg.push_str(&render_timeline(timeline, theme, config));
+        svg.push_str(&render_timeline(timeline, theme, config, ids));
         svg.push_str("</svg>");
         return true;
     }
 
     if let DiagramData::Journey(ref journey) = layout.diagram {
-        svg.push_str(&render_journey(journey, theme, config));
+        svg.push_str(&render_journey(journey, theme, config, ids));
         svg.push_str("</svg>");
         return true;
     }
 
     if let DiagramData::GitGraph(ref gitgraph) = layout.diagram {
-        svg.push_str(&render_gitgraph(gitgraph, theme, config));
+        svg.push_str(&render_gitgraph(gitgraph, theme, config, ids));
         svg.push_str("</svg>");
         return true;
     }

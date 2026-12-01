@@ -208,11 +208,15 @@ fn build_gitgraph_arrows(
     let (graph, gg) = (ctx.graph, ctx.gg);
     let mut arrows = Vec::new();
     let mut lanes = Vec::new();
+    // The index `ElementIds` gives each parent link, drawn or not.
+    let mut index = graph.edges.len() + graph.c4.rels.len();
     for commit in &graph.gitgraph.commits {
         if commit.parents.is_empty() {
             continue;
         }
         for parent in &commit.parents {
+            let link = index;
+            index += 1;
             if let (Some((p1x, p1y)), Some((p2x, p2y))) =
                 (commit_pos.get(parent), commit_pos.get(&commit.id))
             {
@@ -239,7 +243,13 @@ fn build_gitgraph_arrows(
                             .map(|v| v.1)
                             .unwrap_or(color_index);
                     }
-                    arrows.push(GitGraphArrowLayout { path, color_index });
+                    arrows.push(GitGraphArrowLayout {
+                        index: link,
+                        from: parent.clone(),
+                        to: commit.id.clone(),
+                        path,
+                        color_index,
+                    });
                 }
             }
         }

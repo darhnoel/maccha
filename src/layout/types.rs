@@ -287,6 +287,12 @@ pub struct GitGraphCommitLayout {
 
 #[derive(Debug, Clone)]
 pub struct GitGraphArrowLayout {
+    /// Index of this parent link among the diagram's edges: links are
+    /// counted in commit order, after `Graph::edges` and the C4 relations.
+    pub index: usize,
+    /// The parent commit's ID and the commit's own.
+    pub from: String,
+    pub to: String,
     pub path: String,
     pub color_index: usize,
 }
@@ -594,6 +600,9 @@ pub struct C4BoundaryLayout {
 
 #[derive(Debug, Clone)]
 pub struct C4RelLayout {
+    /// Index of the relation among the diagram's edges (`Graph::edges`,
+    /// then the C4 relations): the layout skips relations with a missing end.
+    pub index: usize,
     pub kind: crate::ir::C4RelKind,
     pub from: String,
     pub to: String,

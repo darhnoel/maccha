@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### CSS styling and addressable elements
+- Every drawn element is wrapped in a `<g>` with a stable ID taken from the diagram source: `data-mmdr-id="A"` for node `A`, `A->B` for an edge, plus `data-mmdr-kind`, and `data-mmdr-source`/`data-mmdr-target` on edges. All 23 diagram types.
+- Elements carry the class names mermaid.js 11.16 writes (`node default`, `cluster`, `edgeLabel`, `flowchart-link`, `messageText`, `pieCircle`, …) and flowchart nodes their `classDef` names. `docs/css.md` lists every class.
+- `themeCSS` is supported from the config file, Python `config=`, `Theme::theme_css` and `%%{init}%%` directives. It is written as a `<style>` block scoped to the diagram and applies to PNG output too. CSS from a directive is dropped when it could load a resource.
+- `classDef`, `style` and `linkStyle` outrank CSS, as in mermaid.js.
+- Mermaid 11 edge IDs are parsed: `A e1@--> B`.
+- SVG output changes for every diagram (the new groups, `class` and `style` attributes). Nothing drawn changes: PNG output is byte-identical when no CSS is given.
+
 ### Renamed to maccha
 - Renamed to maccha (from mermaidrs) before the first release; the CLI stays `mmdr`. The Rust crate is `maccha`, the Python package and import are `maccha`, the cfg flag is `maccha_api_check` and the test environment variables are `MACCHA_*`. Rendered output is unchanged.
 

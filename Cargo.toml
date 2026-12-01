@@ -89,6 +89,7 @@ criterion = { version = "0.8", optional = true, default-features = false, featur
 
 [dev-dependencies]
 usvg = "0.50.0"
+roxmltree = "0.21.1"
 icu_segmenter = { version = "2.4", default-features = false, features = ["compiled_data"] }
 
 # `maccha_api_check` is set only by the public-API nameability gate

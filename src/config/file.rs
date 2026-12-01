@@ -508,6 +508,8 @@ pub(super) struct TimelineConfigFile {
 #[serde(rename_all = "camelCase")]
 pub(super) struct ConfigFile {
     pub(super) theme: Option<String>,
+    #[serde(rename = "themeCSS")]
+    pub(super) theme_css: Option<String>,
     pub(super) theme_variables: Option<ThemeVariables>,
     pub(super) preferred_aspect_ratio: Option<NumberOrString>,
     pub(super) fast_text_metrics: Option<bool>,

@@ -1,11 +1,6 @@
 mod architecture;
 mod c4;
-#[allow(
-    dead_code,
-    reason = "written into the SVG by the themeCSS task that follows"
-)]
 mod css;
-#[allow(dead_code)] // the renderers adopt it kind by kind (M3a)
 mod element;
 mod er;
 mod error;
@@ -30,6 +25,7 @@ use crate::config::LayoutConfig;
 use crate::layout::{DiagramData, Layout};
 use crate::theme::Theme;
 use anyhow::Result;
+pub(crate) use css::{braces_balanced, directive_css_is_safe};
 pub use graph::render_svg_with_dimensions;
 #[cfg(feature = "png")]
 pub use png::write_output_png;

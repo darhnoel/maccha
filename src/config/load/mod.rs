@@ -83,6 +83,15 @@ fn config_from_json(contents: &str, cli_theme: Option<Theme>) -> anyhow::Result<
         apply_theme_variables(&mut config, vars);
     }
 
+    // A config file is written by whoever runs the renderer, so its CSS is
+    // trusted; it only has to be CSS a `<style>` block can hold.
+    if let Some(css) = parsed.theme_css.filter(|css| !css.trim().is_empty()) {
+        if !crate::render::braces_balanced(&css) {
+            anyhow::bail!("themeCSS has unbalanced braces");
+        }
+        config.theme.theme_css = Some(css);
+    }
+
     if let Some(ratio) = parsed
         .preferred_aspect_ratio
         .as_ref()

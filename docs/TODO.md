@@ -2,26 +2,14 @@
 
 Open work found along the way that is not in a milestone plan yet. Newest first.
 
-## CSS styling parity with mermaid.js
+## CSS: what is left
 
-*Found 2026-11-30.*
+*Found 2026-12-01, while adding class names and `themeCSS` (see `docs/css.md`).*
 
-**Verified today** with `mmdr -e svg` on a flowchart that uses `classDef`, `:::class` and `style`:
-
-- The diagram's own `classDef`, `class`, `:::class`, `style` and `linkStyle` are applied. They are written as inline attributes (`fill="#f96"`, `stroke-width="4"`), not as CSS classes.
-- The SVG has no `<style>` block. The only exception is the error page (`src/render/error.rs`).
-- Elements carry almost no CSS classes. Only `edgePath` appears; there is no `node`, `cluster`, `edgeLabel` or classDef name.
-- `themeCSS` (mermaid.js's config option for injecting custom CSS) is not supported. Nothing in `src/` reads it.
-
-**What mermaid.js does:** it writes the theme as a `<style>` block, puts classes on every element (`.node`, `.edgePath`, `.cluster`, `.label`, and user classDef names), and injects `themeCSS`. Page CSS such as `.node rect { fill: #222 }` and `themeCSS` therefore both restyle a diagram. Neither works on ours.
-
-**Plan:**
-
-1. **Class names on every element.** Add `node`, `edgePath`, `edgeLabel`, `cluster`, `label`, plus the user's classDef names. This goes into **M3a**, whose wrappers already touch every renderer (branch `m3a-ids`). Classes on the M3a wrapper `<g>` are enough for page CSS and for Codimate.
-2. **`themeCSS` support.** Emit the config's `themeCSS` into a `<style>` block in the SVG. Browsers apply it, and the PNG path mostly does too, since usvg supports common CSS selectors and properties.
-3. **Document the limit.** CSS that changes text size, font or padding does not re-layout: we measure text before CSS exists, whereas mermaid.js measures in a browser with the CSS applied. Colors, strokes, opacity and dashes are safe. Fonts and sizes go through `themeVariables` (`fontFamily`, `fontSize`), which do re-layout.
-
-**Gate:** this changes the bytes of every SVG, so it is a deliberate, reviewed snapshot change, never a bulk re-record. PNGs must stay pixel-identical when no CSS is given.
+- **Source styles do not outrank CSS everywhere.** `classDef`, `style` and `linkStyle` are marked `!important` on flowchart-family nodes, edges and clusters. They are not on ER entities, composite states, sequence messages, or the diagram types with a renderer of their own (requirement, C4, architecture, the charts). There a `themeCSS` rule can override a style written in the diagram.
+- **Class names left out.** Numbered names (`section-0`, `task1`, `commit0`), marker types and a few groups we do not draw. `docs/css.md` lists each under "Left out, and why".
+- **No warning when a directive's `themeCSS` is dropped.** It is dropped silently; a `RenderWarning` would tell the author why their CSS did nothing.
+- **Edge labels of C4 and requirement relations** are inside the edge's wrapper, not `edge_label` elements of their own.
 
 ## Python: free-threaded 3.14t wheels
 

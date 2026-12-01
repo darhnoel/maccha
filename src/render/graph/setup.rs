@@ -3,6 +3,7 @@ use super::classes::marker_classes;
 use crate::config::LayoutConfig;
 use crate::layout::{DiagramData, Layout};
 use crate::render::architecture::render_architecture;
+use crate::render::css::{scope_css, scope_token};
 use crate::render::element::{ElementKind, ElementTag, ElementWriter, with_class};
 use crate::render::error::{error_style_block, render_error};
 use crate::render::gantt::render_gantt;
@@ -19,6 +20,27 @@ use crate::render::xychart::render_xychart;
 use crate::render::{SvgDimensions, measure_svg_dimensions};
 use crate::theme::Theme;
 use std::collections::HashMap;
+
+/// The theme's CSS as `(scope class, <style> element)`: every selector
+/// scoped to this diagram by a class on the root. `None` when the theme has
+/// no CSS, or CSS whose braces do not balance (the config loader refuses
+/// that; a `Theme` built in code is not written rather than break the
+/// document's other styles).
+fn theme_style(theme: &Theme) -> Option<(String, String)> {
+    let css = theme
+        .theme_css
+        .as_deref()
+        .filter(|css| !css.trim().is_empty())?;
+    let scope = scope_token(css);
+    let scoped = scope_css(css, &scope)?;
+    // Text content: only the three markup characters need escaping, and
+    // quotes stay readable.
+    let text = scoped
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    Some((scope, format!("<style>{text}</style>")))
+}
 
 /// The class mermaid.js gives the root `<svg>` of a diagram of `kind`.
 pub(crate) fn root_class(kind: crate::ir::DiagramKind) -> Option<&'static str> {
@@ -129,10 +151,19 @@ pub(super) fn open_svg<'a>(
             style_attr.insert_str(quote, &background_style);
         }
     }
-    let class_attr = root_class(layout.kind)
-        .filter(|_| !matches!(layout.diagram, DiagramData::Error(_)))
-        .map(|class| format!(" class=\"{class}\""))
-        .unwrap_or_default();
+    // The error page keeps its own look: no root class and no theme CSS.
+    let is_error = matches!(layout.diagram, DiagramData::Error(_));
+    let theme_css = theme_style(theme).filter(|_| !is_error);
+    let root_classes: Vec<&str> = root_class(layout.kind)
+        .filter(|_| !is_error)
+        .into_iter()
+        .chain(theme_css.as_ref().map(|(scope, _)| scope.as_str()))
+        .collect();
+    let class_attr = if root_classes.is_empty() {
+        String::new()
+    } else {
+        format!(" class=\"{}\"", root_classes.join(" "))
+    };
     svg.push_str(&format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\"{} width=\"{width_attr}\"{} viewBox=\"{viewbox_x} {viewbox_y} {viewbox_width} {viewbox_height}\"{style_attr}{class_attr}>",
         if has_links {
@@ -146,6 +177,11 @@ pub(super) fn open_svg<'a>(
             format!(" height=\"{height_attr}\"")
         }
     ));
+
+    // First in the document, so it reads like a mermaid.js SVG.
+    if let Some((_, style)) = &theme_css {
+        svg.push_str(style);
+    }
 
     if matches!(layout.diagram, DiagramData::Error(_)) {
         svg.push_str(&error_style_block(theme));

@@ -1,10 +1,59 @@
-# CSS classes
+# CSS
 
-maccha writes the class names mermaid.js 11 writes, so CSS made for a mermaid.js diagram finds the same elements in a maccha diagram.
+A maccha SVG can be styled with CSS, in two ways:
 
-This page is the contract: the table lists every class maccha writes and the element that carries it. The renderers write what the table says.
+- **Your own stylesheet.** Elements carry the class names mermaid.js 11 writes (`node`, `cluster`, `edgeLabel`, `flowchart-link`, …), so CSS written for a mermaid.js diagram finds the same elements here.
+- **`themeCSS`.** CSS you pass to the renderer is written into the SVG as a `<style>` block, as in mermaid.js. It then travels with the file and also applies to PNG output.
 
-## Where the names come from
+This page is the contract for both: how CSS is passed and scoped, which styles win, and the table of every class maccha writes.
+
+## Passing CSS: `themeCSS`
+
+| From | How |
+|---|---|
+| Config file (`mmdr -c config.json`) | `{"themeCSS": ".node rect { fill: #222 }"}` |
+| Python | `render_svg(src, config={"themeCSS": ".node rect { fill: #222 }"})`, and the same for `render_png` |
+| Rust | `options.theme.theme_css = Some(css)` on `RenderOptions` |
+| The diagram itself | `%%{init: {"themeCSS": ".node rect { fill: #222 }"}}%%` |
+
+The CSS is the first child of the `<svg>`:
+
+```xml
+<svg … class="flowchart mmdr-css-1a2b3c4d"><style>.mmdr-css-1a2b3c4d .node rect { fill: #222 }</style>…
+```
+
+**It is scoped to the diagram.** Every selector gets the prefix `.mmdr-css-<hash> `, and the root `<svg>` carries that class. Two diagrams inlined in one HTML page do not style each other, and the page's own elements are not touched. The hash is taken from the CSS text, so the same CSS always gives the same output. `@media`, `@supports`, `@container` and `@layer` blocks are scoped inside; `@keyframes` and other at-rules are copied as they are. Write selectors relative to the diagram: `.node rect`, not `svg .node rect`.
+
+**CSS in a diagram's `%%{init}%%` directive is checked.** The diagram source may come from someone other than the person running the renderer, so its CSS is used only when it cannot load anything or break out of the `<style>` element. It is dropped, and the diagram renders without it, when it contains any of: `<`, `>`, a backslash, `url(`, `src(`, `image(`, `image-set(`, `@import`, `@font-face`, `@namespace`, or unbalanced braces. (So the child combinator `a > b` is not available there; use the descendant form `a b`.) CSS from a config file, Python or Rust is yours and is not restricted, except that unbalanced braces are an error. A directive's CSS replaces the configured CSS.
+
+## Which style wins
+
+From weakest to strongest:
+
+1. **The theme.** Colours are written as attributes (`fill="#ECECFF"`), which any CSS rule outranks.
+2. **CSS**, yours or `themeCSS`.
+3. **Styles written in the diagram** (`classDef`, `style`, `linkStyle`); see below.
+
+## Styles written in the diagram win
+
+A colour or stroke set in the diagram source with `classDef`, `class`, `:::`, `style` or `linkStyle` outranks any stylesheet, as it does in mermaid.js. The element carries the value twice: as the usual attribute, and in a `style` attribute marked `!important`:
+
+```xml
+<rect … fill="#f96" stroke="#333" class="basic label-container" style="fill:#f96 !important;stroke:#333 !important"/>
+```
+
+Only the properties the source set are listed. Theme colours are never marked, so a stylesheet can change them.
+
+This applies to the node shape, the node label, the edge path with its arrowheads, the edge label and the cluster frame and title of flowchart, class, block, kanban, mindmap and packet diagrams, and to nodes and edges of state diagrams. It does not yet apply to ER entities, to composite states, or to the diagram types with a renderer of their own (requirement, C4, architecture and the charts): there a stylesheet rule can override a style written in the source.
+
+## What CSS cannot do
+
+- **It does not change the layout.** Text is measured before any CSS exists, so `font-size`, `font-family`, `padding` or `stroke-width` in CSS change how things are drawn, not how much room they get. Set fonts and sizes with `themeVariables` (`fontFamily`, `fontSize`), which do re-layout.
+- **Text colour is `fill`, not `color`.** Labels are SVG `<text>`: write `.nodeLabel { fill: #fff }`.
+- **PNG output supports less CSS than a browser.** Class, type, attribute and descendant selectors and the common paint properties work. `:hover`, `:not()` and animations do not; a rule the PNG renderer cannot read is skipped and the rest still applies.
+- **The error page** is not styled.
+
+## Where the class names come from
 
 `tests/css/mermaid-11.16.0-classes.txt` records what mermaid.js 11.16.0 (driven by mermaid-cli 11.12.0) writes for the sources in `tests/css/mermaid/`. The file is named after the library version. Regenerate it with:
 
@@ -24,18 +73,6 @@ python3 scripts/mermaid_classes.py --mmdc node_modules/.bin/mmdc
 For any diagram type, every drawn element can also be selected without a mermaid.js class: `[data-mmdr-kind="node"]`, `"edge"`, `"edge_label"`, `"cluster"`, `"label"`.
 
 To select one element, use its ID attribute: `[data-mmdr-id="A"]` for node `A`, `[data-mmdr-id="A->B"]` for the edge from `A` to `B`. Do not use `#id` selectors: the `id` attribute escapes characters as `.HH`, which CSS reads as a class.
-
-## Styles written in the diagram win
-
-A colour or stroke set in the diagram source with `classDef`, `class`, `:::`, `style` or `linkStyle` outranks any stylesheet, as it does in mermaid.js. The element carries the value twice: as the usual attribute, and in a `style` attribute marked `!important`:
-
-```xml
-<rect … fill="#f96" stroke="#333" class="basic label-container" style="fill:#f96 !important;stroke:#333 !important"/>
-```
-
-Only the properties the source set are listed. Theme colours are never marked, so a stylesheet can change them.
-
-This applies to the node shape, the node label, the edge path with its arrowheads, the edge label and the cluster frame and title of flowchart, class, block, kanban, mindmap and packet diagrams, and to nodes and edges of state diagrams. It does not yet apply to ER entities, to composite states, or to the diagram types with a renderer of their own (requirement, C4, architecture and the charts): there a stylesheet rule can override a style written in the source.
 
 ## Classes
 

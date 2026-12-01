@@ -76,6 +76,11 @@ pub struct Theme {
     pub pie_outer_stroke_width: f32,
     pub pie_outer_stroke_color: String,
     pub pie_opacity: f32,
+    /// CSS written into the SVG as a `<style>` block, scoped to the diagram
+    /// (the `themeCSS` of mermaid.js). The presets have none. See
+    /// `docs/css.md`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme_css: Option<String>,
 }
 
 impl Theme {
@@ -126,6 +131,7 @@ impl Theme {
             pie_outer_stroke_width: 2.0,
             pie_outer_stroke_color: "#000000".to_string(),
             pie_opacity: 0.7,
+            theme_css: None,
         }
     }
 
@@ -176,6 +182,7 @@ impl Theme {
             pie_outer_stroke_width: 1.6,
             pie_outer_stroke_color: "#CBD5E1".to_string(),
             pie_opacity: 0.85,
+            theme_css: None,
         }
     }
 
@@ -258,6 +265,7 @@ impl Theme {
             pie_outer_stroke_width: 2.0,
             pie_outer_stroke_color: "#000000".to_string(),
             pie_opacity: 0.7,
+            theme_css: None,
         }
     }
 
@@ -334,6 +342,7 @@ impl Theme {
             pie_outer_stroke_width: 2.0,
             pie_outer_stroke_color: "#000000".to_string(),
             pie_opacity: 0.7,
+            theme_css: None,
         }
     }
 
@@ -413,6 +422,7 @@ impl Theme {
             pie_outer_stroke_width: 2.0,
             pie_outer_stroke_color: "#000000".to_string(),
             pie_opacity: 0.7,
+            theme_css: None,
         }
     }
 

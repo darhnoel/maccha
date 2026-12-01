@@ -176,6 +176,7 @@ fn merge_corpus_covers_every_read_key() {
         tops,
         BTreeSet::from([
             "theme",
+            "themeCSS",
             "themeVariables",
             "preferredAspectRatio",
             "pie",

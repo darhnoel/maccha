@@ -265,3 +265,16 @@ def test_fonts_reuse_builds_the_font_set_once(tmp_path):
     assert native._debug_fontset_builds() == before + 4
     render_svg(src, fonts=Fonts(data=[b"not a font"]))
     assert native._debug_fontset_builds() == before + 4
+
+
+def test_theme_css_reaches_svg_and_png():
+    src = "flowchart LR\n  A[a] --> B[b]\n"
+    css = ".node rect{fill:#000000}"
+    plain = render_svg(src)
+    styled = render_svg(src, config={"themeCSS": css})
+    assert "<style" not in plain
+    assert "<style>" in styled
+    assert ".node rect{fill:#000000}</style>" in styled
+    assert render_png(src, config={"themeCSS": css}) != render_png(src)
+    with pytest.raises(ValueError, match="unbalanced braces"):
+        render_svg(src, config={"themeCSS": ".a{"})

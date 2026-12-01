@@ -195,7 +195,7 @@ fn corpus_covers_every_config_file_field() {
     let (_, coverage) = corpus::build();
     assert_eq!(
         structs["ConfigFile"].fields.len(),
-        12,
+        13,
         "ConfigFile field count changed; check the generator"
     );
     let reached: BTreeSet<&str> = std::iter::once("ConfigFile")

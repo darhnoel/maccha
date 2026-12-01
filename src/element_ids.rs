@@ -13,11 +13,6 @@
 //!   explicit ID is ignored, as mermaid.js does.
 //! - A cluster's ID is the subgraph ID, or its title, with `#n` for duplicates.
 
-#![allow(
-    dead_code,
-    reason = "consumed by the renderers in the element-wrapper tasks that follow"
-)]
-
 use crate::ir::{DiagramKind, Graph, SequenceFrameKind};
 use std::collections::{HashMap, HashSet};
 
@@ -262,18 +257,22 @@ impl ElementIds {
         format!("{id}/legend")
     }
 
+    #[cfg(test)]
     pub(crate) fn node_ids(&self) -> impl Iterator<Item = &str> {
         self.nodes.values().map(String::as_str)
     }
 
+    #[cfg(test)]
     pub(crate) fn edge_ids(&self) -> &[String] {
         &self.edges
     }
 
+    #[cfg(test)]
     pub(crate) fn cluster_ids(&self) -> &[String] {
         &self.clusters
     }
 
+    #[cfg(test)]
     pub(crate) fn item_ids(&self, group: ItemGroup) -> &[String] {
         self.items.get(&group).map(Vec::as_slice).unwrap_or(&[])
     }

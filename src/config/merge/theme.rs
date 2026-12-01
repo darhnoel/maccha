@@ -7,7 +7,24 @@ pub(super) fn merge_theme(config: &mut Config, init: &serde_json::Value) {
     if let Some(theme_name) = init.get("theme").and_then(|v| v.as_str())
         && let Some(theme) = crate::theme::Theme::from_name(theme_name)
     {
+        // A preset replaces the colours, not the configured CSS.
+        let theme_css = config.theme.theme_css.take();
         config.theme = theme;
+        config.theme.theme_css = theme_css;
+    }
+}
+
+/// Apply the `themeCSS` of an init directive. A directive is part of the
+/// diagram source, which may come from someone other than whoever runs the
+/// renderer: its CSS replaces the configured CSS only when it can neither
+/// close the `<style>` element nor load a resource. Otherwise it is dropped
+/// and the configured CSS stays.
+pub(super) fn merge_theme_css(config: &mut Config, init: &serde_json::Value) {
+    if let Some(css) = init.get("themeCSS").and_then(|v| v.as_str())
+        && !css.trim().is_empty()
+        && crate::render::directive_css_is_safe(css)
+    {
+        config.theme.theme_css = Some(css.to_string());
     }
 }
 

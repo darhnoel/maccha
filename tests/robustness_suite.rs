@@ -32,8 +32,15 @@ fn edge(from: &str, to: &str) -> Edge {
 }
 
 fn has_non_finite_numeric_attribute(svg: &str) -> bool {
-    svg.split('"').skip(1).step_by(2).any(|attr_value| {
-        attr_value
+    let chunks: Vec<&str> = svg.split('"').collect();
+    (1..chunks.len()).step_by(2).any(|i| {
+        // Element IDs are text taken from the source (a slice labelled `nan`),
+        // not numbers.
+        let name = chunks[i - 1].rsplit(' ').next().unwrap_or("");
+        if name == "id=" || name.starts_with("data-mmdr-") {
+            return false;
+        }
+        chunks[i]
             .split(|ch: char| !(ch.is_ascii_alphanumeric() || matches!(ch, '+' | '-' | '.')))
             .any(|token| {
                 matches!(
@@ -42,6 +49,17 @@ fn has_non_finite_numeric_attribute(svg: &str) -> bool {
                 )
             })
     })
+}
+
+#[test]
+fn non_finite_check_reads_numbers_and_skips_element_ids() {
+    assert!(has_non_finite_numeric_attribute(r#"<rect x="NaN"/>"#));
+    assert!(has_non_finite_numeric_attribute(
+        r#"<g id="a" data-mmdr-id="a"><rect x="1" y="inf"/></g>"#
+    ));
+    assert!(!has_non_finite_numeric_attribute(
+        r#"<g id="mmdr-node-nan" data-mmdr-id="nan" data-mmdr-kind="node" data-mmdr-parent="inf"><rect x="1"/></g>"#
+    ));
 }
 
 fn graph_with_malformed_public_ir(kind: DiagramKind) -> Graph {

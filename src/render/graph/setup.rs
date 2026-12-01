@@ -266,6 +266,7 @@ pub(super) fn draw_dedicated_kind(
     config: &LayoutConfig,
     color_ids: &HashMap<String, usize>,
 ) -> bool {
+    let ids = &layout.elements.ids;
     if let DiagramData::Error(ref error) = layout.diagram {
         svg.push_str(&render_error(error, theme, config));
         svg.push_str("</svg>");
@@ -273,7 +274,7 @@ pub(super) fn draw_dedicated_kind(
     }
 
     if let DiagramData::Sankey(ref sankey) = layout.diagram {
-        svg.push_str(&render_sankey(sankey, theme, config));
+        svg.push_str(&render_sankey(sankey, theme, config, ids));
         svg.push_str("</svg>");
         return true;
     }
@@ -285,7 +286,7 @@ pub(super) fn draw_dedicated_kind(
     }
 
     if layout.kind == crate::ir::DiagramKind::Radar {
-        svg.push_str(&render_radar(layout, theme, config));
+        svg.push_str(&render_radar(layout, theme, config, ids));
         svg.push_str("</svg>");
         return true;
     }
@@ -297,13 +298,13 @@ pub(super) fn draw_dedicated_kind(
     }
 
     if let DiagramData::Pie(ref pie) = layout.diagram {
-        svg.push_str(&render_pie(pie, theme, config));
+        svg.push_str(&render_pie(pie, theme, config, ids));
         svg.push_str("</svg>");
         return true;
     }
 
     if let DiagramData::Quadrant(ref quadrant) = layout.diagram {
-        svg.push_str(&render_quadrant(quadrant, theme, config));
+        svg.push_str(&render_quadrant(quadrant, theme, config, ids));
         svg.push_str("</svg>");
         return true;
     }
@@ -315,7 +316,7 @@ pub(super) fn draw_dedicated_kind(
     }
 
     if let DiagramData::XYChart(ref xychart) = layout.diagram {
-        svg.push_str(&render_xychart(xychart, theme, config));
+        svg.push_str(&render_xychart(xychart, theme, config, ids));
         svg.push_str("</svg>");
         return true;
     }

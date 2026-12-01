@@ -156,6 +156,8 @@ pub struct SequenceNumberLayout {
 
 #[derive(Debug, Clone)]
 pub struct PieSliceLayout {
+    /// Index of the slice in `Graph::pie_slices` (the layout sorts by value).
+    pub source: usize,
     pub label: TextBlock,
     pub value: f32,
     pub start_angle: f32,
@@ -195,6 +197,8 @@ pub struct SankeyNodeLayout {
 
 #[derive(Debug, Clone)]
 pub struct SankeyLinkLayout {
+    /// Index of the flow in `Graph::edges`.
+    pub index: usize,
     pub source: String,
     pub target: String,
     pub value: f32,
@@ -321,6 +325,9 @@ pub struct ErrorLayout {
 
 #[derive(Debug, Clone)]
 pub struct XYChartBarLayout {
+    /// Index of the bar's series among all series, and of the bar in it.
+    pub series: usize,
+    pub index: usize,
     pub x: f32,
     pub y: f32,
     pub width: f32,
@@ -331,6 +338,11 @@ pub struct XYChartBarLayout {
 
 #[derive(Debug, Clone)]
 pub struct XYChartLineLayout {
+    /// Index of the line's series among all series.
+    pub series: usize,
+    /// `indices[i]` is the x position of `points[i]` (non-finite values are
+    /// left out).
+    pub indices: Vec<usize>,
     pub points: Vec<(f32, f32)>,
     pub color: String,
 }

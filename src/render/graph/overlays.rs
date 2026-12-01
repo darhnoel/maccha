@@ -52,12 +52,12 @@ pub(super) fn draw_sequence_overlays(
             &ElementTag::new(ElementKind::Cluster, ids.cluster(frame.source)),
         );
         svg.push_str(&format!(
-            "<rect class=\"loopLine\" x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"2.0\" stroke-dasharray=\"2 2\"/>",
+            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"2.0\" stroke-dasharray=\"2 2\" class=\"loopLine\"/>",
             frame.x, frame.y, frame.width, frame.height, stroke
         ));
         for divider_y in &frame.dividers {
             svg.push_str(&format!(
-                "<line class=\"loopLine\" x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"2.0\" stroke-dasharray=\"3 3\"/>",
+                "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"2.0\" stroke-dasharray=\"3 3\" class=\"loopLine\"/>",
                 frame.x,
                 divider_y,
                 frame.x + frame.width,
@@ -70,7 +70,7 @@ pub(super) fn draw_sequence_overlays(
         let notch_y = box_y + box_h;
         let mid_y = box_y + box_h * 0.65;
         svg.push_str(&format!(
-            "<polygon class=\"labelBox\" points=\"{box_x:.2},{box_y:.2} {end_x:.2},{box_y:.2} {end_x:.2},{mid_y:.2} {notch_x:.2},{notch_y:.2} {box_x:.2},{notch_y:.2}\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1.1\"/>",
+            "<polygon points=\"{box_x:.2},{box_y:.2} {end_x:.2},{box_y:.2} {end_x:.2},{mid_y:.2} {notch_x:.2},{notch_y:.2} {box_x:.2},{notch_y:.2}\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1.1\" class=\"labelBox\"/>",
             theme.primary_color,
             stroke,
             end_x = box_x + box_w,
@@ -101,7 +101,7 @@ pub(super) fn draw_sequence_overlays(
             &ElementTag::new(ElementKind::Node, ids.node(&lifeline.id)),
         );
         svg.push_str(&format!(
-            "<line class=\"actor-line\" x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"0.5\"/>",
+            "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"0.5\" class=\"actor-line\"/>",
             lifeline.x,
             lifeline.y1,
             lifeline.x,
@@ -146,7 +146,7 @@ pub(super) fn draw_sequence_overlays(
         let fold_x = x2 - fold;
         let fold_y = y + fold;
         svg.push_str(&format!(
-            "<path class=\"note\" d=\"M {x:.2} {y:.2} L {fold_x:.2} {y:.2} L {x2:.2} {fold_y:.2} L {x2:.2} {y2:.2} L {x:.2} {y2:.2} Z\" fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"1.1\"/>"
+            "<path d=\"M {x:.2} {y:.2} L {fold_x:.2} {y:.2} L {x2:.2} {fold_y:.2} L {x2:.2} {y2:.2} L {x:.2} {y2:.2} Z\" fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"1.1\" class=\"note\"/>"
         ));
         svg.push_str(&format!(
             "<polyline points=\"{fold_x:.2},{y:.2} {fold_x:.2},{fold_y:.2} {x2:.2},{fold_y:.2}\" fill=\"none\" stroke=\"{stroke}\" stroke-width=\"1.0\"/>"
@@ -179,7 +179,13 @@ pub(super) fn draw_state_notes(
     if let DiagramData::Graph { state_notes } = &layout.diagram {
         for (index, note) in state_notes.iter().enumerate() {
             let id = layout.elements.ids.item(ItemGroup::StateNote, index);
-            tags.open(svg, &ElementTag::new(ElementKind::Label, id));
+            tags.open(
+                svg,
+                &ElementTag {
+                    class: Some("node statediagram-note"),
+                    ..ElementTag::new(ElementKind::Label, id)
+                },
+            );
             let fill = theme.sequence_note_fill.as_str();
             let stroke = theme.sequence_note_border.as_str();
             let fold = (theme.font_size * 0.8)

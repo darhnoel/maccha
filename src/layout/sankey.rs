@@ -732,6 +732,7 @@ fn build_sankey_links(
             },
         });
         sankey_links.push(SankeyLinkLayout {
+            index: edge_idx,
             source: from_id,
             target: to_id,
             value: edge.value,

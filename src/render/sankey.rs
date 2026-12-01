@@ -1,5 +1,7 @@
+use super::element::{ElementKind, ElementTag, ElementWriter, Tagger};
 use super::util::{TextAt, escape_xml, text_content_svg};
 use crate::config::LayoutConfig;
+use crate::element_ids::ElementIds;
 use crate::layout::SankeyLayout;
 use crate::text::extent::{line_ink, line_vertical_extent};
 use crate::text::measure::{NORMAL_WEIGHT, measure_line};
@@ -77,27 +79,39 @@ pub(super) fn render_sankey(
     layout: &SankeyLayout,
     theme: &Theme,
     _config: &LayoutConfig,
+    ids: &ElementIds,
 ) -> String {
     let mut svg = String::new();
+    let mut tags = Tagger::new(ids);
     let max_rank = layout.nodes.iter().map(|node| node.rank).max().unwrap_or(0);
     let label_font_size = LABEL_FONT_SIZE;
 
-    push_sankey_nodes(&mut svg, layout);
+    push_sankey_nodes(&mut svg, &mut tags, layout);
 
     let plan = plan_sankey_labels(layout, theme, max_rank, label_font_size);
 
-    push_sankey_node_labels(&mut svg, layout, theme, &plan, max_rank, label_font_size);
+    push_sankey_node_labels(
+        &mut svg,
+        &mut tags,
+        layout,
+        theme,
+        &plan,
+        max_rank,
+        label_font_size,
+    );
 
-    push_sankey_links(&mut svg, layout);
+    push_sankey_links(&mut svg, &mut tags, layout);
 
     svg
 }
 
 /// Emits the node rectangles.
-fn push_sankey_nodes(svg: &mut String, layout: &SankeyLayout) {
+fn push_sankey_nodes(svg: &mut String, tags: &mut Tagger, layout: &SankeyLayout) {
     svg.push_str("<g class=\"nodes\">");
     for (idx, node) in layout.nodes.iter().enumerate() {
         let node_id = idx + 1;
+        let id = tags.ids.node(&node.id);
+        tags.open(svg, ElementKind::Node, id, None);
         svg.push_str(&format!(
             "<g class=\"node\" id=\"node-{node_id}\" transform=\"translate({:.3},{:.3})\" x=\"{:.3}\" y=\"{:.3}\">",
             node.x, node.y, node.x, node.y
@@ -109,6 +123,7 @@ fn push_sankey_nodes(svg: &mut String, layout: &SankeyLayout) {
             escape_xml(&node.color)
         ));
         svg.push_str("</g>");
+        ElementWriter::close(svg);
     }
     svg.push_str("</g>");
 }
@@ -260,6 +275,7 @@ fn stack_sankey_labels(
 /// Emits the node labels, each with its value line below.
 fn push_sankey_node_labels(
     svg: &mut String,
+    tags: &mut Tagger,
     layout: &SankeyLayout,
     theme: &Theme,
     plan: &SankeyLabelPlan,
@@ -331,17 +347,31 @@ fn push_sankey_node_labels(
         let value = format_sankey_value(node.total);
         let value_em = value_offsets[idx];
         let first_y = y - label_font_size * 0.4;
+        // The node's second part: its label, drawn after every box.
+        let id = tags.ids.node(&node.id);
+        tags.open(svg, ElementKind::Node, id, None);
         svg.push_str(&format!(
             "<text x=\"{x:.2}\" y=\"{first_y:.2}\" dy=\"0em\" text-anchor=\"{text_anchor}\" font-size=\"{label_font_size:.1}\"><tspan x=\"{x:.2}\" dy=\"0em\">{label}</tspan><tspan x=\"{x:.2}\" dy=\"{value_em}em\">{value}</tspan></text>"
         ));
+        ElementWriter::close(svg);
     }
     svg.push_str("</g>");
 }
 
 /// Emits the gradient-filled link paths.
-fn push_sankey_links(svg: &mut String, layout: &SankeyLayout) {
+fn push_sankey_links(svg: &mut String, tags: &mut Tagger, layout: &SankeyLayout) {
     svg.push_str("<g class=\"links\" fill=\"none\" stroke-opacity=\"0.5\">");
     for link in &layout.links {
+        let ids = tags.ids;
+        tags.writer.open(
+            svg,
+            &ElementTag {
+                source: Some(ids.node(&link.source)),
+                target: Some(ids.node(&link.target)),
+                index: Some(link.index),
+                ..ElementTag::new(ElementKind::Edge, ids.edge(link.index))
+            },
+        );
         let mid_x = (link.start.0 + link.end.0) / 2.0;
         let gradient_id = escape_xml(&link.gradient_id);
         svg.push_str("<g class=\"link\" style=\"mix-blend-mode: multiply;\">");
@@ -372,6 +402,7 @@ fn push_sankey_links(svg: &mut String, layout: &SankeyLayout) {
             link.thickness
         ));
         svg.push_str("</g>");
+        ElementWriter::close(svg);
     }
     svg.push_str("</g>");
 }

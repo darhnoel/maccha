@@ -161,12 +161,12 @@ gantt2	text	taskText taskText1  critText1 width-35.96875
 gantt2	text	taskText taskText2  width-24.3125
 gantt2	text	taskTextOutsideRight taskTextOutside1  milestoneText width-46.921875
 gantt2	text	titleText
-gitgraph	circle	commit 4-498a4ec commit0
+gitgraph	circle	commit 4-d420ef2 commit0
 gitgraph	circle	commit C0 commit0
 gitgraph	circle	commit C1 commit0
 gitgraph	circle	commit F1 commit1
 gitgraph	circle	commit F2 commit1
-gitgraph	circle	commit commit-merge 4-498a4ec commit0
+gitgraph	circle	commit commit-merge 4-d420ef2 commit0
 gitgraph	g	branchLabel
 gitgraph	g	commit-arrows
 gitgraph	g	commit-bullets
@@ -312,6 +312,17 @@ radar	rect	radarLegendBox-1
 radar	text	radarAxisLabel
 radar	text	radarLegendText
 radar	text	radarTitle
+radar2	circle	radarGraticule
+radar2	line	radarAxisLine
+radar2	path	radarCurve-0
+radar2	path	radarCurve-1
+radar2	path	radarCurve-2
+radar2	rect	radarLegendBox-0
+radar2	rect	radarLegendBox-1
+radar2	rect	radarLegendBox-2
+radar2	text	radarAxisLabel
+radar2	text	radarLegendText
+radar2	text	radarTitle
 requirement	div	labelBkg
 requirement	g	basic label-container outer-path
 requirement	g	clusters
@@ -379,6 +390,33 @@ state	rect	basic label-container
 state	span	edgeLabel
 state	span	nodeLabel markdown-node-label
 state	svg	statediagram
+state2	circle	state-start
+state2	div	labelBkg
+state2	g	basic label-container outer-path
+state2	g	cluster-label
+state2	g	clusters
+state2	g	edgeLabel
+state2	g	edgeLabels
+state2	g	edgePaths
+state2	g	label
+state2	g	label noteLabel
+state2	g	node  statediagram-state
+state2	g	node default
+state2	g	node statediagram-note
+state2	g	nodes
+state2	g	note-cluster
+state2	g	outer-path
+state2	g	root
+state2	g	statediagram-state statediagram-cluster
+state2	path	edge-thickness-normal edge-pattern-solid transition
+state2	path	edge-thickness-normal edge-pattern-solid transition note-edge
+state2	rect	basic label-container
+state2	rect	inner
+state2	rect	outer
+state2	span	edgeLabel
+state2	span	nodeLabel
+state2	span	nodeLabel markdown-node-label
+state2	svg	statediagram
 timeline	g	eventWrapper
 timeline	g	lineWrapper
 timeline	g	taskWrapper
@@ -416,3 +454,16 @@ xychart	g	plot
 xychart	g	ticks
 xychart	g	title
 xychart	rect	background
+xychart2	g	axis-line
+xychart2	g	axisl-line
+xychart2	g	bar-plot-1
+xychart2	g	bar-plot-2
+xychart2	g	bottom-axis
+xychart2	g	label
+xychart2	g	left-axis
+xychart2	g	line-plot-0
+xychart2	g	main
+xychart2	g	mermaid-tmp-group
+xychart2	g	plot
+xychart2	g	ticks
+xychart2	rect	background

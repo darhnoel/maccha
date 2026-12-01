@@ -83,6 +83,10 @@ pub(super) fn label_class(kind: DiagramKind) -> Option<&'static str> {
 pub(super) fn cluster_classes(kind: DiagramKind) -> (Option<&'static str>, Option<&'static str>) {
     match kind {
         DiagramKind::Flowchart | DiagramKind::Kanban => (Some("cluster"), Some("cluster-label")),
+        DiagramKind::State => (
+            Some("statediagram-state statediagram-cluster"),
+            Some("cluster-label"),
+        ),
         _ => (None, None),
     }
 }

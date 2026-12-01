@@ -1,13 +1,17 @@
+use super::element::{ElementKind, ElementWriter, Tagger};
 use super::text::{text_block_svg, text_block_svg_anchor};
 use crate::config::LayoutConfig;
+use crate::element_ids::{ElementIds, ItemGroup};
 use crate::theme::Theme;
 
 pub(super) fn render_quadrant(
     layout: &crate::layout::QuadrantLayout,
     theme: &Theme,
     config: &LayoutConfig,
+    ids: &ElementIds,
 ) -> String {
     let mut svg = String::new();
+    let mut tags = Tagger::new(ids);
     let grid_x = layout.grid_x;
     let grid_y = layout.grid_y;
     let w = layout.grid_width;
@@ -66,7 +70,7 @@ pub(super) fn render_quadrant(
 
     // Title
     if let Some(ref title) = layout.title {
-        svg.push_str(&text_block_svg(
+        let text = text_block_svg(
             grid_x + half_w,
             layout.title_y,
             title,
@@ -74,7 +78,8 @@ pub(super) fn render_quadrant(
             config,
             false,
             Some(theme.primary_text_color.as_str()),
-        ));
+        );
+        tags.wrap(&mut svg, ElementKind::Label, "title", Some("title"), &text);
     }
 
     // Quadrant labels
@@ -150,7 +155,9 @@ pub(super) fn render_quadrant(
     }
 
     // Data points
-    for point in &layout.points {
+    for (index, point) in layout.points.iter().enumerate() {
+        let id = tags.ids.item(ItemGroup::QuadrantPoint, index);
+        tags.open(&mut svg, ElementKind::Node, id, Some("data-point"));
         svg.push_str(&format!(
             "<circle cx=\"{:.2}\" cy=\"{:.2}\" r=\"5\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1\"/>",
             point.x, point.y, point.color, point.color
@@ -164,6 +171,7 @@ pub(super) fn render_quadrant(
             false,
             Some("#131300"),
         ));
+        ElementWriter::close(&mut svg);
     }
 
     svg

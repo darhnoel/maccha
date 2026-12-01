@@ -1,10 +1,17 @@
+use super::element::{ElementKind, ElementWriter, Tagger};
 use super::util::{TextAt, escape_xml, normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
+use crate::element_ids::{ElementIds, ItemGroup};
 use crate::layout::Layout;
 use crate::text::measure::NORMAL_WEIGHT;
 use crate::theme::Theme;
 
-pub(super) fn render_radar(layout: &Layout, theme: &Theme, _config: &LayoutConfig) -> String {
+pub(super) fn render_radar(
+    layout: &Layout,
+    theme: &Theme,
+    _config: &LayoutConfig,
+    ids: &ElementIds,
+) -> String {
     // Geometry constants are shared with the layout stage (single source of
     // truth) so canvas bounds always match rendered geometry.
     use crate::layout::radar::{
@@ -38,6 +45,7 @@ pub(super) fn render_radar(layout: &Layout, theme: &Theme, _config: &LayoutConfi
     let (center_x, center_y) = (radar.center_x, radar.center_y);
 
     let mut svg = String::new();
+    let mut tags = Tagger::new(ids);
     svg.push_str(&format!(
         "<g transform=\"translate({:.3}, {:.3})\">",
         center_x, center_y
@@ -48,7 +56,7 @@ pub(super) fn render_radar(layout: &Layout, theme: &Theme, _config: &LayoutConfi
         match radar.graticule {
             crate::ir::RadarGraticule::Circle => {
                 svg.push_str(&format!(
-                    "<circle r=\"{:.3}\" fill=\"{}\" fill-opacity=\"0.3\" stroke=\"{}\" stroke-width=\"1\" />",
+                    "<circle r=\"{:.3}\" fill=\"{}\" fill-opacity=\"0.3\" stroke=\"{}\" stroke-width=\"1\" class=\"radarGraticule\" />",
                     r, GRID_COLOR, GRID_COLOR
                 ));
             }
@@ -61,7 +69,7 @@ pub(super) fn render_radar(layout: &Layout, theme: &Theme, _config: &LayoutConfi
                     .collect();
                 let d = format!("M{} Z", points.join(" L"));
                 svg.push_str(&format!(
-                    "<path d=\"{}\" fill=\"{}\" fill-opacity=\"0.3\" stroke=\"{}\" stroke-width=\"1\" />",
+                    "<path d=\"{}\" fill=\"{}\" fill-opacity=\"0.3\" stroke=\"{}\" stroke-width=\"1\" class=\"radarGraticule\" />",
                     d, GRID_COLOR, GRID_COLOR
                 ));
             }
@@ -73,7 +81,7 @@ pub(super) fn render_radar(layout: &Layout, theme: &Theme, _config: &LayoutConfi
         let x = MAX_RADIUS * angle.cos();
         let y = MAX_RADIUS * angle.sin();
         svg.push_str(&format!(
-            "<line x1=\"0\" y1=\"0\" x2=\"{:.3}\" y2=\"{:.3}\" stroke=\"{}\" stroke-width=\"2\" />",
+            "<line x1=\"0\" y1=\"0\" x2=\"{:.3}\" y2=\"{:.3}\" stroke=\"{}\" stroke-width=\"2\" class=\"radarAxisLine\" />",
             x,
             y,
             escape_xml(&theme.line_color)
@@ -85,7 +93,7 @@ pub(super) fn render_radar(layout: &Layout, theme: &Theme, _config: &LayoutConfi
         // the left, so text extends outward instead of over the gridlines.
         let (lx, ly, anchor) = axis_label_position(angle);
         svg.push_str(&format!(
-            "<text x=\"{:.3}\" y=\"{:.3}\" text-anchor=\"{}\" dominant-baseline=\"middle\" font-family=\"{}\" font-size=\"{}\" fill=\"{}\">{}</text>",
+            "<text x=\"{:.3}\" y=\"{:.3}\" text-anchor=\"{}\" dominant-baseline=\"middle\" font-family=\"{}\" font-size=\"{}\" fill=\"{}\" class=\"radarAxisLabel\">{}</text>",
             lx,
             ly,
             anchor.as_svg(),
@@ -114,18 +122,23 @@ pub(super) fn render_radar(layout: &Layout, theme: &Theme, _config: &LayoutConfi
             d.push_str(&format!(" L{:.3},{:.3}", point.0, point.1));
         }
         d.push_str(" Z");
+        let id = tags.ids.item(ItemGroup::RadarCurve, series_idx);
+        tags.open(&mut svg, ElementKind::Node, id, None);
         svg.push_str(&format!(
-            "<path d=\"{}\" fill=\"{}\" fill-opacity=\"0.5\" stroke=\"{}\" stroke-width=\"2\" />",
+            "<path d=\"{}\" fill=\"{}\" fill-opacity=\"0.5\" stroke=\"{}\" stroke-width=\"2\" class=\"radarCurve-{series_idx}\" />",
             d,
             escape_xml(&color),
             escape_xml(&color)
         ));
+        ElementWriter::close(&mut svg);
 
         let legend_offset = MAX_RADIUS * LEGEND_OFFSET_FACTOR;
         let legend_x = legend_offset;
         let legend_y = -legend_offset + series_idx as f32 * legend_row_height(theme.font_size);
+        let legend_id = ElementIds::legend(id);
+        tags.open(&mut svg, ElementKind::Label, &legend_id, None);
         svg.push_str(&format!(
-            "<rect x=\"{:.3}\" y=\"{:.3}\" width=\"{}\" height=\"{}\" fill=\"{}\" fill-opacity=\"0.5\" stroke=\"{}\" />",
+            "<rect x=\"{:.3}\" y=\"{:.3}\" width=\"{}\" height=\"{}\" fill=\"{}\" fill-opacity=\"0.5\" stroke=\"{}\" class=\"radarLegendBox-{series_idx}\" />",
             legend_x,
             legend_y,
             LEGEND_BOX_SIZE,
@@ -134,27 +147,30 @@ pub(super) fn render_radar(layout: &Layout, theme: &Theme, _config: &LayoutConfi
             escape_xml(&color)
         ));
         svg.push_str(&format!(
-            "<text x=\"{:.3}\" y=\"{:.3}\" text-anchor=\"start\" dominant-baseline=\"hanging\" font-family=\"{}\" font-size=\"12\" fill=\"{}\">{}</text>",
+            "<text x=\"{:.3}\" y=\"{:.3}\" text-anchor=\"start\" dominant-baseline=\"hanging\" font-family=\"{}\" font-size=\"12\" fill=\"{}\" class=\"radarLegendText\">{}</text>",
             legend_x + LEGEND_BOX_SIZE + LEGEND_GAP,
             legend_y,
             normalize_font_family(&theme.font_family),
             escape_xml(&theme.text_color),
             text_content_svg(&series.name, &theme.font_family, TextAt { x: legend_x + LEGEND_BOX_SIZE + LEGEND_GAP, anchor: "start", font_size: 12.0, weight: NORMAL_WEIGHT })
         ));
+        ElementWriter::close(&mut svg);
     }
 
     if let Some(title) = radar.title.as_deref() {
         // Keep the title above the top axis label: the topmost axis label sits at
         // -(MAX_RADIUS + AXIS_LABEL_OFFSET) with a middle baseline, while the title
         // hangs downward from -(MAX_RADIUS + 50), leaving a clear gap between them.
+        tags.open(&mut svg, ElementKind::Label, "title", None);
         svg.push_str(&format!(
-            "<text x=\"0\" y=\"{:.3}\" text-anchor=\"middle\" dominant-baseline=\"hanging\" font-family=\"{}\" font-size=\"{}\" font-weight=\"bold\" fill=\"{}\">{}</text>",
+            "<text x=\"0\" y=\"{:.3}\" text-anchor=\"middle\" dominant-baseline=\"hanging\" font-family=\"{}\" font-size=\"{}\" font-weight=\"bold\" fill=\"{}\" class=\"radarTitle\">{}</text>",
             -(MAX_RADIUS + 50.0),
             normalize_font_family(&theme.font_family),
             theme.font_size,
             escape_xml(&theme.text_color),
             text_content_svg(title, &theme.font_family, TextAt { x: 0.0, anchor: "middle", font_size: theme.font_size, weight: 700 })
         ));
+        ElementWriter::close(&mut svg);
     }
 
     svg.push_str("</g>");

@@ -1,13 +1,21 @@
+use super::element::{ElementKind, ElementWriter, Tagger, with_class};
 use super::text::text_block_svg_with_font_size;
 use super::util::{TextAt, escape_xml, normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
+use crate::element_ids::{ElementIds, ItemGroup};
 use crate::layout::PieData;
 use crate::text::measure::NORMAL_WEIGHT;
 use crate::text::metrics;
 use crate::theme::Theme;
 
-pub(super) fn render_pie(pie: &PieData, theme: &Theme, config: &LayoutConfig) -> String {
+pub(super) fn render_pie(
+    pie: &PieData,
+    theme: &Theme,
+    config: &LayoutConfig,
+    ids: &ElementIds,
+) -> String {
     let mut svg = String::new();
+    let mut tags = Tagger::new(ids);
     let (cx, cy) = pie.center;
     let radius = pie.radius;
     if radius <= 0.0 {
@@ -19,12 +27,12 @@ pub(super) fn render_pie(pie: &PieData, theme: &Theme, config: &LayoutConfig) ->
         total = pie.slices.iter().map(|s| s.value.max(0.0)).sum();
     }
 
-    push_pie_slices(&mut svg, pie, theme, cx, cy, radius);
+    push_pie_slices(&mut svg, &mut tags, pie, theme, (cx, cy), radius);
 
     if theme.pie_outer_stroke_width > 0.0 {
         let outer_radius = radius + theme.pie_outer_stroke_width / 2.0;
         svg.push_str(&format!(
-            "<circle cx=\"{:.2}\" cy=\"{:.2}\" r=\"{:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.3}\"/>",
+            "<circle cx=\"{:.2}\" cy=\"{:.2}\" r=\"{:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.3}\" class=\"pieOuterCircle\"/>",
             cx,
             cy,
             outer_radius,
@@ -36,12 +44,12 @@ pub(super) fn render_pie(pie: &PieData, theme: &Theme, config: &LayoutConfig) ->
     // Add labels on slices (percent inside, category outside)
     let mut labels = collect_pie_labels(pie, theme, config, total, cx, cy, radius);
     spread_outside_labels(&mut labels, theme, cy, radius);
-    push_pie_labels(&mut svg, labels, theme, cx, radius);
+    push_pie_labels(&mut svg, &mut tags, labels, theme, cx, radius);
 
-    push_pie_legend(&mut svg, pie, theme, config);
+    push_pie_legend(&mut svg, &mut tags, pie, theme, config);
 
     if let Some(title) = &pie.title {
-        svg.push_str(&text_block_svg_with_font_size(
+        let text = text_block_svg_with_font_size(
             title.x,
             title.y,
             &title.text,
@@ -51,14 +59,23 @@ pub(super) fn render_pie(pie: &PieData, theme: &Theme, config: &LayoutConfig) ->
             "middle",
             Some(theme.pie_title_text_color.as_str()),
             true,
-        ));
+        );
+        let text = with_class(&text, &["text"], "pieTitleText");
+        tags.wrap(&mut svg, ElementKind::Label, "title", None, &text);
     }
 
     svg
 }
 
 /// Emits one wedge (or a full circle) per visible slice.
-fn push_pie_slices(svg: &mut String, pie: &PieData, theme: &Theme, cx: f32, cy: f32, radius: f32) {
+fn push_pie_slices(
+    svg: &mut String,
+    tags: &mut Tagger,
+    pie: &PieData,
+    theme: &Theme,
+    (cx, cy): (f32, f32),
+    radius: f32,
+) {
     let slice_stroke = theme.background.as_str();
     let slice_stroke_width = theme.pie_stroke_width.max(1.2);
 
@@ -67,9 +84,11 @@ fn push_pie_slices(svg: &mut String, pie: &PieData, theme: &Theme, cx: f32, cy: 
         if span <= 0.0001 {
             continue;
         }
+        let id = tags.ids.item(ItemGroup::PieSlice, slice.source);
+        tags.open(svg, ElementKind::Node, id, None);
         if span >= std::f32::consts::PI * 2.0 - 0.001 {
             svg.push_str(&format!(
-                "<circle cx=\"{:.2}\" cy=\"{:.2}\" r=\"{:.2}\" fill=\"{}\" stroke=\"{}\" stroke-width=\"{:.3}\" opacity=\"{:.3}\"/>",
+                "<circle cx=\"{:.2}\" cy=\"{:.2}\" r=\"{:.2}\" fill=\"{}\" stroke=\"{}\" stroke-width=\"{:.3}\" opacity=\"{:.3}\" class=\"pieCircle\"/>",
                 cx,
                 cy,
                 radius,
@@ -78,22 +97,26 @@ fn push_pie_slices(svg: &mut String, pie: &PieData, theme: &Theme, cx: f32, cy: 
                 slice_stroke_width,
                 theme.pie_opacity
             ));
+            ElementWriter::close(svg);
             continue;
         }
         let path = pie_slice_path(cx, cy, radius, slice.start_angle, slice.end_angle);
         svg.push_str(&format!(
-            "<path d=\"{}\" fill=\"{}\" stroke=\"{}\" stroke-width=\"{:.3}\" opacity=\"{:.3}\"/>",
+            "<path d=\"{}\" fill=\"{}\" stroke=\"{}\" stroke-width=\"{:.3}\" opacity=\"{:.3}\" class=\"pieCircle\"/>",
             escape_xml(&path),
             escape_xml(&slice.color),
             escape_xml(slice_stroke),
             slice_stroke_width,
             theme.pie_opacity
         ));
+        ElementWriter::close(svg);
     }
 }
 
 #[derive(Clone)]
 struct PieLabel {
+    /// Index of the label's slice in `Graph::pie_slices`.
+    source: usize,
     text: String,
     font_size: f32,
     outside: bool,
@@ -159,6 +182,7 @@ fn collect_pie_labels(
             )
         };
         labels.push(PieLabel {
+            source: slice.source,
             text: label_text,
             font_size,
             outside,
@@ -227,8 +251,18 @@ fn spread_outside_labels(labels: &mut [PieLabel], theme: &Theme, cy: f32, radius
 }
 
 /// Emits each label's text, plus its leader line and backing rect when outside.
-fn push_pie_labels(svg: &mut String, labels: Vec<PieLabel>, theme: &Theme, cx: f32, radius: f32) {
+fn push_pie_labels(
+    svg: &mut String,
+    tags: &mut Tagger,
+    labels: Vec<PieLabel>,
+    theme: &Theme,
+    cx: f32,
+    radius: f32,
+) {
     for label in labels {
+        // The slice's second part: its label, drawn after every slice.
+        let id = tags.ids.item(ItemGroup::PieSlice, label.source);
+        tags.open(svg, ElementKind::Node, id, None);
         let mut anchor = "middle";
         let mut label_x = label.x;
         if label.outside {
@@ -283,7 +317,7 @@ fn push_pie_labels(svg: &mut String, labels: Vec<PieLabel>, theme: &Theme, cx: f
             ));
         }
         svg.push_str(&format!(
-            "<text x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"{}\" dominant-baseline=\"middle\" font-family=\"{}\" font-size=\"{}\" fill=\"{}\">{}</text>",
+            "<text x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"{}\" dominant-baseline=\"middle\" font-family=\"{}\" font-size=\"{}\" fill=\"{}\" class=\"slice\">{}</text>",
             label_x,
             label.y,
             anchor,
@@ -292,13 +326,23 @@ fn push_pie_labels(svg: &mut String, labels: Vec<PieLabel>, theme: &Theme, cx: f
             escape_xml(&theme.pie_section_text_color),
             text_content_svg(&label.text, &theme.font_family, TextAt { x: label_x, anchor, font_size: label.font_size, weight: NORMAL_WEIGHT })
         ));
+        ElementWriter::close(svg);
     }
 }
 
 /// Emits the legend swatches and their text.
-fn push_pie_legend(svg: &mut String, pie: &PieData, theme: &Theme, config: &LayoutConfig) {
+fn push_pie_legend(
+    svg: &mut String,
+    tags: &mut Tagger,
+    pie: &PieData,
+    theme: &Theme,
+    config: &LayoutConfig,
+) {
     let pie_cfg = &config.pie;
-    for item in &pie.legend {
+    // Legend entries are in source order, one per slice.
+    for (index, item) in pie.legend.iter().enumerate() {
+        let id = ElementIds::legend(tags.ids.item(ItemGroup::PieSlice, index));
+        tags.open(svg, ElementKind::Label, &id, Some("legend"));
         let rect_x = item.x;
         let rect_y = item.y;
         svg.push_str(&format!(
@@ -324,6 +368,7 @@ fn push_pie_legend(svg: &mut String, pie: &PieData, theme: &Theme, config: &Layo
             Some(theme.pie_legend_text_color.as_str()),
             true,
         ));
+        ElementWriter::close(svg);
     }
 }
 

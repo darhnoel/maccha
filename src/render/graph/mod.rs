@@ -3,6 +3,8 @@
 //! it, and draws the graph-family kinds in stages: defs, clusters, sequence
 //! and state overlays, edges (with their labels), nodes, then closes.
 
+#[cfg(test)]
+mod chart_tests;
 mod classes;
 mod clusters;
 mod edges;

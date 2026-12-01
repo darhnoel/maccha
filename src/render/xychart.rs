@@ -1,6 +1,8 @@
+use super::element::{ElementKind, ElementWriter, Tagger};
 use super::text::text_block_svg;
 use super::util::{TextAt, escape_xml, normalize_font_family, text_content_svg};
 use crate::config::LayoutConfig;
+use crate::element_ids::{ElementIds, ItemGroup};
 use crate::text::measure::NORMAL_WEIGHT;
 use crate::theme::Theme;
 
@@ -8,8 +10,10 @@ pub(super) fn render_xychart(
     layout: &crate::layout::XYChartLayout,
     theme: &Theme,
     config: &LayoutConfig,
+    ids: &ElementIds,
 ) -> String {
     let mut svg = String::new();
+    let mut tags = Tagger::new(ids);
 
     // Background
     svg.push_str(&format!(
@@ -19,7 +23,7 @@ pub(super) fn render_xychart(
 
     // Title
     if let Some(ref title) = layout.title {
-        svg.push_str(&text_block_svg(
+        let text = text_block_svg(
             layout.width / 2.0,
             layout.title_y,
             title,
@@ -27,7 +31,14 @@ pub(super) fn render_xychart(
             config,
             false,
             Some(theme.primary_text_color.as_str()),
-        ));
+        );
+        tags.wrap(
+            &mut svg,
+            ElementKind::Label,
+            "title",
+            Some("chart-title"),
+            &text,
+        );
     }
 
     // Plot area border
@@ -91,19 +102,27 @@ pub(super) fn render_xychart(
         "<defs><clipPath id=\"xychart-plot-clip\"><rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"/></clipPath></defs>",
         layout.plot_x, layout.plot_y, layout.plot_width, layout.plot_height
     ));
-    svg.push_str("<g clip-path=\"url(#xychart-plot-clip)\">");
+    svg.push_str("<g clip-path=\"url(#xychart-plot-clip)\" class=\"plot\">");
 
     // Bars
     for bar in &layout.bars {
+        // mermaid.js numbers a plot by its series' place among all series.
+        let id = ids.xy_point(bar.series, bar.index);
+        let class = format!("bar-plot-{}", bar.series);
+        tags.open(&mut svg, ElementKind::Node, &id, Some(&class));
         svg.push_str(&format!(
             "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"{}\" stroke=\"none\"/>",
             bar.x, bar.y, bar.width, bar.height, escape_xml(&bar.color)
         ));
+        ElementWriter::close(&mut svg);
     }
 
     // Lines
     for line in &layout.lines {
         if line.points.len() >= 2 {
+            let id = ids.item(ItemGroup::XySeries, line.series);
+            let class = format!("line-plot-{}", line.series);
+            tags.open(&mut svg, ElementKind::Node, id, Some(&class));
             let path: String = line
                 .points
                 .iter()
@@ -120,13 +139,18 @@ pub(super) fn render_xychart(
                 "<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
                 path, escape_xml(&line.color)
             ));
+            ElementWriter::close(&mut svg);
         }
         // Draw vertex points even for single-point series.
-        for (x, y) in &line.points {
+        for (point, (x, y)) in line.points.iter().enumerate() {
+            let index = line.indices.get(point).copied().unwrap_or(point);
+            let id = ids.xy_point(line.series, index);
+            tags.open(&mut svg, ElementKind::Node, &id, None);
             svg.push_str(&format!(
                 "<circle cx=\"{:.2}\" cy=\"{:.2}\" r=\"4\" fill=\"{}\" stroke=\"white\" stroke-width=\"1\"/>",
                 x, y, escape_xml(&line.color)
             ));
+            ElementWriter::close(&mut svg);
         }
     }
 

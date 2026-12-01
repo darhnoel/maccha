@@ -224,7 +224,7 @@ pub(super) fn draw_sequence_actors(
             }
         }
         svg.push_str(&format!(
-            "<rect class=\"actor actor-top\" x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"3\" ry=\"3\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1.0\"/>",
+            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"3\" ry=\"3\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1.0\" class=\"actor actor-top\"/>",
             node.x,
             node.y,
             node.width,
@@ -267,7 +267,7 @@ pub(super) fn draw_sequence_actors(
             }
         }
         svg.push_str(&format!(
-            "<rect class=\"actor actor-bottom\" x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"3\" ry=\"3\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1.0\"/>",
+            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"3\" ry=\"3\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1.0\" class=\"actor actor-bottom\"/>",
             footbox.x,
             footbox.y,
             footbox.width,

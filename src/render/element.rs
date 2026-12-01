@@ -15,6 +15,7 @@
 //! surrounds existing markup: stripping it (`scripts/element_groups.py`)
 //! must give back the SVG from before the wrapper existed.
 
+use crate::element_ids::ElementIds;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
@@ -129,6 +130,51 @@ impl ElementWriter {
     }
 }
 
+/// A wrapper writer together with the IDs of the diagram being drawn: what
+/// a renderer with a file of its own needs to tag its elements.
+pub(crate) struct Tagger<'a> {
+    pub(crate) writer: ElementWriter,
+    pub(crate) ids: &'a ElementIds,
+}
+
+impl<'a> Tagger<'a> {
+    pub(crate) fn new(ids: &'a ElementIds) -> Self {
+        Self {
+            writer: ElementWriter::default(),
+            ids,
+        }
+    }
+
+    /// Append the open tag of a wrapper of `kind` named `id`, with `class`.
+    pub(crate) fn open(
+        &mut self,
+        svg: &mut String,
+        kind: ElementKind,
+        id: &str,
+        class: Option<&str>,
+    ) {
+        let tag = ElementTag {
+            class,
+            ..ElementTag::new(kind, id)
+        };
+        self.writer.open(svg, &tag);
+    }
+
+    /// Append `inner` inside a wrapper of `kind` named `id`, with `class`.
+    pub(crate) fn wrap(
+        &mut self,
+        svg: &mut String,
+        kind: ElementKind,
+        id: &str,
+        class: Option<&str>,
+        inner: &str,
+    ) {
+        self.open(svg, kind, id, class);
+        svg.push_str(inner);
+        ElementWriter::close(svg);
+    }
+}
+
 /// Whether `name` (a `classDef` name) may be written into a `class`
 /// attribute: `[A-Za-z_][A-Za-z0-9_-]*`.
 pub(crate) fn valid_class_name(name: &str) -> bool {
@@ -140,8 +186,9 @@ pub(crate) fn valid_class_name(name: &str) -> bool {
 }
 
 /// `fragment` (markup a renderer just produced) with `class` given to every
-/// open tag whose name is in `tags`. A tag that has a `class` already keeps
-/// it, and `class` follows.
+/// open tag whose name is in `tags`. The attribute goes last, so the start
+/// of the tag (`<path d="`) reads as it did before. A tag that has a `class`
+/// already keeps it, and `class` follows.
 pub(crate) fn with_class(fragment: &str, tags: &[&str], class: &str) -> String {
     let mut out = String::with_capacity(fragment.len() + class.len() + 9);
     let mut rest = fragment;
@@ -167,9 +214,15 @@ pub(crate) fn with_class(fragment: &str, tags: &[&str], class: &str) -> String {
             let _ = write!(out, " {class}");
             out.push_str(&rest[quote..tag_end]);
         } else {
-            out.push_str(&rest[..name_end]);
+            // Last in the tag: before the closing `>`, `/>` or ` />`.
+            let attrs_end = name_end
+                + rest[name_end..tag_end]
+                    .trim_end_matches('/')
+                    .trim_end_matches(' ')
+                    .len();
+            out.push_str(&rest[..attrs_end]);
             let _ = write!(out, " class=\"{class}\"");
-            out.push_str(&rest[name_end..tag_end]);
+            out.push_str(&rest[attrs_end..tag_end]);
         }
         rest = &rest[tag_end..];
     }
@@ -292,11 +345,11 @@ mod tests {
         let svg = r#"<rect x="1"/><text x="2">a &lt;rect b</text><g><rect/></g><textPath/>"#;
         assert_eq!(
             with_class(svg, &["rect"], "basic label-container"),
-            r#"<rect class="basic label-container" x="1"/><text x="2">a &lt;rect b</text><g><rect class="basic label-container"/></g><textPath/>"#
+            r#"<rect x="1" class="basic label-container"/><text x="2">a &lt;rect b</text><g><rect class="basic label-container"/></g><textPath/>"#
         );
         assert_eq!(
             with_class(svg, &["text"], "nodeLabel"),
-            r#"<rect x="1"/><text class="nodeLabel" x="2">a &lt;rect b</text><g><rect/></g><textPath/>"#
+            r#"<rect x="1"/><text x="2" class="nodeLabel">a &lt;rect b</text><g><rect/></g><textPath/>"#
         );
         assert_eq!(
             with_class(r#"<path class="edgePath" d="M0 0"/>"#, &["path"], "x y"),
@@ -305,6 +358,15 @@ mod tests {
         assert_eq!(
             with_class("no tags < here", &["rect"], "x"),
             "no tags < here"
+        );
+        // The attribute goes last, so the start of the tag reads as before.
+        assert_eq!(
+            with_class(
+                r#"<path d="M0 0" /><marker id="a">"#,
+                &["path", "marker"],
+                "c"
+            ),
+            r#"<path d="M0 0" class="c" /><marker id="a" class="c">"#
         );
     }
 

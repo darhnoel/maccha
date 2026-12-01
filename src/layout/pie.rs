@@ -225,6 +225,7 @@ fn build_pie_slice_layouts(
         );
         let color = colors.resolve(&datum.label);
         slices.push(PieSliceLayout {
+            source: datum.index,
             label,
             value: datum.value,
             start_angle: angle,

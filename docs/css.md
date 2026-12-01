@@ -52,6 +52,9 @@ To select one element, use its ID attribute: `[data-mmdr-id="A"]` for node `A`, 
 | state | start and end wrapper `<g>` | `node default` |
 | state | state box `<rect>` | `basic label-container` |
 | state | start `<circle>` | `state-start` |
+| state | composite state wrapper `<g>` | `statediagram-state statediagram-cluster` |
+| state | composite state title `<text>` | `cluster-label` |
+| state | note wrapper `<g>` | `node statediagram-note` |
 | state | node label `<text>` | `nodeLabel` |
 | state | edge `<path>` | `edgePath edge-thickness-normal edge-pattern-solid transition` |
 | state | edge label wrapper `<g>` | `edgeLabel` |
@@ -95,16 +98,38 @@ To select one element, use its ID attribute: `[data-mmdr-id="A"]` for node `A`, 
 | sequence | frame keyword box `<polygon>` | `labelBox` |
 | sequence | frame keyword `<text>` | `labelText` |
 | sequence | frame title `<text>` | `loopText` |
+| pie | slice `<path>` | `pieCircle` |
+| pie | slice label `<text>` | `slice` |
+| pie | legend entry wrapper `<g>` | `legend` |
+| pie | title `<text>` | `pieTitleText` |
+| pie | outer `<circle>` | `pieOuterCircle` |
+| quadrant | point wrapper `<g>` | `data-point` |
+| quadrant | title wrapper `<g>` | `title` |
+| radar | grid ring `<circle>` (a `<path>` for a polygon grid) | `radarGraticule` |
+| radar | axis `<line>` | `radarAxisLine` |
+| radar | axis label `<text>` | `radarAxisLabel` |
+| radar | curve `<path>` | `radarCurve-0`, numbered by the curve's place in the source, from 0 |
+| radar | legend box `<rect>` | `radarLegendBox-0`, numbered like its curve |
+| radar | legend `<text>` | `radarLegendText` |
+| radar | title `<text>` | `radarTitle` |
+| xychart | bar wrapper `<g>` | `bar-plot-0`, numbered by the series' place among all series, from 0 |
+| xychart | line wrapper `<g>` | `line-plot-1`, numbered the same way |
+| xychart | plot area `<g>` | `plot` |
+| xychart | title wrapper `<g>` | `chart-title` |
+| sankey | node `<g>` | `node` |
+| sankey | link `<g>` | `link` |
+| sankey | group of all nodes, links or labels `<g>` | `nodes`; `links`; `node-labels` |
 
 ### Left out, and why
 
 - **Class names on other diagram types' nodes.** `classDef` names are written on flowchart nodes only; that is the one case recorded in the inventory.
 - **Numbered names:** `section-N`, `section-edge-N`, `edge-depth-N` and `node-N` (mindmap), `section-N` (kanban), `leafNx` and `sectionN` (treemap), `LS-…`/`LE-…` (block edges). Their numbering rules are not confirmed.
 - **Marker types:** `aggregation`, `composition`, `dependency`, `extension`, `lollipop` (class) and `onlyOne`, `zeroOrOne`, `oneOrMore`, `zeroOrMore` (er). Our markers are shared by colour, not one per type.
-- **State diagrams:** composite states, notes and the end state have no class; the inventory source has none of them.
+- **State diagrams:** the end state has no class of its own in mermaid.js. The composite state's `outer` and `inner` rectangles and `note-edge` are left out: we draw those parts differently.
 - **ER:** the entity box, attribute rows and their labels (`outer-path`, `row-rect-odd`, `label attribute-name`, …).
 - **Class diagrams:** `divider`, `label-group`, `members-group`, `methods-group`, `annotation-group`.
 - **Treemap:** mermaid.js nests sections and leaves in groups our renderer does not draw, and its root class is `flowchart`, which would be wrong for us to copy.
 - **Packet:** `packetByte` (we draw no bit numbers) and `packetTitle`.
 - **Sequence diagrams:** `activation0` (numbered by nesting depth; one source only), `actor-man` (we draw actors as boxes), `sectionTitle`, and the `200` mermaid.js writes after `actor-line`. A `box` group has no class in mermaid.js. ZenUML is drawn as a sequence diagram and carries the same classes.
+- **Charts:** the groups mermaid.js nests charts in and we do not draw (`main`, `quadrants`, `data-points`, `labels`, `border`, `left-axis`, `bottom-axis`, `ticks`, `axis-line`, `background`). In an XY chart the class is on each bar's own group, so `.bar-plot-0 rect` selects the same bars as in mermaid.js.
 - **Edges of kanban and packet** keep `edgePath` only; mermaid.js draws no edges there.

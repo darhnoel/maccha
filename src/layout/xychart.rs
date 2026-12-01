@@ -113,6 +113,8 @@ fn build_series_layouts(
                     let y = plot_y + plot_height - bar_height;
 
                     bars.push(XYChartBarLayout {
+                        series: series_idx,
+                        index: i,
                         x,
                         y,
                         width: bar_width,
@@ -124,12 +126,16 @@ fn build_series_layouts(
                 bar_series_idx += 1;
             }
             crate::ir::XYSeriesKind::Line => {
-                let points: Vec<(f32, f32)> = series
-                    .values
-                    .iter()
-                    .copied()
-                    .enumerate()
-                    .filter(|(_, value)| value.is_finite())
+                let finite = || {
+                    series
+                        .values
+                        .iter()
+                        .copied()
+                        .enumerate()
+                        .filter(|(_, value)| value.is_finite())
+                };
+                let indices: Vec<usize> = finite().map(|(i, _)| i).collect();
+                let points: Vec<(f32, f32)> = finite()
                     .map(|(i, value)| {
                         let x = plot_x + i as f32 * bar_group_width + bar_group_width / 2.0;
                         let y = plot_y + plot_height - ((value - min_val) / range) * plot_height;
@@ -137,7 +143,12 @@ fn build_series_layouts(
                     })
                     .collect();
 
-                lines.push(XYChartLineLayout { points, color });
+                lines.push(XYChartLineLayout {
+                    series: series_idx,
+                    indices,
+                    points,
+                    color,
+                });
             }
         }
     }

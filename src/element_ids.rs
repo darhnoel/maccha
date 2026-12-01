@@ -58,6 +58,8 @@ pub(crate) struct ElementIds {
     /// Timeline the sections, for C4 the boundaries.
     clusters: Vec<String>,
     items: HashMap<ItemGroup, Vec<String>>,
+    /// The XY chart's x-axis categories, with `#n` for repeats.
+    xy_categories: Vec<String>,
 }
 
 /// What the renderers need to tag elements, taken from the parsed graph when
@@ -193,6 +195,22 @@ impl ElementIds {
             .unwrap_or("")
     }
 
+    /// ID of the bar or line vertex of XY series `series` at x position
+    /// `x`: `<series>/<category>`, or `<series>/<x>` where the axis names no
+    /// category.
+    pub(crate) fn xy_point(&self, series: usize, x: usize) -> String {
+        let series = self.item(ItemGroup::XySeries, series);
+        match self.xy_categories.get(x) {
+            Some(category) => format!("{series}/{category}"),
+            None => format!("{series}/{x}"),
+        }
+    }
+
+    /// ID of the legend entry of the element named `id`.
+    pub(crate) fn legend(id: &str) -> String {
+        format!("{id}/legend")
+    }
+
     pub(crate) fn node_ids(&self) -> impl Iterator<Item = &str> {
         self.nodes.values().map(String::as_str)
     }
@@ -278,6 +296,7 @@ impl ElementIds {
     }
 
     fn fill_items(&mut self, graph: &Graph) {
+        self.xy_categories = unique_all(graph.xychart.x_axis_categories.iter().map(String::as_str));
         let mut put = |group: ItemGroup, ids: Vec<String>| {
             if !ids.is_empty() {
                 self.items.insert(group, ids);

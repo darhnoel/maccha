@@ -22,7 +22,7 @@ const KINDS: &[(&str, &str)] = &[
     ),
     (
         "state",
-        "stateDiagram-v2\n[*] --> Still\nStill --> Moving : go\nstate Outer {\nMoving --> Crash\n}",
+        "stateDiagram-v2\n[*] --> Still\nStill --> Moving : go\nstate Outer {\nMoving --> Crash\n}\nnote right of Still : resting",
     ),
     (
         "er",
@@ -44,11 +44,11 @@ const KINDS: &[(&str, &str)] = &[
     ),
 ];
 
-fn graph_of(source: &str) -> Graph {
+pub(super) fn graph_of(source: &str) -> Graph {
     parse_mermaid(source).unwrap().graph
 }
 
-fn svg_of(source: &str) -> String {
+pub(super) fn svg_of(source: &str) -> String {
     let (theme, config) = (Theme::modern(), LayoutConfig::default());
     let layout = compute_layout(&graph_of(source), &theme, &config);
     render_svg(&layout, &theme, &config)
@@ -63,7 +63,7 @@ fn unescape(value: &str) -> String {
 }
 
 /// The attributes of every open tag named `tag`, in document order.
-fn tags(svg: &str, tag: &str) -> Vec<HashMap<String, String>> {
+pub(super) fn tags(svg: &str, tag: &str) -> Vec<HashMap<String, String>> {
     let open = Regex::new(&format!(r"<{tag}(\s[^<>]*)?>")).unwrap();
     let attr = Regex::new(r#"([A-Za-z_:][-A-Za-z0-9_:.]*)="([^"]*)""#).unwrap();
     open.find_iter(svg)
@@ -76,7 +76,7 @@ fn tags(svg: &str, tag: &str) -> Vec<HashMap<String, String>> {
 }
 
 /// The wrappers of `kind`, as `(data-mmdr-id, attributes)`.
-fn wrappers(svg: &str, kind: &str) -> Vec<(String, HashMap<String, String>)> {
+pub(super) fn wrappers(svg: &str, kind: &str) -> Vec<(String, HashMap<String, String>)> {
     tags(svg, "g")
         .into_iter()
         .filter(|a| a.get("data-mmdr-kind").map(String::as_str) == Some(kind))
@@ -84,11 +84,11 @@ fn wrappers(svg: &str, kind: &str) -> Vec<(String, HashMap<String, String>)> {
         .collect()
 }
 
-fn id_set<'a>(ids: impl IntoIterator<Item = &'a str>) -> BTreeSet<String> {
+pub(super) fn id_set<'a>(ids: impl IntoIterator<Item = &'a str>) -> BTreeSet<String> {
     ids.into_iter().map(str::to_string).collect()
 }
 
-fn has_class(svg: &str, tag: &str, class: &str) -> bool {
+pub(super) fn has_class(svg: &str, tag: &str, class: &str) -> bool {
     tags(svg, tag)
         .iter()
         .any(|a| a.get("class").map(String::as_str) == Some(class))
@@ -242,7 +242,7 @@ fn css_table() -> Vec<(String, String, Vec<String>)> {
 }
 
 /// Every row of `docs/css.md` for diagram `name` matches an element of `svg`.
-fn assert_follows_css_table(name: &str, svg: &str) {
+pub(super) fn assert_follows_css_table(name: &str, svg: &str) {
     let table = css_table();
     let rows: Vec<_> = table.iter().filter(|(kind, ..)| kind == name).collect();
     if name != "treemap" {

@@ -114,7 +114,7 @@ pub(super) fn draw_clusters(
                 let label_pad_x = (theme.font_size * 0.6).max(subgraph.label_block.height * 0.35);
                 let label_x = subgraph.x + label_pad_x;
                 let label_y = subgraph.y + header_h / 2.0;
-                svg.push_str(&text_block_svg_with_font_size_weight(
+                let title = text_block_svg_with_font_size_weight(
                     label_x,
                     label_y,
                     &subgraph.label_block,
@@ -125,7 +125,11 @@ pub(super) fn draw_clusters(
                     subgraph.style.text_color.as_deref(),
                     Some("600"),
                     false,
-                ));
+                );
+                match title_class {
+                    Some(class) => svg.push_str(&with_class(&title, &["text"], class)),
+                    None => svg.push_str(&title),
+                }
             }
             ElementWriter::close(svg);
         } else {

@@ -1,0 +1,36 @@
+# Vectors for `render::css::scope_css` with scope `s`: an `in:` line, then
+# the expected `out:` line (`NONE` when the CSS is refused). Blocks are
+# separated by one blank line.
+
+in:  .node rect{fill:red}
+out: .s .node rect{fill:red}
+
+in:  a,b>c{x:1}
+out: .s a,.s b>c{x:1}
+
+in:  :is(a,b) c{x:1}
+out: .s :is(a,b) c{x:1}
+
+in:  @media (min-width:1px){.a{x:1}}
+out: @media (min-width:1px){.s .a{x:1}}
+
+in:  @keyframes k{from{x:1}to{x:2}}
+out: @keyframes k{from{x:1}to{x:2}}
+
+in:  @import url(x.css);.a{x:1}
+out: @import url(x.css);.s .a{x:1}
+
+in:  /* } */.a{content:"}{,"}
+out: /* } */.s .a{content:"}{,"}
+
+in:  .a{x:1
+out: NONE
+
+in:  }
+out: NONE
+
+in:  .a{x:1}.b{y:2}
+out: .s .a{x:1}.s .b{y:2}
+
+in:  @LAYER base{a{x:1}}@font-face{font-family:f}
+out: @LAYER base{.s a{x:1}}@font-face{font-family:f}

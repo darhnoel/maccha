@@ -185,6 +185,59 @@ pub(crate) fn valid_class_name(name: &str) -> bool {
         && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
+/// The `style` attribute (with its leading space) that makes user-specified
+/// properties outrank a stylesheet, as `classDef`, `style` and `linkStyle`
+/// do in mermaid.js: ` style="fill:#f96 !important;stroke:#333 !important"`.
+/// Empty for no pairs.
+pub(crate) fn important_style(pairs: &[(&str, &str)]) -> String {
+    if pairs.is_empty() {
+        return String::new();
+    }
+    let declarations: Vec<String> = pairs
+        .iter()
+        .map(|(property, value)| format!("{property}:{} !important", escape_attr(value)))
+        .collect();
+    format!(" style=\"{}\"", declarations.join(";"))
+}
+
+/// `fragment` with `attr` (an attribute with its leading space, from
+/// `important_style`) written last in every open tag whose name is in
+/// `tags`. A tag that has a `style` attribute already is left as it is.
+pub(crate) fn with_attr(fragment: &str, tags: &[&str], attr: &str) -> String {
+    if attr.is_empty() {
+        return fragment.to_string();
+    }
+    let mut out = String::with_capacity(fragment.len() + attr.len());
+    let mut rest = fragment;
+    while let Some(start) = rest.find('<') {
+        let name_len = rest[start + 1..]
+            .bytes()
+            .take_while(u8::is_ascii_alphabetic)
+            .count();
+        let name_end = start + 1 + name_len;
+        let tag_end = rest[name_end..]
+            .find('>')
+            .map_or(rest.len(), |i| name_end + i);
+        let named = tags.contains(&&rest[start + 1..name_end])
+            && matches!(rest.as_bytes().get(name_end), Some(b' ' | b'/' | b'>'));
+        if named && !rest[name_end..tag_end].contains(" style=\"") {
+            let attrs_end = name_end
+                + rest[name_end..tag_end]
+                    .trim_end_matches('/')
+                    .trim_end_matches(' ')
+                    .len();
+            out.push_str(&rest[..attrs_end]);
+            out.push_str(attr);
+            out.push_str(&rest[attrs_end..tag_end]);
+        } else {
+            out.push_str(&rest[..tag_end]);
+        }
+        rest = &rest[tag_end..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// `fragment` (markup a renderer just produced) with `class` given to every
 /// open tag whose name is in `tags`. The attribute goes last, so the start
 /// of the tag (`<path d="`) reads as it did before. A tag that has a `class`
@@ -368,6 +421,32 @@ mod tests {
             ),
             r#"<path d="M0 0" class="c" /><marker id="a" class="c">"#
         );
+    }
+
+    #[test]
+    fn important_style_formats_pairs() {
+        assert_eq!(important_style(&[]), "");
+        assert_eq!(
+            important_style(&[("fill", "#f96"), ("stroke", "#333")]),
+            r#" style="fill:#f96 !important;stroke:#333 !important""#
+        );
+        assert_eq!(
+            important_style(&[("fill", "a\"<b")]),
+            r#" style="fill:a&quot;&lt;b !important""#
+        );
+    }
+
+    #[test]
+    fn with_attr_appends_to_the_named_tags_once() {
+        let style = important_style(&[("fill", "red")]);
+        assert_eq!(
+            with_attr(r#"<rect x="1"/><text>t</text>"#, &["rect"], &style),
+            r#"<rect x="1" style="fill:red !important"/><text>t</text>"#
+        );
+        // An element that has a style already keeps it; none is added.
+        let styled = r#"<rect style="a:b"/>"#;
+        assert_eq!(with_attr(styled, &["rect"], &style), styled);
+        assert_eq!(with_attr(styled, &["rect"], ""), styled);
     }
 
     #[test]

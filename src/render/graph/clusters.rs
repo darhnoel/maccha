@@ -1,7 +1,7 @@
-use super::classes::cluster_classes;
+use super::classes::{cluster_classes, shape_style, text_style};
 use crate::config::LayoutConfig;
 use crate::layout::{Layout, SubgraphLayout};
-use crate::render::element::{ElementKind, ElementTag, ElementWriter, with_class};
+use crate::render::element::{ElementKind, ElementTag, ElementWriter, with_attr, with_class};
 use crate::render::text::{text_block_svg, text_block_svg_with_font_size_weight};
 use crate::theme::{Theme, adjust_color};
 use std::cmp::Ordering;
@@ -133,71 +133,99 @@ pub(super) fn draw_clusters(
             }
             ElementWriter::close(svg);
         } else {
-            let sub_fill = subgraph
-                .style
-                .fill
-                .as_ref()
-                .unwrap_or(&theme.cluster_background);
-            let sub_stroke = subgraph
-                .style
-                .stroke
-                .as_ref()
-                .unwrap_or(&theme.cluster_border);
-            let sub_dash = subgraph
-                .style
-                .stroke_dasharray
-                .as_ref()
-                .map(|value| format!(" stroke-dasharray=\"{}\"", value))
-                .unwrap_or_default();
-            let sub_stroke_width = subgraph.style.stroke_width.unwrap_or(1.0);
-            let invisible = label_empty
-                && sub_fill.as_str() == "none"
-                && sub_stroke.as_str() == "none"
-                && sub_stroke_width <= 0.0;
-            if !invisible {
-                tags.open(svg, &tag);
-                svg.push_str(&format!(
-                    "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"10\" ry=\"10\" fill=\"{}\" stroke=\"{}\" stroke-width=\"{}\"{} />",
-                    subgraph.x,
-                    subgraph.y,
-                    subgraph.width,
-                    subgraph.height,
-                    sub_fill,
-                    sub_stroke,
-                    sub_stroke_width,
-                    sub_dash
-                ));
-            }
-            if !label_empty {
-                let label_x = subgraph.x + subgraph.width / 2.0;
-                let label_y = subgraph.y + 12.0 + subgraph.label_block.height / 2.0;
-                let label_color = subgraph
-                    .style
-                    .text_color
-                    .as_ref()
-                    .unwrap_or(&theme.primary_text_color);
-                let title = text_block_svg(
-                    label_x,
-                    label_y,
-                    &subgraph.label_block,
-                    theme,
-                    config,
-                    false,
-                    Some(label_color),
-                );
-                match title_class {
-                    Some(class) => svg.push_str(&with_class(&title, &["text"], class)),
-                    None => svg.push_str(&title),
-                }
-            }
-            if !invisible {
-                ElementWriter::close(svg);
-            }
+            draw_cluster_box(svg, tags, layout, theme, config, subgraph, &tag);
         }
     }
 
     for divider in &state_region_dividers {
         svg.push_str(divider);
+    }
+}
+
+/// One cluster of the non-state kinds: its frame and title.
+fn draw_cluster_box(
+    svg: &mut String,
+    tags: &mut ElementWriter,
+    layout: &Layout,
+    theme: &Theme,
+    config: &LayoutConfig,
+    subgraph: &SubgraphLayout,
+    tag: &ElementTag<'_>,
+) {
+    let (_, title_class) = cluster_classes(layout.kind);
+    let label_empty = subgraph.label.trim().is_empty();
+    let sub_fill = subgraph
+        .style
+        .fill
+        .as_ref()
+        .unwrap_or(&theme.cluster_background);
+    let sub_stroke = subgraph
+        .style
+        .stroke
+        .as_ref()
+        .unwrap_or(&theme.cluster_border);
+    let sub_dash = subgraph
+        .style
+        .stroke_dasharray
+        .as_ref()
+        .map(|value| format!(" stroke-dasharray=\"{}\"", value))
+        .unwrap_or_default();
+    let sub_stroke_width = subgraph.style.stroke_width.unwrap_or(1.0);
+    let invisible = label_empty
+        && sub_fill.as_str() == "none"
+        && sub_stroke.as_str() == "none"
+        && sub_stroke_width <= 0.0;
+    // A style the source set outranks any stylesheet.
+    let styled = layout.elements.cluster_is_styled(subgraph.index);
+    let frame_style = if styled {
+        shape_style(&subgraph.style)
+    } else {
+        String::new()
+    };
+    if !invisible {
+        tags.open(svg, tag);
+        svg.push_str(&format!(
+                "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"10\" ry=\"10\" fill=\"{}\" stroke=\"{}\" stroke-width=\"{}\"{}{frame_style} />",
+                subgraph.x,
+                subgraph.y,
+                subgraph.width,
+                subgraph.height,
+                sub_fill,
+                sub_stroke,
+                sub_stroke_width,
+                sub_dash
+            ));
+    }
+    if !label_empty {
+        let label_x = subgraph.x + subgraph.width / 2.0;
+        let label_y = subgraph.y + 12.0 + subgraph.label_block.height / 2.0;
+        let label_color = subgraph
+            .style
+            .text_color
+            .as_ref()
+            .unwrap_or(&theme.primary_text_color);
+        let title = text_block_svg(
+            label_x,
+            label_y,
+            &subgraph.label_block,
+            theme,
+            config,
+            false,
+            Some(label_color),
+        );
+        let title = match title_class {
+            Some(class) => with_class(&title, &["text"], class),
+            None => title,
+        };
+        let title_style = if styled {
+            text_style(subgraph.style.text_color.as_deref())
+        } else {
+            String::new()
+        };
+        svg.push_str(&with_attr(&title, &["text"], &title_style));
+    }
+    if !invisible {
+        ElementWriter::close(svg);
     }
 }
 

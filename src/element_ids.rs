@@ -73,6 +73,13 @@ pub struct ElementMeta {
     node_parents: HashMap<String, usize>,
     /// `cluster_parents[i]` is the index of the cluster enclosing cluster `i`.
     cluster_parents: Vec<Option<usize>>,
+    /// Nodes, edges (by index) and clusters (by `Graph::subgraphs` index)
+    /// whose colours or strokes the source set with `classDef`, `style` or
+    /// `linkStyle`.
+    styled_nodes: HashSet<String>,
+    styled_edges: HashSet<usize>,
+    all_edges_styled: bool,
+    styled_clusters: HashSet<usize>,
 }
 
 impl ElementMeta {
@@ -89,7 +96,51 @@ impl ElementMeta {
         ) {
             meta.fill_parents(graph);
         }
+        meta.fill_styled(graph);
         meta
+    }
+
+    /// Whether the source styled the node stored under `key`.
+    pub(crate) fn node_is_styled(&self, key: &str) -> bool {
+        self.styled_nodes.contains(key)
+    }
+
+    /// Whether the source styled edge `index`.
+    pub(crate) fn edge_is_styled(&self, index: usize) -> bool {
+        self.all_edges_styled || self.styled_edges.contains(&index)
+    }
+
+    /// Whether the source styled cluster `index` (of `Graph::subgraphs`).
+    pub(crate) fn cluster_is_styled(&self, index: usize) -> bool {
+        self.styled_clusters.contains(&index)
+    }
+
+    fn fill_styled(&mut self, graph: &Graph) {
+        let has_class_def = |classes: &Vec<String>| {
+            classes
+                .iter()
+                .any(|name| graph.class_defs.contains_key(name))
+        };
+        self.styled_nodes = graph.node_styles.keys().cloned().collect();
+        self.styled_nodes.extend(
+            graph
+                .node_classes
+                .iter()
+                .filter(|(_, classes)| has_class_def(classes))
+                .map(|(key, _)| key.clone()),
+        );
+        self.styled_edges = graph.edge_styles.keys().copied().collect();
+        self.all_edges_styled = graph.edge_style_default.is_some();
+        for (index, sub) in graph.subgraphs.iter().enumerate() {
+            let Some(id) = sub.id.as_ref() else {
+                continue;
+            };
+            if graph.subgraph_styles.contains_key(id)
+                || graph.subgraph_classes.get(id).is_some_and(has_class_def)
+            {
+                self.styled_clusters.insert(index);
+            }
+        }
     }
 
     /// The `classDef` names assigned to the node stored under `key`.

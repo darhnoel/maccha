@@ -1,10 +1,10 @@
-use super::classes::{edge_label_class, edge_path_class};
+use super::classes::{edge_label_class, edge_path_class, edge_style, text_style};
 use crate::config::LayoutConfig;
 use crate::layout::label_placement::{
     edge_endpoint_label_position, edge_label_padding, endpoint_label_padding,
 };
 use crate::layout::{EdgeLayout, Layout, SequenceData};
-use crate::render::element::{ElementKind, ElementTag, ElementWriter, with_class};
+use crate::render::element::{ElementKind, ElementTag, ElementWriter, with_attr, with_class};
 use crate::render::paths::{
     EdgeLabelKind, LabelRect, basis_curve_path, edge_label_background_visible, points_to_path,
     rounded_polyline_path,
@@ -537,8 +537,19 @@ pub(super) fn draw_graph_edges(
             },
         );
         let path_class = edge_path_class(layout.kind, edge.style);
+        // A `linkStyle` outranks any stylesheet, on the path and on the
+        // arrowheads drawn in its colour.
+        let styled = layout.elements.edge_is_styled(edge_idx);
+        let (path_style, head_style) = if styled {
+            (
+                edge_style(&edge.override_style),
+                text_style(edge.override_style.stroke.as_deref()),
+            )
+        } else {
+            (String::new(), String::new())
+        };
         svg.push_str(&format!(
-            "<path id=\"{edge_id}\" class=\"{path_class}\" data-edge-id=\"{edge_id}\" d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" {} {} {} stroke-linecap=\"round\" stroke-linejoin=\"round\" />",
+            "<path id=\"{edge_id}\" class=\"{path_class}\" data-edge-id=\"{edge_id}\" d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" {} {} {} stroke-linecap=\"round\" stroke-linejoin=\"round\"{path_style} />",
             d, stroke, stroke_width, marker_end, marker_start, dash
         ));
 
@@ -547,13 +558,15 @@ pub(super) fn draw_graph_edges(
                 && let Some(point) = edge.points.first().copied()
             {
                 let angle = crate::edge_geometry::edge_endpoint_angle(&edge.points, true) + 180.0;
-                svg.push_str(&arrowhead_svg(point, angle, stroke.as_str(), stroke_width));
+                let head = arrowhead_svg(point, angle, stroke.as_str(), stroke_width);
+                svg.push_str(&with_attr(&head, &["polygon"], &head_style));
             }
             if edge.arrow_end
                 && let Some(point) = edge.points.last().copied()
             {
                 let angle = crate::edge_geometry::edge_endpoint_angle(&edge.points, false);
-                svg.push_str(&arrowhead_svg(point, angle, stroke.as_str(), stroke_width));
+                let head = arrowhead_svg(point, angle, stroke.as_str(), stroke_width);
+                svg.push_str(&with_attr(&head, &["polygon"], &head_style));
             }
         }
 
@@ -594,6 +607,11 @@ pub(super) fn draw_graph_edges(
             edge_id: &edge_id,
             element_id,
             class: edge_label_class(layout.kind),
+            text_style: if styled {
+                text_style(edge.override_style.label_color.as_deref())
+            } else {
+                String::new()
+            },
             state_font_size,
         };
         draw_edge_labels(svg, tags, &ctx);

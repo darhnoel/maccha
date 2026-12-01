@@ -3,9 +3,9 @@
 //! `tests/css/mermaid-11.16.0-classes.txt`.
 
 use crate::element_ids::ElementMeta;
-use crate::ir::{DiagramKind, EdgeStyle, NodeShape};
+use crate::ir::{DiagramKind, EdgeStyle, EdgeStyleOverride, NodeShape, NodeStyle};
 use crate::layout::NodeLayout;
-use crate::render::element::valid_class_name;
+use crate::render::element::{important_style, valid_class_name};
 
 /// The class list of a node's wrapper.
 pub(super) fn node_class(
@@ -135,4 +135,43 @@ pub(super) fn marker_classes(kind: DiagramKind) -> (Option<&'static str>, Option
         DiagramKind::Er => (Some("marker er"), None),
         _ => (None, None),
     }
+}
+
+/// The `!important` style of a shape drawn from the user style `style`:
+/// the properties the source set, in the order the attributes are written.
+pub(super) fn shape_style(style: &NodeStyle) -> String {
+    let width = style.stroke_width.map(|width| width.to_string());
+    let pairs: Vec<(&str, &str)> = [
+        ("fill", style.fill.as_deref()),
+        ("stroke", style.stroke.as_deref()),
+        ("stroke-width", width.as_deref()),
+        ("stroke-dasharray", style.stroke_dasharray.as_deref()),
+    ]
+    .into_iter()
+    .filter_map(|(property, value)| Some((property, value?)))
+    .collect();
+    important_style(&pairs)
+}
+
+/// The `!important` style of text whose colour the source set.
+pub(super) fn text_style(color: Option<&str>) -> String {
+    match color {
+        Some(color) => important_style(&[("fill", color)]),
+        None => String::new(),
+    }
+}
+
+/// The `!important` style of an edge path drawn from the `linkStyle`
+/// override `style`.
+pub(super) fn edge_style(style: &EdgeStyleOverride) -> String {
+    let width = style.stroke_width.map(|width| width.to_string());
+    let pairs: Vec<(&str, &str)> = [
+        ("stroke", style.stroke.as_deref()),
+        ("stroke-width", width.as_deref()),
+        ("stroke-dasharray", style.dasharray.as_deref()),
+    ]
+    .into_iter()
+    .filter_map(|(property, value)| Some((property, value?)))
+    .collect();
+    important_style(&pairs)
 }

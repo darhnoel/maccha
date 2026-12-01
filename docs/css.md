@@ -25,6 +25,18 @@ For any diagram type, every drawn element can also be selected without a mermaid
 
 To select one element, use its ID attribute: `[data-mmdr-id="A"]` for node `A`, `[data-mmdr-id="A->B"]` for the edge from `A` to `B`. Do not use `#id` selectors: the `id` attribute escapes characters as `.HH`, which CSS reads as a class.
 
+## Styles written in the diagram win
+
+A colour or stroke set in the diagram source with `classDef`, `class`, `:::`, `style` or `linkStyle` outranks any stylesheet, as it does in mermaid.js. The element carries the value twice: as the usual attribute, and in a `style` attribute marked `!important`:
+
+```xml
+<rect … fill="#f96" stroke="#333" class="basic label-container" style="fill:#f96 !important;stroke:#333 !important"/>
+```
+
+Only the properties the source set are listed. Theme colours are never marked, so a stylesheet can change them.
+
+This applies to the node shape, the node label, the edge path with its arrowheads, the edge label and the cluster frame and title of flowchart, class, block, kanban, mindmap and packet diagrams, and to nodes and edges of state diagrams. It does not yet apply to ER entities, to composite states, or to the diagram types with a renderer of their own (requirement, C4, architecture and the charts): there a stylesheet rule can override a style written in the source.
+
 ## Classes
 
 | Diagram | Our element | Classes |

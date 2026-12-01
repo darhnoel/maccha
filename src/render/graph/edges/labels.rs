@@ -1,13 +1,12 @@
 use crate::config::LayoutConfig;
 use crate::layout::label_placement::{edge_label_padding, endpoint_label_padding};
 use crate::layout::{EdgeLayout, Layout};
-use crate::render::element::{ElementKind, ElementTag, ElementWriter};
+use crate::render::element::{ElementKind, ElementTag, ElementWriter, with_attr};
 use crate::render::paths::{EdgeLabelKind, LabelRect, edge_label_background_visible};
 use crate::render::text::{text_block_svg, text_block_svg_with_font_size};
 use crate::theme::Theme;
 
 /// What the label emitters of one graph edge share.
-#[derive(Clone, Copy)]
 pub(super) struct LabelCtx<'a> {
     pub(super) layout: &'a Layout,
     pub(super) theme: &'a Theme,
@@ -19,7 +18,15 @@ pub(super) struct LabelCtx<'a> {
     pub(super) element_id: &'a str,
     /// The class of each label's wrapper.
     pub(super) class: Option<&'a str>,
+    /// The `!important` style of the label text when `linkStyle` set its
+    /// colour; empty otherwise.
+    pub(super) text_style: String,
     pub(super) state_font_size: f32,
+}
+
+/// `text` with the `linkStyle` colour made to outrank a stylesheet.
+fn styled(ctx: &LabelCtx, text: String) -> String {
+    with_attr(&text, &["text"], &ctx.text_style)
 }
 
 /// Opens the wrapper of the edge label named `part` (`label`,
@@ -143,30 +150,36 @@ fn push_center_edge_label(svg: &mut String, tags: &mut ElementWriter, ctx: &Labe
             svg.push_str(&format!(
                 "<g class=\"edgeLabel\" data-edge-id=\"{edge_id}\" data-label-kind=\"center\">"
             ));
-            svg.push_str(&text_block_svg_with_font_size(
-                x,
-                y,
-                label,
-                theme,
-                config,
-                state_font_size,
-                "middle",
-                edge.override_style.label_color.as_deref(),
-                false,
+            svg.push_str(&styled(
+                ctx,
+                text_block_svg_with_font_size(
+                    x,
+                    y,
+                    label,
+                    theme,
+                    config,
+                    state_font_size,
+                    "middle",
+                    edge.override_style.label_color.as_deref(),
+                    false,
+                ),
             ));
             svg.push_str("</g>");
         } else {
             svg.push_str(&format!(
                 "<g class=\"edgeLabel\" data-edge-id=\"{edge_id}\" data-label-kind=\"center\">"
             ));
-            svg.push_str(&text_block_svg(
-                x,
-                y,
-                label,
-                theme,
-                config,
-                true,
-                edge.override_style.label_color.as_deref(),
+            svg.push_str(&styled(
+                ctx,
+                text_block_svg(
+                    x,
+                    y,
+                    label,
+                    theme,
+                    config,
+                    true,
+                    edge.override_style.label_color.as_deref(),
+                ),
             ));
             svg.push_str("</g>");
         }
@@ -235,30 +248,28 @@ fn push_start_edge_label(
             svg.push_str(&format!(
                 "<g class=\"edgeLabel\" data-edge-id=\"{edge_id}\" data-label-kind=\"start\">"
             ));
-            svg.push_str(&text_block_svg_with_font_size(
-                x,
-                y,
-                label,
-                theme,
-                config,
-                state_font_size,
-                "middle",
-                Some(label_color),
-                false,
+            svg.push_str(&styled(
+                ctx,
+                text_block_svg_with_font_size(
+                    x,
+                    y,
+                    label,
+                    theme,
+                    config,
+                    state_font_size,
+                    "middle",
+                    Some(label_color),
+                    false,
+                ),
             ));
             svg.push_str("</g>");
         } else {
             svg.push_str(&format!(
                 "<g class=\"edgeLabel\" data-edge-id=\"{edge_id}\" data-label-kind=\"start\">"
             ));
-            svg.push_str(&text_block_svg(
-                x,
-                y,
-                label,
-                theme,
-                config,
-                false,
-                Some(label_color),
+            svg.push_str(&styled(
+                ctx,
+                text_block_svg(x, y, label, theme, config, false, Some(label_color)),
             ));
             svg.push_str("</g>");
         }
@@ -323,30 +334,28 @@ fn push_end_edge_label(
             svg.push_str(&format!(
                 "<g class=\"edgeLabel\" data-edge-id=\"{edge_id}\" data-label-kind=\"end\">"
             ));
-            svg.push_str(&text_block_svg_with_font_size(
-                x,
-                y,
-                label,
-                theme,
-                config,
-                state_font_size,
-                "middle",
-                Some(label_color),
-                false,
+            svg.push_str(&styled(
+                ctx,
+                text_block_svg_with_font_size(
+                    x,
+                    y,
+                    label,
+                    theme,
+                    config,
+                    state_font_size,
+                    "middle",
+                    Some(label_color),
+                    false,
+                ),
             ));
             svg.push_str("</g>");
         } else {
             svg.push_str(&format!(
                 "<g class=\"edgeLabel\" data-edge-id=\"{edge_id}\" data-label-kind=\"end\">"
             ));
-            svg.push_str(&text_block_svg(
-                x,
-                y,
-                label,
-                theme,
-                config,
-                false,
-                Some(label_color),
+            svg.push_str(&styled(
+                ctx,
+                text_block_svg(x, y, label, theme, config, false, Some(label_color)),
             ));
             svg.push_str("</g>");
         }

@@ -1,7 +1,7 @@
-use super::classes::{label_class, node_class, shape_class};
+use super::classes::{label_class, node_class, shape_class, shape_style, text_style};
 use crate::config::LayoutConfig;
 use crate::layout::{Layout, SequenceData};
-use crate::render::element::{ElementKind, ElementTag, ElementWriter, with_class};
+use crate::render::element::{ElementKind, ElementTag, ElementWriter, with_attr, with_class};
 use crate::render::er::{render_er_node, render_er_node_label};
 use crate::render::shapes::shape_svg;
 use crate::render::text::{
@@ -76,11 +76,18 @@ pub(super) fn draw_graph_nodes(
             ElementWriter::close(svg);
             continue;
         }
-        svg.push_str(&classed(
+        // A style the source set outranks any stylesheet.
+        let styled = layout.elements.node_is_styled(&node.id);
+        let shape = classed(
             shape_svg(node, theme, config),
             SHAPE_TAGS,
             shape_class(layout.kind, node),
-        ));
+        );
+        if styled {
+            svg.push_str(&with_attr(&shape, SHAPE_TAGS, &shape_style(&node.style)));
+        } else {
+            svg.push_str(&shape);
+        }
         if layout.kind != crate::ir::DiagramKind::Er {
             let divider_line_height = if layout.kind == crate::ir::DiagramKind::Class {
                 theme.font_size * config.class_label_line_height()
@@ -148,7 +155,13 @@ pub(super) fn draw_graph_nodes(
                     node.style.text_color.as_deref(),
                 )
             };
-            svg.push_str(&classed(label_svg, &["text"], text_class));
+            let label_svg = classed(label_svg, &["text"], text_class);
+            if styled {
+                let style = text_style(node.style.text_color.as_deref());
+                svg.push_str(&with_attr(&label_svg, &["text"], &style));
+            } else {
+                svg.push_str(&label_svg);
+            }
         }
         if link_attrs.is_some() {
             svg.push_str("</a>");

@@ -57,6 +57,9 @@ pub struct EdgeLayout {
 
 #[derive(Debug, Clone)]
 pub struct SubgraphLayout {
+    /// Index of the source subgraph in `Graph::subgraphs`. The layout drops
+    /// empty subgraphs and sorts the rest by area, so position here is not it.
+    pub index: usize,
     /// Source subgraph id (e.g. state composite ids, `__region_N__` markers).
     pub id: Option<String>,
     pub label: String,
@@ -514,6 +517,9 @@ pub struct Layout {
     pub width: f32,
     pub height: f32,
     pub diagram: DiagramData,
+    /// Element IDs, classes and membership for the renderers; filled by
+    /// `compute_layout`.
+    pub elements: crate::element_ids::ElementMeta,
 }
 
 #[derive(Debug, Clone)]

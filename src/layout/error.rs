@@ -16,6 +16,7 @@ pub(super) fn compute_error_layout(graph: &Graph, config: &LayoutConfig) -> Layo
     }
     .max(1.0);
     Layout {
+        elements: Default::default(),
         kind: graph.kind,
         nodes: BTreeMap::new(),
         edges: Vec::new(),
@@ -53,6 +54,7 @@ pub(super) fn compute_pie_error_layout(graph: &Graph, config: &LayoutConfig) -> 
     }
     .max(1.0);
     Layout {
+        elements: Default::default(),
         kind: graph.kind,
         nodes: BTreeMap::new(),
         edges: Vec::new(),

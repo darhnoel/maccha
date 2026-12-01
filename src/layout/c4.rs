@@ -73,6 +73,7 @@ pub(super) fn compute_c4_layout(graph: &Graph, config: &LayoutConfig) -> Layout 
     let viewbox_height = height;
 
     Layout {
+        elements: Default::default(),
         kind: graph.kind,
         nodes,
         edges,

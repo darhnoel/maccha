@@ -81,6 +81,7 @@ pub(in crate::layout) fn finalize_graph_layout(
     let height = max_y + LAYOUT_BOUNDARY_PAD;
 
     Layout {
+        elements: Default::default(),
         kind: graph.kind,
         nodes,
         edges,

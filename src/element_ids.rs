@@ -47,7 +47,7 @@ pub(crate) enum ItemGroup {
     StateNote,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct ElementIds {
     /// `Graph::nodes` key (or C4 shape / gitgraph commit ID) to element ID.
     nodes: HashMap<String, String>,
@@ -58,6 +58,79 @@ pub(crate) struct ElementIds {
     /// Timeline the sections, for C4 the boundaries.
     clusters: Vec<String>,
     items: HashMap<ItemGroup, Vec<String>>,
+}
+
+/// What the renderers need to tag elements, taken from the parsed graph when
+/// the layout is computed (the renderers see only the layout).
+#[derive(Debug, Clone, Default)]
+pub struct ElementMeta {
+    pub(crate) ids: ElementIds,
+    /// `classDef` names assigned to each node, in assignment order.
+    node_classes: HashMap<String, Vec<String>>,
+    /// Node key to the index (in `Graph::subgraphs`) of its innermost cluster.
+    node_parents: HashMap<String, usize>,
+    /// `cluster_parents[i]` is the index of the cluster enclosing cluster `i`.
+    cluster_parents: Vec<Option<usize>>,
+}
+
+impl ElementMeta {
+    pub(crate) fn for_graph(graph: &Graph) -> ElementMeta {
+        let mut meta = ElementMeta {
+            ids: ElementIds::for_graph(graph),
+            node_classes: graph.node_classes.clone(),
+            ..ElementMeta::default()
+        };
+        // Only where `Graph::subgraphs` are the clusters (see `fill_clusters`).
+        if !matches!(
+            graph.kind,
+            DiagramKind::Sequence | DiagramKind::Timeline | DiagramKind::C4
+        ) {
+            meta.fill_parents(graph);
+        }
+        meta
+    }
+
+    /// The `classDef` names assigned to the node stored under `key`.
+    pub(crate) fn node_classes(&self, key: &str) -> &[String] {
+        self.node_classes.get(key).map(Vec::as_slice).unwrap_or(&[])
+    }
+
+    /// ID of the innermost cluster holding the node stored under `key`.
+    pub(crate) fn node_parent(&self, key: &str) -> Option<&str> {
+        self.node_parents.get(key).map(|&i| self.ids.cluster(i))
+    }
+
+    /// ID of the cluster enclosing cluster `index` (of `Graph::subgraphs`).
+    pub(crate) fn cluster_parent(&self, index: usize) -> Option<&str> {
+        let parent = self.cluster_parents.get(index).copied().flatten()?;
+        Some(self.ids.cluster(parent))
+    }
+
+    /// A cluster's parent is the smallest cluster whose nodes strictly
+    /// contain its own; a node's is the smallest cluster listing it. Ties go
+    /// to the earlier cluster.
+    fn fill_parents(&mut self, graph: &Graph) {
+        let sets: Vec<HashSet<&str>> = graph
+            .subgraphs
+            .iter()
+            .map(|sub| sub.nodes.iter().map(String::as_str).collect())
+            .collect();
+        let mut by_size: Vec<usize> = (0..sets.len()).collect();
+        by_size.sort_by_key(|&i| sets[i].len());
+
+        self.cluster_parents = vec![None; sets.len()];
+        for (pos, &i) in by_size.iter().enumerate() {
+            self.cluster_parents[i] = by_size[pos + 1..]
+                .iter()
+                .copied()
+                .find(|&j| sets[j].len() > sets[i].len() && sets[i].is_subset(&sets[j]));
+        }
+        for &i in &by_size {
+            for node in &sets[i] {
+                self.node_parents.entry((*node).to_string()).or_insert(i);
+            }
+        }
+    }
 }
 
 /// Hands out `raw`, `raw#1`, `raw#2`, ... in call order. A suffixed ID that

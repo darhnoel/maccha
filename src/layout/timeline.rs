@@ -432,6 +432,7 @@ pub(super) fn compute_timeline_layout(
     let nodes = timeline_metrics_nodes(padding, width, height);
 
     Layout {
+        elements: Default::default(),
         kind: graph.kind,
         nodes,
         edges: Vec::new(),

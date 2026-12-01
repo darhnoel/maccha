@@ -1,8 +1,10 @@
+use super::classes::{edge_label_class, edge_path_class};
 use crate::config::LayoutConfig;
 use crate::layout::label_placement::{
     edge_endpoint_label_position, edge_label_padding, endpoint_label_padding,
 };
 use crate::layout::{EdgeLayout, Layout, SequenceData};
+use crate::render::element::{ElementKind, ElementTag, ElementWriter};
 use crate::render::paths::{
     EdgeLabelKind, LabelRect, basis_curve_path, edge_label_background_visible, points_to_path,
     rounded_polyline_path,
@@ -15,7 +17,7 @@ use std::collections::HashMap;
 
 mod labels;
 
-use labels::draw_edge_labels;
+use labels::{LabelCtx, draw_edge_labels};
 
 /// Sequence messages with their labels, then the autonumber badges.
 pub(super) fn draw_sequence_edges(
@@ -404,13 +406,16 @@ fn push_sequence_autonumber_badges(
 /// each edge's labels.
 pub(super) fn draw_graph_edges(
     svg: &mut String,
+    tags: &mut ElementWriter,
     layout: &Layout,
     theme: &Theme,
     config: &LayoutConfig,
     color_ids: &HashMap<String, usize>,
-    overlay_flowchart: bool,
     state_font_size: f32,
 ) {
+    // Flowchart arrowheads are drawn over the path, not as markers.
+    let overlay_flowchart = layout.kind == crate::ir::DiagramKind::Flowchart;
+    let ids = &layout.elements.ids;
     let base_edge_width = match layout.kind {
         crate::ir::DiagramKind::Class
         | crate::ir::DiagramKind::State
@@ -483,8 +488,19 @@ pub(super) fn draw_graph_edges(
         if let Some(dash_override) = &edge.override_style.dasharray {
             dash = format!("stroke-dasharray=\"{}\"", dash_override);
         }
+        let element_id = ids.edge(edge_idx);
+        tags.open(
+            svg,
+            &ElementTag {
+                source: Some(ids.node(&edge.from)),
+                target: Some(ids.node(&edge.to)),
+                index: Some(edge_idx),
+                ..ElementTag::new(ElementKind::Edge, element_id)
+            },
+        );
+        let path_class = edge_path_class(layout.kind, edge.style);
         svg.push_str(&format!(
-            "<path id=\"{edge_id}\" class=\"edgePath\" data-edge-id=\"{edge_id}\" d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" {} {} {} stroke-linecap=\"round\" stroke-linejoin=\"round\" />",
+            "<path id=\"{edge_id}\" class=\"{path_class}\" data-edge-id=\"{edge_id}\" d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" {} {} {} stroke-linecap=\"round\" stroke-linejoin=\"round\" />",
             d, stroke, stroke_width, marker_end, marker_start, dash
         ));
 
@@ -530,6 +546,18 @@ pub(super) fn draw_graph_edges(
             ));
         }
 
-        draw_edge_labels(svg, layout, theme, config, edge, &edge_id, state_font_size);
+        ElementWriter::close(svg);
+
+        let ctx = LabelCtx {
+            layout,
+            theme,
+            config,
+            edge,
+            edge_id: &edge_id,
+            element_id,
+            class: edge_label_class(layout.kind),
+            state_font_size,
+        };
+        draw_edge_labels(svg, tags, &ctx);
     }
 }

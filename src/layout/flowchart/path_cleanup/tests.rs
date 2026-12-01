@@ -58,6 +58,7 @@ fn node_layout(id: &str, x: f32, y: f32, width: f32, height: f32) -> NodeLayout 
 
 fn subgraph_layout(label: &str, x: f32, y: f32, width: f32, height: f32) -> SubgraphLayout {
     SubgraphLayout {
+        index: 0,
         id: Some(label.to_string()),
         label: label.to_string(),
         label_block: TextBlock {

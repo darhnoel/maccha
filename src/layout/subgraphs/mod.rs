@@ -130,7 +130,7 @@ pub(super) fn build_subgraph_layouts(
     let mut subgraphs = Vec::new();
     // Maps graph.subgraphs index -> local subgraphs index (None if skipped).
     let mut graph_to_local: Vec<Option<usize>> = Vec::with_capacity(graph.subgraphs.len());
-    for sub in &graph.subgraphs {
+    for (index, sub) in graph.subgraphs.iter().enumerate() {
         let mut min_x = f32::MAX;
         let mut min_y = f32::MAX;
         let mut max_x = f32::MIN;
@@ -172,6 +172,7 @@ pub(super) fn build_subgraph_layouts(
 
         graph_to_local.push(Some(subgraphs.len()));
         subgraphs.push(SubgraphLayout {
+            index,
             id: sub.id.clone(),
             label: sub.label.clone(),
             label_block,

@@ -1,18 +1,38 @@
 use crate::config::LayoutConfig;
 use crate::layout::label_placement::{edge_label_padding, endpoint_label_padding};
 use crate::layout::{EdgeLayout, Layout};
+use crate::render::element::{ElementKind, ElementTag, ElementWriter};
 use crate::render::paths::{EdgeLabelKind, LabelRect, edge_label_background_visible};
 use crate::render::text::{text_block_svg, text_block_svg_with_font_size};
 use crate::theme::Theme;
 
 /// What the label emitters of one graph edge share.
-struct LabelCtx<'a> {
-    layout: &'a Layout,
-    theme: &'a Theme,
-    config: &'a LayoutConfig,
-    edge: &'a EdgeLayout,
-    edge_id: &'a str,
-    state_font_size: f32,
+#[derive(Clone, Copy)]
+pub(super) struct LabelCtx<'a> {
+    pub(super) layout: &'a Layout,
+    pub(super) theme: &'a Theme,
+    pub(super) config: &'a LayoutConfig,
+    pub(super) edge: &'a EdgeLayout,
+    /// The index-based DOM id (`edge-3`) from before element IDs.
+    pub(super) edge_id: &'a str,
+    /// The edge's element ID; a label's is `<element_id>/label` and so on.
+    pub(super) element_id: &'a str,
+    /// The class of each label's wrapper.
+    pub(super) class: Option<&'a str>,
+    pub(super) state_font_size: f32,
+}
+
+/// Opens the wrapper of the edge label named `part` (`label`,
+/// `start-label` or `end-label`).
+fn open_label(svg: &mut String, tags: &mut ElementWriter, ctx: &LabelCtx, part: &str) {
+    let id = format!("{}/{part}", ctx.element_id);
+    tags.open(
+        svg,
+        &ElementTag {
+            class: ctx.class,
+            ..ElementTag::new(ElementKind::EdgeLabel, &id)
+        },
+    );
 }
 
 /// How an edge's start and end labels are boxed and coloured.
@@ -27,24 +47,15 @@ struct EndpointLabelStyle<'a> {
 }
 
 /// Labels: one graph edge's centre label, then its start and end labels.
-pub(super) fn draw_edge_labels(
-    svg: &mut String,
-    layout: &Layout,
-    theme: &Theme,
-    config: &LayoutConfig,
-    edge: &EdgeLayout,
-    edge_id: &str,
-    state_font_size: f32,
-) {
-    let ctx = LabelCtx {
+pub(super) fn draw_edge_labels(svg: &mut String, tags: &mut ElementWriter, ctx: &LabelCtx) {
+    let LabelCtx {
         layout,
         theme,
-        config,
         edge,
-        edge_id,
         state_font_size,
-    };
-    push_center_edge_label(svg, &ctx);
+        ..
+    } = *ctx;
+    push_center_edge_label(svg, tags, ctx);
 
     let endpoint_label_scale = if layout.kind == crate::ir::DiagramKind::State {
         (state_font_size / theme.font_size).min(1.0)
@@ -73,12 +84,12 @@ pub(super) fn draw_edge_labels(
         fill: endpoint_label_fill,
         label_color,
     };
-    push_start_edge_label(svg, &ctx, &style);
-    push_end_edge_label(svg, &ctx, &style);
+    push_start_edge_label(svg, tags, ctx, &style);
+    push_end_edge_label(svg, tags, ctx, &style);
 }
 
 /// Emits the edge's centre label and its background box.
-fn push_center_edge_label(svg: &mut String, ctx: &LabelCtx) {
+fn push_center_edge_label(svg: &mut String, tags: &mut ElementWriter, ctx: &LabelCtx) {
     let LabelCtx {
         layout,
         theme,
@@ -86,10 +97,12 @@ fn push_center_edge_label(svg: &mut String, ctx: &LabelCtx) {
         edge,
         edge_id,
         state_font_size,
+        ..
     } = *ctx;
     if let Some(label) = edge.label.as_ref()
         && let Some((x, y)) = edge.label_anchor
     {
+        open_label(svg, tags, ctx, "label");
         let (pad_x, pad_y) = edge_label_padding(layout.kind, config);
         let (fill_opacity, stroke_opacity) = match layout.kind {
             crate::ir::DiagramKind::State => (0.7, 0.25),
@@ -157,11 +170,17 @@ fn push_center_edge_label(svg: &mut String, ctx: &LabelCtx) {
             ));
             svg.push_str("</g>");
         }
+        ElementWriter::close(svg);
     }
 }
 
 /// Emits the edge's start label and its background box.
-fn push_start_edge_label(svg: &mut String, ctx: &LabelCtx, style: &EndpointLabelStyle) {
+fn push_start_edge_label(
+    svg: &mut String,
+    tags: &mut ElementWriter,
+    ctx: &LabelCtx,
+    style: &EndpointLabelStyle,
+) {
     let LabelCtx {
         layout,
         theme,
@@ -169,6 +188,7 @@ fn push_start_edge_label(svg: &mut String, ctx: &LabelCtx, style: &EndpointLabel
         edge,
         edge_id,
         state_font_size,
+        ..
     } = *ctx;
     let EndpointLabelStyle {
         scale: endpoint_label_scale,
@@ -182,6 +202,7 @@ fn push_start_edge_label(svg: &mut String, ctx: &LabelCtx, style: &EndpointLabel
     if let Some(label) = edge.start_label.as_ref()
         && let Some((x, y)) = edge.start_label_anchor
     {
+        open_label(svg, tags, ctx, "start-label");
         let label_w = label.width * endpoint_label_scale;
         let label_h = label.height * endpoint_label_scale;
         let rect = LabelRect::from_center(x, y, label_w, label_h, endpoint_pad_x, endpoint_pad_y);
@@ -241,11 +262,17 @@ fn push_start_edge_label(svg: &mut String, ctx: &LabelCtx, style: &EndpointLabel
             ));
             svg.push_str("</g>");
         }
+        ElementWriter::close(svg);
     }
 }
 
 /// Emits the edge's end label and its background box.
-fn push_end_edge_label(svg: &mut String, ctx: &LabelCtx, style: &EndpointLabelStyle) {
+fn push_end_edge_label(
+    svg: &mut String,
+    tags: &mut ElementWriter,
+    ctx: &LabelCtx,
+    style: &EndpointLabelStyle,
+) {
     let LabelCtx {
         layout,
         theme,
@@ -253,6 +280,7 @@ fn push_end_edge_label(svg: &mut String, ctx: &LabelCtx, style: &EndpointLabelSt
         edge,
         edge_id,
         state_font_size,
+        ..
     } = *ctx;
     let EndpointLabelStyle {
         scale: endpoint_label_scale,
@@ -266,6 +294,7 @@ fn push_end_edge_label(svg: &mut String, ctx: &LabelCtx, style: &EndpointLabelSt
     if let Some(label) = edge.end_label.as_ref()
         && let Some((x, y)) = edge.end_label_anchor
     {
+        open_label(svg, tags, ctx, "end-label");
         let label_w = label.width * endpoint_label_scale;
         let label_h = label.height * endpoint_label_scale;
         let rect = LabelRect::from_center(x, y, label_w, label_h, endpoint_pad_x, endpoint_pad_y);
@@ -321,5 +350,6 @@ fn push_end_edge_label(svg: &mut String, ctx: &LabelCtx, style: &EndpointLabelSt
             ));
             svg.push_str("</g>");
         }
+        ElementWriter::close(svg);
     }
 }

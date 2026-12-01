@@ -1,5 +1,7 @@
+use super::classes::cluster_classes;
 use crate::config::LayoutConfig;
 use crate::layout::{Layout, SubgraphLayout};
+use crate::render::element::{ElementKind, ElementTag, ElementWriter, with_class};
 use crate::render::text::{text_block_svg, text_block_svg_with_font_size_weight};
 use crate::theme::{Theme, adjust_color};
 use std::cmp::Ordering;
@@ -8,6 +10,7 @@ use std::collections::HashMap;
 /// Clusters: subgraph boxes and titles, then the state-region dividers.
 pub(super) fn draw_clusters(
     svg: &mut String,
+    tags: &mut ElementWriter,
     layout: &Layout,
     theme: &Theme,
     config: &LayoutConfig,
@@ -23,8 +26,18 @@ pub(super) fn draw_clusters(
         Vec::new()
     };
 
+    let (cluster_class, title_class) = cluster_classes(layout.kind);
     for subgraph in &layout.subgraphs {
         let label_empty = subgraph.label.trim().is_empty();
+        // The wrapper of a cluster that draws something: frame and title.
+        let tag = ElementTag {
+            parent: layout.elements.cluster_parent(subgraph.index),
+            class: cluster_class,
+            ..ElementTag::new(
+                ElementKind::Cluster,
+                layout.elements.ids.cluster(subgraph.index),
+            )
+        };
         if is_state {
             let sub_fill = subgraph.style.fill.as_ref().unwrap_or(&theme.primary_color);
             let sub_stroke = subgraph
@@ -40,6 +53,7 @@ pub(super) fn draw_clusters(
             if invisible {
                 continue;
             }
+            tags.open(svg, &tag);
             let header_h = if label_empty {
                 0.0
             } else {
@@ -113,6 +127,7 @@ pub(super) fn draw_clusters(
                     false,
                 ));
             }
+            ElementWriter::close(svg);
         } else {
             let sub_fill = subgraph
                 .style
@@ -136,6 +151,7 @@ pub(super) fn draw_clusters(
                 && sub_stroke.as_str() == "none"
                 && sub_stroke_width <= 0.0;
             if !invisible {
+                tags.open(svg, &tag);
                 svg.push_str(&format!(
                     "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"10\" ry=\"10\" fill=\"{}\" stroke=\"{}\" stroke-width=\"{}\"{} />",
                     subgraph.x,
@@ -156,7 +172,7 @@ pub(super) fn draw_clusters(
                     .text_color
                     .as_ref()
                     .unwrap_or(&theme.primary_text_color);
-                svg.push_str(&text_block_svg(
+                let title = text_block_svg(
                     label_x,
                     label_y,
                     &subgraph.label_block,
@@ -164,7 +180,14 @@ pub(super) fn draw_clusters(
                     config,
                     false,
                     Some(label_color),
-                ));
+                );
+                match title_class {
+                    Some(class) => svg.push_str(&with_class(&title, &["text"], class)),
+                    None => svg.push_str(&title),
+                }
+            }
+            if !invisible {
+                ElementWriter::close(svg);
             }
         }
     }

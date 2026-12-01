@@ -150,6 +150,7 @@ pub(super) fn compute_sankey_layout(graph: &Graph, theme: &Theme, config: &Layou
     );
 
     Layout {
+        elements: Default::default(),
         kind: graph.kind,
         nodes,
         edges,

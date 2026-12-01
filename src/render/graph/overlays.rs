@@ -1,5 +1,7 @@
 use crate::config::LayoutConfig;
+use crate::element_ids::ItemGroup;
 use crate::layout::{DiagramData, Layout, SequenceData};
+use crate::render::element::{ElementKind, ElementTag, ElementWriter};
 use crate::render::text::{text_block_svg, text_block_svg_anchor, text_block_svg_with_font_size};
 use crate::theme::Theme;
 
@@ -152,13 +154,16 @@ pub(super) fn draw_sequence_overlays(
 /// State-diagram notes.
 pub(super) fn draw_state_notes(
     svg: &mut String,
+    tags: &mut ElementWriter,
     layout: &Layout,
     theme: &Theme,
     config: &LayoutConfig,
     state_font_size: f32,
 ) {
     if let DiagramData::Graph { state_notes } = &layout.diagram {
-        for note in state_notes {
+        for (index, note) in state_notes.iter().enumerate() {
+            let id = layout.elements.ids.item(ItemGroup::StateNote, index);
+            tags.open(svg, &ElementTag::new(ElementKind::Label, id));
             let fill = theme.sequence_note_fill.as_str();
             let stroke = theme.sequence_note_border.as_str();
             let fold = (theme.font_size * 0.8)
@@ -189,6 +194,7 @@ pub(super) fn draw_state_notes(
                 Some(theme.primary_text_color.as_str()),
                 false,
             ));
+            ElementWriter::close(svg);
         }
     }
 }

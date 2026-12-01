@@ -85,6 +85,7 @@ fn quadrant_layout_sanitizes_non_finite_direct_ir_points() {
 #[test]
 fn invariants_reject_non_finite_diagram_specific_geometry() {
     let layout = Layout {
+        elements: Default::default(),
         kind: DiagramKind::Quadrant,
         nodes: BTreeMap::new(),
         edges: Vec::new(),
@@ -124,6 +125,7 @@ fn invariants_reject_non_finite_diagram_specific_geometry() {
 #[test]
 fn invariants_reject_edges_with_fewer_than_two_points() {
     let layout = Layout {
+        elements: Default::default(),
         kind: DiagramKind::Flowchart,
         nodes: BTreeMap::new(),
         edges: vec![EdgeLayout {

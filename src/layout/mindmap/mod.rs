@@ -314,6 +314,7 @@ pub(super) fn compute_mindmap_layout(
     let (width, height) = fit_mindmap_bounds(&mut nodes, &mut edges, config);
 
     Layout {
+        elements: Default::default(),
         kind: graph.kind,
         nodes,
         edges,

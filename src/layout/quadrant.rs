@@ -159,6 +159,7 @@ pub(super) fn compute_quadrant_layout(
     let height = base_height + top_overflow + bottom_overflow;
 
     Layout {
+        elements: Default::default(),
         kind: graph.kind,
         nodes: BTreeMap::new(),
         edges: Vec::new(),

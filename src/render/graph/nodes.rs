@@ -1,5 +1,7 @@
+use super::classes::{label_class, node_class, shape_class};
 use crate::config::LayoutConfig;
 use crate::layout::{Layout, SequenceData};
+use crate::render::element::{ElementKind, ElementTag, ElementWriter, with_class};
 use crate::render::er::{render_er_node, render_er_node_label};
 use crate::render::shapes::shape_svg;
 use crate::render::text::{
@@ -10,9 +12,13 @@ use crate::render::util::{escape_xml, link_attrs};
 use crate::theme::Theme;
 use std::cmp::Ordering;
 
+/// The elements `shape_svg` draws a node's outline with.
+const SHAPE_TAGS: &[&str] = &["rect", "circle", "ellipse", "polygon", "path"];
+
 /// Nodes of the graph kinds (treemap largest first), then any footboxes.
 pub(super) fn draw_graph_nodes(
     svg: &mut String,
+    tags: &mut ElementWriter,
     layout: &Layout,
     theme: &Theme,
     config: &LayoutConfig,
@@ -39,6 +45,21 @@ pub(super) fn draw_graph_nodes(
         if node.anchor_subgraph.is_some() {
             continue;
         }
+        let class = node_class(layout.kind, node, &layout.elements);
+        tags.open(
+            svg,
+            &ElementTag {
+                parent: layout.elements.node_parent(&node.id),
+                class: class.as_deref(),
+                ..ElementTag::new(ElementKind::Node, layout.elements.ids.node(&node.id))
+            },
+        );
+        // The classes of the shape and of the label text, where the kind has them.
+        let classed = |markup: String, tags: &[&str], class: Option<&str>| match class {
+            Some(class) => with_class(&markup, tags, class),
+            None => markup,
+        };
+        let text_class = label_class(layout.kind);
         let link_attrs = node.link.as_ref().and_then(link_attrs);
         if let (Some(link), Some(attrs)) = (node.link.as_ref(), link_attrs.as_deref()) {
             svg.push_str(&format!("<a {attrs}>"));
@@ -47,13 +68,19 @@ pub(super) fn draw_graph_nodes(
             }
         }
         if layout.kind == crate::ir::DiagramKind::Er {
-            svg.push_str(&render_er_node(node, theme, config));
+            let er_node = render_er_node(node, theme, config);
+            svg.push_str(&classed(er_node, &["text"], text_class));
             if link_attrs.is_some() {
                 svg.push_str("</a>");
             }
+            ElementWriter::close(svg);
             continue;
         }
-        svg.push_str(&shape_svg(node, theme, config));
+        svg.push_str(&classed(
+            shape_svg(node, theme, config),
+            SHAPE_TAGS,
+            shape_class(layout.kind, node),
+        ));
         if layout.kind != crate::ir::DiagramKind::Er {
             let divider_line_height = if layout.kind == crate::ir::DiagramKind::Class {
                 theme.font_size * config.class_label_line_height()
@@ -121,11 +148,12 @@ pub(super) fn draw_graph_nodes(
                     node.style.text_color.as_deref(),
                 )
             };
-            svg.push_str(&label_svg);
+            svg.push_str(&classed(label_svg, &["text"], text_class));
         }
         if link_attrs.is_some() {
             svg.push_str("</a>");
         }
+        ElementWriter::close(svg);
     }
 
     for footbox in seq_data.map(|s| s.footboxes.as_slice()).unwrap_or_default() {

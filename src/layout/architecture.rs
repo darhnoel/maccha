@@ -248,6 +248,7 @@ pub(super) fn compute_architecture_layout(
     let (width, height) = architecture_canvas_size(&nodes, &subgraphs, &edges, theme, config);
 
     Layout {
+        elements: Default::default(),
         kind: graph.kind,
         nodes,
         edges,
@@ -493,7 +494,7 @@ fn build_group_boxes(
     config: &LayoutConfig,
 ) -> Vec<SubgraphLayout> {
     let mut subgraphs = Vec::new();
-    for sub in &graph.subgraphs {
+    for (index, sub) in graph.subgraphs.iter().enumerate() {
         let members: Vec<&NodeLayout> = sub
             .nodes
             .iter()
@@ -533,6 +534,7 @@ fn build_group_boxes(
         }
 
         subgraphs.push(SubgraphLayout {
+            index,
             id: sub.id.clone(),
             label: sub.label.clone(),
             label_block,

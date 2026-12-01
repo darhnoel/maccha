@@ -229,6 +229,8 @@ pub fn compute_layout_with_metrics(
         }
     };
 
+    layout.elements = crate::element_ids::ElementMeta::for_graph(graph);
+
     apply_preferred_aspect_ratio_layout(&mut layout, config);
 
     // Final pass: resolve all edge label positions using collision avoidance.

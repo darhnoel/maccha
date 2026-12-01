@@ -129,6 +129,54 @@ impl ElementWriter {
     }
 }
 
+/// Whether `name` (a `classDef` name) may be written into a `class`
+/// attribute: `[A-Za-z_][A-Za-z0-9_-]*`.
+pub(crate) fn valid_class_name(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    bytes
+        .next()
+        .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// `fragment` (markup a renderer just produced) with `class` given to every
+/// open tag whose name is in `tags`. A tag that has a `class` already keeps
+/// it, and `class` follows.
+pub(crate) fn with_class(fragment: &str, tags: &[&str], class: &str) -> String {
+    let mut out = String::with_capacity(fragment.len() + class.len() + 9);
+    let mut rest = fragment;
+    while let Some(start) = rest.find('<') {
+        let name_len = rest[start + 1..]
+            .bytes()
+            .take_while(u8::is_ascii_alphabetic)
+            .count();
+        let name_end = start + 1 + name_len;
+        let tag_end = rest[name_end..]
+            .find('>')
+            .map_or(rest.len(), |i| name_end + i);
+        let named = tags.contains(&&rest[start + 1..name_end])
+            && matches!(rest.as_bytes().get(name_end), Some(b' ' | b'/' | b'>'));
+        if !named {
+            out.push_str(&rest[..tag_end]);
+        } else if let Some(at) = rest[name_end..tag_end].find(" class=\"") {
+            let value = name_end + at + 8;
+            let quote = rest[value..tag_end]
+                .find('"')
+                .map_or(tag_end, |i| value + i);
+            out.push_str(&rest[..quote]);
+            let _ = write!(out, " {class}");
+            out.push_str(&rest[quote..tag_end]);
+        } else {
+            out.push_str(&rest[..name_end]);
+            let _ = write!(out, " class=\"{class}\"");
+            out.push_str(&rest[name_end..tag_end]);
+        }
+        rest = &rest[tag_end..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// `raw` as an XML-ID-safe string: every byte of its UTF-8 outside
 /// `[A-Za-z0-9_-]` is written as `.HH` (uppercase hex). `.` is the escape
 /// character, so it is escaped too, which makes the mapping lossless.
@@ -227,6 +275,37 @@ mod tests {
         );
         ElementWriter::close(&mut svg);
         assert!(svg.ends_with("</g>"));
+    }
+
+    #[test]
+    fn classdef_names_outside_the_identifier_grammar_are_skipped() {
+        for name in ["hot", "_a-1", "A9"] {
+            assert!(valid_class_name(name), "{name}");
+        }
+        for name in ["9x", "a\"b", "a b", "", "-a", "é"] {
+            assert!(!valid_class_name(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn with_class_tags_only_the_named_elements() {
+        let svg = r#"<rect x="1"/><text x="2">a &lt;rect b</text><g><rect/></g><textPath/>"#;
+        assert_eq!(
+            with_class(svg, &["rect"], "basic label-container"),
+            r#"<rect class="basic label-container" x="1"/><text x="2">a &lt;rect b</text><g><rect class="basic label-container"/></g><textPath/>"#
+        );
+        assert_eq!(
+            with_class(svg, &["text"], "nodeLabel"),
+            r#"<rect x="1"/><text class="nodeLabel" x="2">a &lt;rect b</text><g><rect/></g><textPath/>"#
+        );
+        assert_eq!(
+            with_class(r#"<path class="edgePath" d="M0 0"/>"#, &["path"], "x y"),
+            r#"<path class="edgePath x y" d="M0 0"/>"#
+        );
+        assert_eq!(
+            with_class("no tags < here", &["rect"], "x"),
+            "no tags < here"
+        );
     }
 
     #[test]

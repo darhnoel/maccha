@@ -3,15 +3,19 @@
 //! it, and draws the graph-family kinds in stages: defs, clusters, sequence
 //! and state overlays, edges (with their labels), nodes, then closes.
 
+mod classes;
 mod clusters;
 mod edges;
 mod nodes;
 mod overlays;
 mod setup;
+#[cfg(test)]
+mod tests;
 
 use crate::config::LayoutConfig;
 use crate::layout::{DiagramData, Layout, SequenceData};
 use crate::render::c4::render_c4;
+use crate::render::element::ElementWriter;
 use crate::theme::Theme;
 use clusters::draw_clusters;
 use edges::{draw_graph_edges, draw_sequence_edges};
@@ -56,30 +60,46 @@ pub fn render_svg_with_dimensions(
         return svg;
     }
 
-    draw_clusters(&mut svg, layout, theme, config, is_state, state_font_size);
+    let mut tags = ElementWriter::default();
 
-    let overlay_flowchart = layout.kind == crate::ir::DiagramKind::Flowchart;
+    draw_clusters(
+        &mut svg,
+        &mut tags,
+        layout,
+        theme,
+        config,
+        is_state,
+        state_font_size,
+    );
 
     draw_sequence_overlays(&mut svg, theme, config, seq_data);
 
-    draw_state_notes(&mut svg, layout, theme, config, state_font_size);
+    draw_state_notes(&mut svg, &mut tags, layout, theme, config, state_font_size);
 
     if is_sequence {
         draw_sequence_edges(&mut svg, layout, theme, config, seq_data, &color_ids);
     } else {
         draw_graph_edges(
             &mut svg,
+            &mut tags,
             layout,
             theme,
             config,
             &color_ids,
-            overlay_flowchart,
             state_font_size,
         );
     }
 
     if !is_sequence {
-        draw_graph_nodes(&mut svg, layout, theme, config, seq_data, state_font_size);
+        draw_graph_nodes(
+            &mut svg,
+            &mut tags,
+            layout,
+            theme,
+            config,
+            seq_data,
+            state_font_size,
+        );
     } else {
         draw_sequence_actors(&mut svg, layout, theme, config, seq_data);
     }

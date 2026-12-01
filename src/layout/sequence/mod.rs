@@ -274,6 +274,7 @@ pub(super) fn compute_sequence_layout(
     let sequence_numbers = layout_sequence_numbers(&ctx, &state);
 
     let mut layout = Layout {
+        elements: Default::default(),
         kind: graph.kind,
         nodes: state.nodes,
         edges,

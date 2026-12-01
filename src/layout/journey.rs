@@ -488,6 +488,7 @@ pub(super) fn compute_journey_layout(
     let nodes = journey_metrics_nodes(margin_x, margin_y, width, height);
 
     Layout {
+        elements: Default::default(),
         kind: graph.kind,
         nodes,
         edges: Vec::new(),

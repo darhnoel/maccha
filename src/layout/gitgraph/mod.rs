@@ -67,6 +67,7 @@ pub(super) fn compute_gitgraph_layout(
     let nodes = gitgraph_metrics_nodes(gg, width, height);
 
     Layout {
+        elements: Default::default(),
         kind: graph.kind,
         nodes,
         edges: Vec::new(),

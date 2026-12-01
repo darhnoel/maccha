@@ -132,6 +132,7 @@ fn apply_subgraph_anchors_marks_external_anchor_nodes() {
 fn anchor_layout_for_edge_uses_expected_perimeter_side() {
     let anchor = make_node("anchor", 0.0, 0.0, 10.0, 10.0);
     let subgraph = SubgraphLayout {
+        index: 0,
         id: None,
         label: "Cluster".to_string(),
         label_block: TextBlock {
@@ -161,6 +162,7 @@ fn anchor_layout_for_edge_uses_expected_perimeter_side() {
 fn anchor_layout_for_edge_towards_uses_nearest_boundary_port() {
     let anchor = make_node("anchor", 0.0, 0.0, 10.0, 10.0);
     let subgraph = SubgraphLayout {
+        index: 0,
         id: None,
         label: "Cluster".to_string(),
         label_block: TextBlock {

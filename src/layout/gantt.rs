@@ -495,6 +495,7 @@ pub(super) fn compute_gantt_layout(graph: &Graph, theme: &Theme, config: &Layout
     let width = chart_x + chart_width + right_padding;
 
     Layout {
+        elements: Default::default(),
         kind: graph.kind,
         nodes: BTreeMap::new(),
         edges: Vec::new(),

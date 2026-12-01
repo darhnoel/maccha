@@ -400,6 +400,7 @@ pub(super) fn compute_pie_layout(graph: &Graph, theme: &Theme, config: &LayoutCo
     });
 
     Layout {
+        elements: Default::default(),
         kind: graph.kind,
         nodes: BTreeMap::new(),
         edges: Vec::new(),

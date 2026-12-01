@@ -1,7 +1,9 @@
 use super::Setup;
+use super::classes::marker_classes;
 use crate::config::LayoutConfig;
 use crate::layout::{DiagramData, Layout};
 use crate::render::architecture::render_architecture;
+use crate::render::element::with_class;
 use crate::render::error::{error_style_block, render_error};
 use crate::render::gantt::render_gantt;
 use crate::render::gitgraph::render_gitgraph;
@@ -17,6 +19,19 @@ use crate::render::xychart::render_xychart;
 use crate::render::{SvgDimensions, measure_svg_dimensions};
 use crate::theme::Theme;
 use std::collections::HashMap;
+
+/// The class mermaid.js gives the root `<svg>` of a diagram of `kind`.
+pub(crate) fn root_class(kind: crate::ir::DiagramKind) -> Option<&'static str> {
+    use crate::ir::DiagramKind;
+    match kind {
+        DiagramKind::Flowchart => Some("flowchart"),
+        DiagramKind::Class => Some("classDiagram"),
+        DiagramKind::State => Some("statediagram"),
+        DiagramKind::Er => Some("erDiagram"),
+        DiagramKind::Mindmap => Some("mindmapDiagram"),
+        _ => None,
+    }
+}
 
 /// Setup: measure the canvas, open the `<svg>` element and paint the
 /// background.
@@ -113,8 +128,12 @@ pub(super) fn open_svg<'a>(
             style_attr.insert_str(quote, &background_style);
         }
     }
+    let class_attr = root_class(layout.kind)
+        .filter(|_| !matches!(layout.diagram, DiagramData::Error(_)))
+        .map(|class| format!(" class=\"{class}\""))
+        .unwrap_or_default();
     svg.push_str(&format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\"{} width=\"{width_attr}\"{} viewBox=\"{viewbox_x} {viewbox_y} {viewbox_width} {viewbox_height}\"{style_attr}>",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\"{} width=\"{width_attr}\"{} viewBox=\"{viewbox_x} {viewbox_y} {viewbox_width} {viewbox_height}\"{style_attr}{class_attr}>",
         if has_links {
             " xmlns:xlink=\"http://www.w3.org/1999/xlink\""
         } else {
@@ -170,6 +189,7 @@ pub(super) fn draw_defs(
     }
 
     svg.push_str("<defs>");
+    let defs_start = svg.len();
     for color in &colors {
         let idx = color_ids.get(color).copied().unwrap_or(0);
         svg.push_str(&format!(
@@ -216,6 +236,22 @@ pub(super) fn draw_defs(
                 color, color
             ));
         }
+    }
+    // The mermaid.js classes of the markers, for the kinds this file draws.
+    let dedicated = !matches!(
+        layout.diagram,
+        DiagramData::Graph { .. } | DiagramData::Sequence(_)
+    );
+    let (marker_class, shape_class) = marker_classes(layout.kind);
+    if !dedicated && (marker_class.is_some() || shape_class.is_some()) {
+        let mut markers = svg.split_off(defs_start);
+        if let Some(class) = marker_class {
+            markers = with_class(&markers, &["marker"], class);
+        }
+        if let Some(class) = shape_class {
+            markers = with_class(&markers, &["path"], class);
+        }
+        svg.push_str(&markers);
     }
     svg.push_str("</defs>");
     color_ids

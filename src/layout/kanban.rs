@@ -138,6 +138,7 @@ pub(super) fn compute_kanban_layout(
     let height = max_y + 6.0;
 
     Layout {
+        elements: Default::default(),
         kind: graph.kind,
         nodes,
         edges,

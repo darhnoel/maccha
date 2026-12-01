@@ -283,6 +283,7 @@ pub(super) fn compute_radar_layout(graph: &Graph, theme: &Theme, config: &Layout
     }
 
     Layout {
+        elements: Default::default(),
         kind: graph.kind,
         nodes,
         edges: Vec::new(),

@@ -50,6 +50,7 @@ pub(super) fn compute_treemap_layout(
     }
 
     Layout {
+        elements: Default::default(),
         kind: graph.kind,
         nodes,
         edges,

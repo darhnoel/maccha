@@ -288,6 +288,7 @@ pub(super) fn compute_xychart_layout(
         .map(|l| measure_label(l, theme, config));
 
     Layout {
+        elements: Default::default(),
         kind: graph.kind,
         nodes: BTreeMap::new(),
         edges: Vec::new(),

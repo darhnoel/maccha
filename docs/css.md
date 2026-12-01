@@ -29,3 +29,68 @@ To select one element, use its ID attribute: `[data-mmdr-id="A"]` for node `A`, 
 
 | Diagram | Our element | Classes |
 |---|---|---|
+| flowchart | root `<svg>` | `flowchart` |
+| flowchart | node wrapper `<g>` | `node default`, then each classDef name given to the node, in the order given |
+| flowchart | node shape `<rect>` (rectangle, rounded, stadium) | `basic label-container` |
+| flowchart | node shape `<polygon>` (every other shape, whatever its element) | `label-container` |
+| flowchart | node label `<text>` | `nodeLabel` |
+| flowchart | cluster wrapper `<g>` | `cluster` |
+| flowchart | cluster title `<text>` | `cluster-label` |
+| flowchart | edge `<path>` | `edgePath edge-thickness-normal edge-pattern-solid flowchart-link`; `edge-thickness-thick` for `==>`; `edge-pattern-dotted` for `-.->` |
+| flowchart | edge label wrapper `<g>` | `edgeLabel` |
+| flowchart | arrow `<marker>` | `marker flowchart-v2` |
+| flowchart | arrow shape `<path>` in the marker | `arrowMarkerPath` |
+| class | root `<svg>` | `classDiagram` |
+| class | node wrapper `<g>` | `node default` |
+| class | class box `<rect>` | `basic label-container` |
+| class | node label `<text>` | `nodeLabel` |
+| class | edge `<path>` | `edgePath edge-thickness-normal edge-pattern-solid relation`; `edge-pattern-dotted` for dotted relations |
+| class | edge label wrapper `<g>` | `edgeLabel` |
+| class | arrow `<marker>` | `marker class` |
+| state | root `<svg>` | `statediagram` |
+| state | state wrapper `<g>` | `node statediagram-state` |
+| state | start and end wrapper `<g>` | `node default` |
+| state | state box `<rect>` | `basic label-container` |
+| state | start `<circle>` | `state-start` |
+| state | node label `<text>` | `nodeLabel` |
+| state | edge `<path>` | `edgePath edge-thickness-normal edge-pattern-solid transition` |
+| state | edge label wrapper `<g>` | `edgeLabel` |
+| er | root `<svg>` | `erDiagram` |
+| er | node wrapper `<g>` | `node default` |
+| er | entity text `<text>` | `nodeLabel` |
+| er | edge `<path>` | `edgePath edge-thickness-normal edge-pattern-solid relationshipLine` |
+| er | edge label wrapper `<g>` | `edgeLabel` |
+| er | arrow `<marker>` | `marker er` |
+| block | node wrapper `<g>` | `node default flowchart-label` |
+| block | node shape `<rect>` | `basic label-container` |
+| block | node label `<text>` | `nodeLabel` |
+| block | edge `<path>` | `edgePath edge-thickness-normal edge-pattern-solid flowchart-link` |
+| block | arrow `<marker>` | `marker block` |
+| block | arrow shape `<path>` in the marker | `arrowMarkerPath` |
+| kanban | column wrapper `<g>` | `cluster` |
+| kanban | column title `<text>` | `cluster-label` |
+| kanban | card wrapper `<g>` | `node` |
+| kanban | card `<rect>` | `basic label-container` |
+| kanban | card label `<text>` | `nodeLabel` |
+| mindmap | root `<svg>` | `mindmapDiagram` |
+| mindmap | node wrapper `<g>` | `node mindmap-node` |
+| mindmap | node shape `<circle>` | `basic label-container` |
+| mindmap | node shape `<path>` (the default shape) | `node-bkg` |
+| mindmap | node label `<text>` | `nodeLabel` |
+| mindmap | edge `<path>` | `edgePath edge-thickness-normal edge-pattern-solid edge` |
+| mindmap | arrow `<marker>` | `marker mindmap` |
+| packet | field `<rect>` | `packetBlock` |
+| packet | field label `<text>` | `packetLabel` |
+| treemap | (every element) | none |
+
+### Left out, and why
+
+- **Class names on other diagram types' nodes.** `classDef` names are written on flowchart nodes only; that is the one case recorded in the inventory.
+- **Numbered names:** `section-N`, `section-edge-N`, `edge-depth-N` and `node-N` (mindmap), `section-N` (kanban), `leafNx` and `sectionN` (treemap), `LS-…`/`LE-…` (block edges). Their numbering rules are not confirmed.
+- **Marker types:** `aggregation`, `composition`, `dependency`, `extension`, `lollipop` (class) and `onlyOne`, `zeroOrOne`, `oneOrMore`, `zeroOrMore` (er). Our markers are shared by colour, not one per type.
+- **State diagrams:** composite states, notes and the end state have no class; the inventory source has none of them.
+- **ER:** the entity box, attribute rows and their labels (`outer-path`, `row-rect-odd`, `label attribute-name`, …).
+- **Class diagrams:** `divider`, `label-group`, `members-group`, `methods-group`, `annotation-group`.
+- **Treemap:** mermaid.js nests sections and leaves in groups our renderer does not draw, and its root class is `flowchart`, which would be wrong for us to copy.
+- **Packet:** `packetByte` (we draw no bit numbers) and `packetTitle`.
+- **Edges of kanban and packet** keep `edgePath` only; mermaid.js draws no edges there.

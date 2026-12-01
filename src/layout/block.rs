@@ -15,6 +15,7 @@ pub(super) fn compute_block_layout(graph: &Graph, theme: &Theme, config: &Layout
         normalize_layout(&mut nodes, edges.as_mut_slice(), &mut subgraphs);
         let (max_x, max_y) = bounds_without_padding(&nodes, &subgraphs);
         return Layout {
+            elements: Default::default(),
             kind: graph.kind,
             nodes,
             edges,
@@ -182,6 +183,7 @@ pub(super) fn compute_block_layout(graph: &Graph, theme: &Theme, config: &Layout
     let height = max_y + 6.0;
 
     Layout {
+        elements: Default::default(),
         kind: graph.kind,
         nodes,
         edges,

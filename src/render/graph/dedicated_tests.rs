@@ -177,3 +177,33 @@ fn the_error_page_is_one_decoration() {
     assert!(wrapper_ids(&svg, "node").is_empty());
     assert_eq!(tags(&svg, "svg")[0].get("class"), None);
 }
+
+/// The text of the first `<tspan>` or `<text>` inside the wrapper of
+/// cluster `id`.
+fn cluster_text(svg: &str, id: &str) -> String {
+    let start = svg
+        .find(&format!("data-mmdr-id=\"{id}\" data-mmdr-kind=\"cluster\""))
+        .unwrap_or_else(|| panic!("no cluster {id}"));
+    let rest = &svg[start..];
+    let rest = &rest[..rest.find("</g>").unwrap()];
+    let text = &rest[rest.find("<text").expect("cluster text")..];
+    let inner = text
+        .split('>')
+        .find(|part| !part.starts_with('<') && !part.trim().is_empty());
+    inner.unwrap().split('<').next().unwrap().to_string()
+}
+
+#[test]
+fn a_section_keeps_its_id_when_an_earlier_section_is_empty() {
+    let gantt = "gantt\ndateFormat YYYY-MM-DD\nsection A\nOne :a1, 2024-01-01, 2d\nsection Empty\nsection C\nTwo :c1, 2024-01-03, 2d";
+    let svg = svg_of(gantt);
+    assert_eq!(wrapper_ids(&svg, "cluster"), ["A", "C"]);
+    assert_eq!(cluster_text(&svg, "A"), "A");
+    assert_eq!(cluster_text(&svg, "C"), "C");
+
+    let journey = "journey\nsection S1\nWake: 3: Me\nsection Empty\nsection S3\nSleep: 4: Me";
+    let svg = svg_of(journey);
+    assert_eq!(wrapper_ids(&svg, "cluster"), ["S1", "S3"]);
+    assert_eq!(cluster_text(&svg, "S1"), "S1");
+    assert_eq!(cluster_text(&svg, "S3"), "S3");
+}

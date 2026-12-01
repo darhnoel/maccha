@@ -285,3 +285,32 @@ fn quotes_in_theme_css_are_written_as_they_are() {
         &svg[..400]
     );
 }
+
+#[test]
+fn control_characters_in_theme_css_never_reach_the_svg() {
+    // From a directive: refused.
+    let source = format!("%%{{init: {{\"themeCSS\": \".a{{x:1}}\\u0001\"}}}}%%\n{HOT}");
+    let svg = render(&source).unwrap();
+    assert!(!svg.contains("<style"));
+    // From the caller: the characters XML cannot hold are left out.
+    let svg = render_with_options(HOT, with_css(".a{x:1}\u{1}\u{0}/*\u{b}*/")).unwrap();
+    assert!(svg.contains(".a{x:1}/**/</style>"), "{:?}", &svg[..300]);
+    roxmltree::Document::parse(&svg).expect("well-formed SVG");
+}
+
+#[test]
+fn directive_css_cannot_style_the_page_around_the_diagram() {
+    for bad in [
+        "a{content:\\\"\\n}html{color:red}b{content:\\\"}",
+        "@scope (body){*{position:fixed}}",
+        "+ p{display:none}",
+    ] {
+        let source = format!("%%{{init: {{\"themeCSS\": \"{bad}\"}}}}%%\n{HOT}");
+        let svg = render(&source).unwrap();
+        assert!(
+            !svg.contains("<style"),
+            "{bad}: {}",
+            &svg[..300.min(svg.len())]
+        );
+    }
+}

@@ -3,7 +3,7 @@ use super::classes::marker_classes;
 use crate::config::LayoutConfig;
 use crate::layout::{DiagramData, Layout};
 use crate::render::architecture::render_architecture;
-use crate::render::css::{scope_css, scope_token};
+use crate::render::css::{is_xml_forbidden, scope_css, scope_token};
 use crate::render::element::{ElementKind, ElementTag, ElementWriter, with_class};
 use crate::render::error::{error_style_block, render_error};
 use crate::render::gantt::render_gantt;
@@ -36,6 +36,7 @@ fn theme_style(theme: &Theme) -> Option<(String, String)> {
     // Text content: only the three markup characters need escaping, and
     // quotes stay readable.
     let text = scoped
+        .replace(is_xml_forbidden, "")
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;");

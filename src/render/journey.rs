@@ -57,10 +57,16 @@ pub(super) fn render_journey(
         ElementWriter::close(&mut svg);
     }
 
-    for (index, section) in layout.sections.iter().enumerate() {
+    for section in &layout.sections {
         let fill = section.color.as_str();
-        let id = tags.ids.cluster(index);
-        tags.open(&mut svg, ElementKind::Cluster, id, None);
+        // A section the source does not name has no wrapper.
+        let id = section
+            .source
+            .map(|index| tags.ids.cluster(index))
+            .filter(|id| !id.is_empty());
+        if let Some(id) = id {
+            tags.open(&mut svg, ElementKind::Cluster, id, None);
+        }
         svg.push_str(&format!(
             "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"8\" ry=\"8\" fill=\"{}\" fill-opacity=\"0.18\" stroke=\"{}\" stroke-width=\"1\" class=\"journey-section\"/>",
             section.x,
@@ -86,7 +92,9 @@ pub(super) fn render_journey(
             );
             svg.push_str(&with_class(&title, &["text"], "journey-section"));
         }
-        ElementWriter::close(&mut svg);
+        if id.is_some() {
+            ElementWriter::close(&mut svg);
+        }
     }
 
     for task in &layout.tasks {

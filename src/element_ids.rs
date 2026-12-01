@@ -154,26 +154,42 @@ impl ElementMeta {
         Some(self.ids.cluster(parent))
     }
 
-    /// A cluster's parent is the smallest cluster whose nodes strictly
-    /// contain its own; a node's is the smallest cluster listing it. Ties go
-    /// to the earlier cluster.
+    /// A cluster's parent is the nearest cluster around it: the smallest
+    /// whose nodes contain its own. Two clusters with the same nodes are
+    /// nested (one holds only the other), and the parsers add a cluster
+    /// when it opens, so the earlier one is the outer one. A node's parent
+    /// is the innermost cluster listing it.
+    ///
+    /// Clusters that draw nothing (a state diagram's concurrent regions,
+    /// a cluster without nodes) are skipped: their members belong to the
+    /// cluster around them.
     fn fill_parents(&mut self, graph: &Graph) {
         let sets: Vec<HashSet<&str>> = graph
             .subgraphs
             .iter()
             .map(|sub| sub.nodes.iter().map(String::as_str).collect())
             .collect();
-        let mut by_size: Vec<usize> = (0..sets.len()).collect();
-        by_size.sort_by_key(|&i| sets[i].len());
+        let drawn = |i: usize| {
+            let sub = &graph.subgraphs[i];
+            let region = sub.label.trim().is_empty()
+                && sub
+                    .id
+                    .as_deref()
+                    .is_some_and(|id| id.starts_with("__region_"));
+            !region && !sets[i].is_empty()
+        };
+        // Innermost first: fewer nodes, then (for equal nodes) opened later.
+        let mut inner_first: Vec<usize> = (0..sets.len()).filter(|&i| drawn(i)).collect();
+        inner_first.sort_by_key(|&i| (sets[i].len(), std::cmp::Reverse(i)));
 
         self.cluster_parents = vec![None; sets.len()];
-        for (pos, &i) in by_size.iter().enumerate() {
-            self.cluster_parents[i] = by_size[pos + 1..]
+        for (pos, &i) in inner_first.iter().enumerate() {
+            self.cluster_parents[i] = inner_first[pos + 1..]
                 .iter()
                 .copied()
-                .find(|&j| sets[j].len() > sets[i].len() && sets[i].is_subset(&sets[j]));
+                .find(|&j| sets[i].is_subset(&sets[j]));
         }
-        for &i in &by_size {
+        for &i in &inner_first {
             for node in &sets[i] {
                 self.node_parents.entry((*node).to_string()).or_insert(i);
             }

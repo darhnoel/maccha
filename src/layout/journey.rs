@@ -242,6 +242,7 @@ fn layout_journey_tasks(
 
 /// Positions a header band over the tasks of each non-empty section.
 fn layout_journey_sections(
+    named_sections: usize,
     section_defs: &[(String, Vec<String>)],
     section_ranges: &[Option<(usize, usize)>],
     grid: &JourneyGrid,
@@ -273,6 +274,8 @@ fn layout_journey_sections(
         let label_block = measure_label(label, theme, config);
         let color = theme.git_colors[section_idx % theme.git_colors.len()].clone();
         sections.push(JourneySectionLayout {
+            // The first `named_sections` definitions are the source's.
+            source: (section_idx < named_sections).then_some(section_idx),
             label: label_block,
             x,
             y: row_top,
@@ -467,7 +470,14 @@ pub(super) fn compute_journey_layout(
     };
     let tasks = layout_journey_tasks(&tasks_data, &grid, theme);
 
-    let sections = layout_journey_sections(&section_defs, &section_ranges, &grid, theme, config);
+    let sections = layout_journey_sections(
+        graph.subgraphs.len(),
+        &section_defs,
+        &section_ranges,
+        &grid,
+        theme,
+        config,
+    );
 
     let baseline = journey_baseline(
         &grid,

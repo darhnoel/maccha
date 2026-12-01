@@ -22,9 +22,17 @@ The CSS is the first child of the `<svg>`:
 <svg … class="flowchart mmdr-css-1a2b3c4d"><style>.mmdr-css-1a2b3c4d .node rect { fill: #222 }</style>…
 ```
 
-**It is scoped to the diagram.** Every selector gets the prefix `.mmdr-css-<hash> `, and the root `<svg>` carries that class. Two diagrams inlined in one HTML page do not style each other, and the page's own elements are not touched. The hash is taken from the CSS text, so the same CSS always gives the same output. `@media`, `@supports`, `@container` and `@layer` blocks are scoped inside; `@keyframes` and other at-rules are copied as they are. Write selectors relative to the diagram: `.node rect`, not `svg .node rect`.
+**It is scoped to the diagram.** Every selector gets the prefix `.mmdr-css-<hash> `, and the root `<svg>` carries that class. Two diagrams inlined in one HTML page do not style each other, and the page's own elements are not touched. The hash is taken from the CSS text, so the same CSS always gives the same output. `@media`, `@supports`, `@container`, `@layer`, `@scope` and `@starting-style` blocks are scoped inside; `@keyframes` and other at-rules are copied as they are, and their names (a keyframes name, a custom property) are shared with the page. Write selectors relative to the diagram: `.node rect`. A selector that names the root itself (`svg .node`, `:root`, `.flowchart .node`) matches nothing, because the prefix already stands for the root.
 
-**CSS in a diagram's `%%{init}%%` directive is checked.** The diagram source may come from someone other than the person running the renderer, so its CSS is used only when it cannot load anything or break out of the `<style>` element. It is dropped, and the diagram renders without it, when it contains any of: `<`, `>`, a backslash, `url(`, `src(`, `image(`, `image-set(`, `@import`, `@font-face`, `@namespace`, or unbalanced braces. (So the child combinator `a > b` is not available there; use the descendant form `a b`.) CSS from a config file, Python or Rust is yours and is not restricted, except that unbalanced braces are an error. A directive's CSS replaces the configured CSS.
+**CSS in a diagram's `%%{init}%%` directive is checked.** The diagram source may come from someone other than the person running the renderer, so its CSS is used only when it cannot load anything or break out of the `<style>` element. It is dropped, and the diagram renders without it, when it has any of:
+
+- `<`, `>` or a backslash (so the child combinator `a > b` is not available there; use the descendant form `a b`);
+- `url(`, `src(`, `image(` or `image-set(`;
+- an at-rule other than `@media`, `@supports`, `@container`, `@layer` and `@keyframes`;
+- a selector that starts with `+` or `~`;
+- a control character, or unbalanced braces.
+
+CSS from a config file, Python or Rust is yours and is not restricted. Two things still apply to it: unbalanced braces are an error when the config is loaded (a `Theme` built in Rust with such CSS is rendered without the `<style>` block), and a selector that starts with `+` or `~` is rewritten to match nothing, because it would select the page elements next to the diagram. A directive's CSS replaces the configured CSS.
 
 ## Which style wins
 

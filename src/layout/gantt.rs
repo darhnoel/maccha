@@ -333,7 +333,22 @@ fn layout_gantt_rows(
                     .cloned()
                     .unwrap_or_else(|| palette[idx % palette.len()].clone());
                 let band_color = shift_color(&base_color, 20.0, 92.0, 0.7);
+                // The source's section of this name; a name used again is
+                // the next one of that name.
+                let earlier = sections
+                    .iter()
+                    .filter(|s: &&GanttSectionLayout| s.label_text == *sec)
+                    .count();
+                let source = graph
+                    .subgraphs
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, sub)| sub.label == *sec)
+                    .map(|(index, _)| index)
+                    .nth(earlier);
                 sections.push(GanttSectionLayout {
+                    source,
+                    label_text: sec.clone(),
                     label: measure_label(sec, theme, config),
                     y,
                     height: 0.0,

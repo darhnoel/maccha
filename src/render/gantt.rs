@@ -122,10 +122,13 @@ fn push_gantt_sections(
     config: &LayoutConfig,
 ) {
     let section_font = theme.font_size * 0.9;
-    for (index, section) in layout.sections.iter().enumerate() {
+    for section in &layout.sections {
         let label_band_width = layout.chart_x;
-        let id = tags.ids.cluster(index);
-        tags.open(svg, ElementKind::Cluster, id, None);
+        // A section the source does not name has no wrapper.
+        let id = section.source.map(|index| tags.ids.cluster(index));
+        if let Some(id) = id.filter(|id| !id.is_empty()) {
+            tags.open(svg, ElementKind::Cluster, id, None);
+        }
         svg.push_str(&format!(
             "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"{}\" fill-opacity=\"0.22\" stroke=\"none\" class=\"section\"/>",
             0.0,
@@ -164,7 +167,9 @@ fn push_gantt_sections(
             false,
         );
         svg.push_str(&with_class(&title, &["text"], "sectionTitle"));
-        ElementWriter::close(svg);
+        if id.is_some_and(|id| !id.is_empty()) {
+            ElementWriter::close(svg);
+        }
     }
 }
 

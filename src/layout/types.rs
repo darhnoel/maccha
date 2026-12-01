@@ -436,6 +436,9 @@ pub struct JourneyTaskLayout {
 
 #[derive(Debug, Clone)]
 pub struct JourneySectionLayout {
+    /// Index of the section in `Graph::subgraphs`; `None` for the section
+    /// the layout makes up for tasks outside every section.
+    pub source: Option<usize>,
     pub label: TextBlock,
     pub x: f32,
     pub y: f32,
@@ -669,6 +672,11 @@ pub struct GanttLayout {
 
 #[derive(Debug, Clone)]
 pub struct GanttSectionLayout {
+    /// Index of the section in `Graph::subgraphs` (the layout leaves out
+    /// sections without tasks); `None` when the source has no such section.
+    pub source: Option<usize>,
+    /// The section's name as written in the source.
+    pub label_text: String,
     pub label: TextBlock,
     pub y: f32,
     pub height: f32,

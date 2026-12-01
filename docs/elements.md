@@ -15,11 +15,11 @@ It is written on one line, with the attributes in this order:
 
 | Attribute | Value |
 |---|---|
-| `id` | `mmdr-<kind>-<escaped ID>`. Unique in the document. |
+| `id` | `mmdr-<kind>-<escaped ID>`. Unique within the SVG. Two diagrams inlined in one page can repeat an `id`; select within each `<svg>`. |
 | `data-mmdr-id` | The element's ID, as written in the source. **Use this one to find an element.** |
 | `data-mmdr-kind` | `node`, `edge`, `edge_label`, `cluster`, `label` or `decoration`. |
 | `data-mmdr-source`, `data-mmdr-target` | On an edge: the IDs of the nodes it joins. |
-| `data-mmdr-parent` | On a node or cluster: the ID of the cluster that holds it, when there is one. |
+| `data-mmdr-parent` | On a node or cluster: the ID of the nearest drawn cluster around it, when there is one. |
 | `data-index` | On an edge: its position among the diagram's edges, from 0. This is the number in the older `id="edge-0"`, which is still written on the path inside. |
 | `class` | The mermaid.js class names of the group, when it has any. See [CSS](css.md). |
 
@@ -73,7 +73,7 @@ Some elements are drawn in several passes: a sequence participant has a lifeline
 | kanban | each card | | column | |
 | mindmap | each item (ID: its text) | each parent link | | |
 | treemap | each item (ID: its text) | | | |
-| packet | each field (ID: its text) | | | |
+| packet | each field (ID: its text) | the link between one field and the next | | |
 | sequence, ZenUML | each participant: lifeline, top box, bottom box (three parts) | each message; labels are `edge_label` | `loop`, `alt`, `opt`, `par`, … frame (ID: its title, or the keyword) | note |
 | pie | each slice, and its label (two parts) | | | legend entry, title |
 | quadrant | each point | | | title |
@@ -96,6 +96,8 @@ Notes on the table:
 - **XY chart series** are named by their label, or `bar` / `line` when they have none; `<x>` is the category on the x-axis, or the position when the axis has no categories.
 - **A treemap** draws nesting, not links, so its parent links have no element.
 - **C4 and requirement relations** hold their label inside the edge's wrapper; there is no separate `edge_label`.
+- **A gantt or journey section without a name**, and the section a journey makes up for tasks outside every section, have no wrapper.
+- **Two C4 elements or two commits given the same ID** share one `data-mmdr-id`.
 
 ## What is not tagged
 

@@ -55,6 +55,11 @@ impl<'a> Scanner<'a> {
             } else if byte == b'"' || byte == b'\'' {
                 self.pos += 1;
                 while let Some(&inner) = bytes.get(self.pos) {
+                    // CSS ends an unclosed string at the line break, which
+                    // is CSS proper again.
+                    if matches!(inner, b'\n' | b'\r' | 0x0c) {
+                        break;
+                    }
                     self.pos += 1;
                     if inner == b'\\' {
                         self.pos = (self.pos + 1).min(bytes.len());
@@ -62,6 +67,9 @@ impl<'a> Scanner<'a> {
                         break;
                     }
                 }
+            } else if byte == b'\\' {
+                // An escaped character (`\{`, `\"`) is part of a name.
+                self.pos = (self.pos + 2).min(bytes.len());
             } else {
                 let at = self.pos;
                 self.pos += 1;
@@ -100,13 +108,15 @@ pub(crate) fn scope_css(css: &str, scope: &str) -> Option<String> {
         return None;
     }
     let mut out = String::with_capacity(css.len() + 16);
-    scope_rules(css, scope, &mut out);
+    let _ = scope_rules(css, scope, &mut out);
     Some(out)
 }
 
 /// Scopes the rules of `css` (a stylesheet, or the inside of a conditional
-/// group rule) into `out`. `css` has balanced braces.
-fn scope_rules(css: &str, scope: &str, out: &mut String) {
+/// group rule) into `out`. `css` has balanced braces. Returns whether some
+/// selector started with a sibling combinator.
+fn scope_rules(css: &str, scope: &str, out: &mut String) -> bool {
+    let mut outside = false;
     let mut rest = css;
     loop {
         // The prelude runs to the rule's `{`, or to the `;` of a statement.
@@ -117,7 +127,7 @@ fn scope_rules(css: &str, scope: &str, out: &mut String) {
                 Token::Byte(..) => {}
                 Token::End => {
                     out.push_str(rest);
-                    return;
+                    return outside;
                 }
             }
         };
@@ -133,7 +143,7 @@ fn scope_rules(css: &str, scope: &str, out: &mut String) {
             Some(name) if is_conditional_group(&name) => {
                 out.push_str(prelude);
                 out.push('{');
-                scope_rules(body, scope, out);
+                outside |= scope_rules(body, scope, out);
                 out.push('}');
             }
             Some(_) => {
@@ -143,7 +153,7 @@ fn scope_rules(css: &str, scope: &str, out: &mut String) {
                 out.push('}');
             }
             None => {
-                scope_selectors(prelude, scope, out);
+                outside |= scope_selectors(prelude, scope, out);
                 out.push('{');
                 out.push_str(body);
                 out.push('}');
@@ -195,12 +205,17 @@ fn at_rule_name(prelude: &str) -> Option<String> {
 
 /// At-rules whose block holds rules of its own.
 fn is_conditional_group(name: &str) -> bool {
-    matches!(name, "media" | "supports" | "container" | "layer")
+    matches!(
+        name,
+        "media" | "supports" | "container" | "layer" | "scope" | "starting-style"
+    )
 }
 
 /// Writes the selector list `prelude` with `.<scope> ` before each selector.
-/// Commas inside `()` or `[]` do not split the list.
-fn scope_selectors(prelude: &str, scope: &str, out: &mut String) {
+/// Commas inside `()` or `[]` do not split the list. Returns whether one
+/// of them started with a sibling combinator.
+fn scope_selectors(prelude: &str, scope: &str, out: &mut String) -> bool {
+    let mut outside = false;
     let mut scanner = Scanner::new(prelude);
     let mut nesting = 0usize;
     let mut start = 0usize;
@@ -209,14 +224,13 @@ fn scope_selectors(prelude: &str, scope: &str, out: &mut String) {
             Token::Byte(_, b'(' | b'[') => nesting += 1,
             Token::Byte(_, b')' | b']') => nesting = nesting.saturating_sub(1),
             Token::Byte(at, b',') if nesting == 0 => {
-                scope_selector(&prelude[start..at], scope, out);
+                outside |= scope_selector(&prelude[start..at], scope, out);
                 out.push(',');
                 start = at + 1;
             }
             Token::Byte(..) => {}
             Token::End => {
-                scope_selector(&prelude[start..], scope, out);
-                return;
+                return outside | scope_selector(&prelude[start..], scope, out);
             }
         }
     }
@@ -224,7 +238,8 @@ fn scope_selectors(prelude: &str, scope: &str, out: &mut String) {
 
 /// Writes one selector with the scope class before its first token, after
 /// any leading whitespace and comments. An empty selector is copied as is.
-fn scope_selector(selector: &str, scope: &str, out: &mut String) {
+/// Returns whether it started with a sibling combinator.
+fn scope_selector(selector: &str, scope: &str, out: &mut String) -> bool {
     let mut scanner = Scanner::new(selector);
     let first = loop {
         match scanner.next() {
@@ -235,6 +250,15 @@ fn scope_selector(selector: &str, scope: &str, out: &mut String) {
         }
     };
     match first {
+        // `.scope + p` would select the diagram's siblings in the page:
+        // such a selector is replaced by one that matches nothing.
+        Some(at) if starts_outside(&selector[at..]) => {
+            out.push_str(&selector[..at]);
+            out.push('.');
+            out.push_str(scope);
+            out.push_str(" :not(*)");
+            return true;
+        }
         Some(at) => {
             out.push_str(&selector[..at]);
             out.push('.');
@@ -244,31 +268,62 @@ fn scope_selector(selector: &str, scope: &str, out: &mut String) {
         }
         None => out.push_str(selector),
     }
+    false
+}
+
+/// Whether `selector` starts with a sibling combinator.
+fn starts_outside(selector: &str) -> bool {
+    selector.starts_with(['+', '~'])
+}
+
+/// Whether some selector of a style rule in `css` starts with a sibling
+/// combinator, at any depth of conditional groups.
+fn has_outside_selector(css: &str) -> bool {
+    scope_rules(css, "s", &mut String::new())
 }
 
 /// What CSS from a `%%{init}%%` directive (written by whoever wrote the
 /// diagram, who may not be trusted) must not contain: anything that can
 /// close the `<style>` element, load a resource, or hide one of those
 /// behind an escape.
-const UNSAFE_IN_DIRECTIVE: &[&str] = &[
-    "<",
-    ">",
-    "\\",
-    "url(",
-    "src(",
-    "image(",
-    "image-set(",
-    "@import",
-    "@font-face",
-    "@namespace",
+const UNSAFE_IN_DIRECTIVE: &[&str] = &["<", ">", "\\", "url(", "src(", "image(", "image-set("];
+
+/// The at-rules CSS from a directive may use: conditions and animations.
+/// Any other could load a resource (`@import`, `@font-face`), reach outside
+/// the diagram (`@scope`, `@starting-style`, `@page`) or is not known here.
+const DIRECTIVE_AT_RULES: &[&str] = &[
+    "media",
+    "supports",
+    "container",
+    "layer",
+    "keyframes",
+    "-webkit-keyframes",
 ];
 
 /// Whether CSS from a `%%{init}%%` directive may be written into the SVG.
 /// Checked on the whole text, comments and strings included, in any letter
-/// case; unbalanced braces fail too.
+/// case. It fails on unbalanced braces, on a character XML cannot hold, on
+/// an at-rule outside `DIRECTIVE_AT_RULES` and on a selector that starts
+/// with a sibling combinator.
 pub(crate) fn directive_css_is_safe(css: &str) -> bool {
     let lower = css.to_ascii_lowercase();
-    braces_balanced(css) && !UNSAFE_IN_DIRECTIVE.iter().any(|bad| lower.contains(bad))
+    let known_at_rules = lower.split('@').skip(1).all(|after| {
+        let name: String = after
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '-')
+            .collect();
+        DIRECTIVE_AT_RULES.contains(&name.as_str())
+    });
+    braces_balanced(css)
+        && known_at_rules
+        && !css.chars().any(is_xml_forbidden)
+        && !UNSAFE_IN_DIRECTIVE.iter().any(|bad| lower.contains(bad))
+        && !has_outside_selector(css)
+}
+
+/// Characters an XML 1.0 document cannot contain, even escaped.
+pub(crate) fn is_xml_forbidden(c: char) -> bool {
+    matches!(c, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}')
 }
 
 #[cfg(test)]
@@ -335,6 +390,65 @@ mod tests {
         assert!(braces_balanced("a{content:\"\\\"}\"}"));
         assert!(!braces_balanced("a{"));
         assert!(!braces_balanced("}a{"));
+    }
+
+    #[test]
+    fn a_string_ends_at_a_newline() {
+        // CSS ends an unclosed string at the line break; what follows is
+        // rules again and must be scoped.
+        let css = "a{content:\"\n}html{color:red}b{content:\"}";
+        assert_eq!(scope_css(css, "s"), None);
+        let css = "a{content:\"x\n}html{color:red}";
+        assert_eq!(
+            scope_css(css, "s").unwrap(),
+            ".s a{content:\"x\n}.s html{color:red}"
+        );
+    }
+
+    #[test]
+    fn selectors_cannot_reach_outside_the_diagram() {
+        // A leading sibling combinator would select the root's siblings.
+        assert_eq!(
+            scope_css("+ p{display:none}a, ~ b{x:1}", "s").unwrap(),
+            ".s :not(*){display:none}.s a, .s :not(*){x:1}"
+        );
+        // `@scope` and `@starting-style` hold rules, which are scoped.
+        assert_eq!(
+            scope_css("@scope (body){*{x:1}}@starting-style{html{y:2}}", "s").unwrap(),
+            "@scope (body){.s *{x:1}}@starting-style{.s html{y:2}}"
+        );
+        // An escaped brace or quote is not a brace or a quote.
+        assert_eq!(
+            scope_css(".a\\{b{x:1}.c\\\"d{y:2}", "s").unwrap(),
+            ".s .a\\{b{x:1}.s .c\\\"d{y:2}"
+        );
+    }
+
+    #[test]
+    fn directive_css_allows_only_known_at_rules_and_printable_text() {
+        for good in [
+            "@media print{.a{x:1}}",
+            "@keyframes k{from{x:1}to{x:2}}.a{animation:k 1s}",
+            "@supports (x:y){.a{x:1}}",
+            ".a{x:1}\n\t.b{y:2}\r\n",
+        ] {
+            assert!(directive_css_is_safe(good), "{good}");
+        }
+        for bad in [
+            "@scope (body){*{position:fixed}}",
+            "@starting-style{html{x:1}}",
+            "@property --x{syntax:'*';inherits:false}",
+            "@page{margin:0}",
+            "@charset \"x\";",
+            "@ media print{a{x:1}}",
+            ".a{x:1}\u{1}",
+            ".a{x:1}\u{0}",
+            ".a{x:1}\u{c}",
+            "+ p{display:none}",
+            "a, ~ b{x:1}",
+        ] {
+            assert!(!directive_css_is_safe(bad), "{bad:?}");
+        }
     }
 
     #[test]

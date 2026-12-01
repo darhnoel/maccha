@@ -396,3 +396,42 @@ fn sequence_carries_mermaid_classes() {
     }
     assert_eq!(tags(&svg, "svg")[0].get("class"), None);
 }
+
+#[test]
+fn parents_follow_the_nesting_even_when_a_cluster_only_holds_another() {
+    let svg = svg_of("flowchart TD\nsubgraph Outer\nsubgraph Inner\nC\nend\nend");
+    let clusters: HashMap<_, _> = wrappers(&svg, "cluster").into_iter().collect();
+    assert_eq!(clusters["Inner"]["data-mmdr-parent"], "Outer");
+    assert_eq!(clusters["Outer"].get("data-mmdr-parent"), None);
+    let nodes: HashMap<_, _> = wrappers(&svg, "node").into_iter().collect();
+    assert_eq!(nodes["C"]["data-mmdr-parent"], "Inner");
+
+    let svg = svg_of("stateDiagram-v2\nstate Outer {\nstate Inner {\nC --> D\n}\n}");
+    let clusters: HashMap<_, _> = wrappers(&svg, "cluster").into_iter().collect();
+    assert_eq!(clusters["Inner"]["data-mmdr-parent"], "Outer");
+    let nodes: HashMap<_, _> = wrappers(&svg, "node").into_iter().collect();
+    assert_eq!(nodes["C"]["data-mmdr-parent"], "Inner");
+}
+
+#[test]
+fn a_parent_is_always_a_drawn_cluster() {
+    // Concurrent regions draw nothing: their states belong to the composite.
+    let svg = svg_of("stateDiagram-v2\nstate Active {\nA --> B\n--\nC --> D\n}");
+    let clusters: BTreeSet<String> = wrappers(&svg, "cluster")
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    let nodes = wrappers(&svg, "node");
+    assert!(nodes.len() >= 4);
+    for (id, attrs) in nodes.iter().chain(wrappers(&svg, "cluster").iter()) {
+        if let Some(parent) = attrs.get("data-mmdr-parent") {
+            assert!(
+                clusters.contains(parent),
+                "{id}: parent {parent} is not drawn"
+            );
+        }
+    }
+    let nodes: HashMap<_, _> = nodes.into_iter().collect();
+    assert_eq!(nodes["A"]["data-mmdr-parent"], "Active");
+    assert_eq!(nodes["C"]["data-mmdr-parent"], "Active");
+}

@@ -45,6 +45,11 @@ pub fn render_svg_with_dimensions(
     config: &LayoutConfig,
     dimensions: Option<(f32, f32)>,
 ) -> String {
+    // Theme values are written into attributes as they are.
+    let theme = theme.attr_safe();
+    let theme: &Theme = &theme;
+    let config = config.attr_safe();
+    let config: &LayoutConfig = &config;
     let Setup {
         mut svg,
         state_font_size,

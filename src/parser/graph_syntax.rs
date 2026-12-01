@@ -502,7 +502,9 @@ fn parse_node_style(input: &str) -> crate::ir::NodeStyle {
     for part in input.split(',') {
         let mut kv = part.splitn(2, ':');
         let key = kv.next().unwrap_or("").trim();
-        let value = kv.next().unwrap_or("").trim();
+        // The value is written into an attribute as it is.
+        let value = crate::theme::attr_safe(kv.next().unwrap_or("").trim());
+        let value = value.trim();
         if key.is_empty() || value.is_empty() {
             continue;
         }
@@ -526,7 +528,9 @@ pub(super) fn parse_edge_style(input: &str) -> crate::ir::EdgeStyleOverride {
     for part in input.split(',') {
         let mut kv = part.splitn(2, ':');
         let key = kv.next().unwrap_or("").trim();
-        let value = kv.next().unwrap_or("").trim();
+        // The value is written into an attribute as it is.
+        let value = crate::theme::attr_safe(kv.next().unwrap_or("").trim());
+        let value = value.trim();
         if key.is_empty() || value.is_empty() {
             continue;
         }

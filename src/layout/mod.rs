@@ -183,6 +183,11 @@ pub fn compute_layout_with_metrics(
     theme: &Theme,
     config: &LayoutConfig,
 ) -> (Layout, LayoutStageMetrics) {
+    // Layouts copy theme colours into the styles the renderer writes out.
+    let theme = theme.attr_safe();
+    let theme: &Theme = &theme;
+    let config = config.attr_safe();
+    let config: &LayoutConfig = &config;
     let graph = normalize_graph_for_layout(graph);
     let graph = graph.as_ref();
     let mut stage_metrics = LayoutStageMetrics::default();

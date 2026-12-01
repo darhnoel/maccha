@@ -9,7 +9,10 @@ pub(super) fn edge_dom_id(edge_idx: usize) -> String {
 pub(super) fn normalize_font_family(font_family: &str) -> String {
     let normalized = font_family
         .split(',')
-        .map(|part| part.trim().trim_matches('\'').trim_matches('"'))
+        // A family name is written bare into the attribute: no quote of
+        // either kind, and none of the markup characters, may stay in it.
+        .map(|part| part.replace(['\'', '"', '<', '>', '&'], ""))
+        .map(|part| part.trim().to_string())
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join(",");
@@ -150,6 +153,18 @@ mod tests {
     use crate::text::scope::with_font_set;
     use crate::text::test_support::{repo_path, test_font_set};
     use std::sync::Arc;
+
+    #[test]
+    fn normalize_font_family_leaves_no_quote_or_markup_in_a_name() {
+        assert_eq!(
+            normalize_font_family("'trebuchet ms', \"DejaVu Sans\", sans-serif"),
+            "trebuchet ms,DejaVu Sans,sans-serif"
+        );
+        assert_eq!(
+            normalize_font_family("a\" onload=\"x, b<c>&d, 'e'f'"),
+            "a onload=x,bcd,ef"
+        );
+    }
 
     #[test]
     fn normalize_font_family_falls_back_for_blank_input() {

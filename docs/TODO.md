@@ -2,23 +2,12 @@
 
 Open work found along the way that is not in a milestone plan yet. Newest first.
 
-## Security: values from the diagram are written into attributes unescaped
+## Security: what the injection fix does not cover
 
-*Found 2026-12-01 by the final review of the CSS work. It is older than that work and is in the published 0.1.0.*
+*2026-12-01. The fix itself is in the changelog; `tests/injection_suite.rs` guards it.*
 
-A colour from the diagram source goes into the SVG as written. A quote in it ends the attribute, and what follows becomes a new attribute:
-
-```
-flowchart LR
-A-->B
-style A fill:red" onmouseover="alert(1)
-```
-
-gives `<rect … fill="red" onmouseover="alert(1)" …>`. The same happens with `linkStyle`, `classDef`, and with `themeVariables` in an `%%{init}%%` directive (`"primaryColor": "red\" onload=\"x"`).
-
-- **Who is affected:** anyone who renders a diagram written by someone else and puts the SVG inline in an HTML page. The handler then runs in that page. An SVG shown through `<img>` does not run scripts. PNG output fails to parse instead.
-- **Fix:** escape or refuse `"`, `<`, `>` and `&` in every value that comes from the source or a directive, at the point it is read (the style parsers in `src/parser/graph_syntax.rs` and `src/parser/flowchart.rs`, and `themeVariables` in `src/config/`). Font family lists contain quotes legitimately and need their own handling. Add a test that renders hostile values for every such field and parses the result.
-- **Do this before the next release.**
+- **Values are cleaned, not escaped at each write.** Theme colours, the `requirement` and `mindmap` config colours and style values lose `"`, `<`, `>`, `&` at the layout and render entry points. A new config string that is written into an attribute must either be added to `LayoutConfig::attr_safe` or escaped where it is written; the injection test finds it if it is a `ConfigFile` field.
+- **`sequence2.mmd`** (`U->>+S`) is refused by the strict pipeline but drawn by the CLI; unrelated to security, found by the same test.
 
 ## CSS: what is left
 

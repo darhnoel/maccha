@@ -14,6 +14,73 @@ pub use load::{
 };
 pub use merge::merge_init_config;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
+
+impl LayoutConfig {
+    /// The config as the SVG writer may use it: the colours a diagram
+    /// section holds (`requirement`, `mindmap`) passed through
+    /// [`crate::theme::attr_safe`], because they are written into attributes
+    /// as they are. Borrowed when nothing had to change, which is the usual
+    /// case. The other sections' strings are escaped where they are written.
+    pub(crate) fn attr_safe(&self) -> Cow<'_, LayoutConfig> {
+        let mut colors = self.attr_colors();
+        if colors.all(|color| matches!(crate::theme::attr_safe(color), Cow::Borrowed(_))) {
+            return Cow::Borrowed(self);
+        }
+        let mut safe = self.clone();
+        let clean = |value: &mut String| {
+            if let Cow::Owned(cleaned) = crate::theme::attr_safe(value) {
+                *value = cleaned;
+            }
+        };
+        let req = &mut safe.requirement;
+        for color in [
+            &mut req.fill,
+            &mut req.box_stroke,
+            &mut req.stroke,
+            &mut req.label_color,
+            &mut req.divider_color,
+            &mut req.edge_stroke,
+            &mut req.edge_dasharray,
+            &mut req.edge_label_color,
+            &mut req.edge_label_background,
+        ] {
+            clean(color);
+        }
+        let mind = &mut safe.mindmap;
+        mind.section_colors.iter_mut().for_each(clean);
+        mind.section_label_colors.iter_mut().for_each(clean);
+        mind.section_line_colors.iter_mut().for_each(clean);
+        mind.root_fill.iter_mut().for_each(clean);
+        mind.root_text.iter_mut().for_each(clean);
+        mind.edge_color.iter_mut().for_each(clean);
+        Cow::Owned(safe)
+    }
+
+    /// Every colour `attr_safe` cleans.
+    fn attr_colors(&self) -> impl Iterator<Item = &String> {
+        let req = &self.requirement;
+        let mind = &self.mindmap;
+        [
+            &req.fill,
+            &req.box_stroke,
+            &req.stroke,
+            &req.label_color,
+            &req.divider_color,
+            &req.edge_stroke,
+            &req.edge_dasharray,
+            &req.edge_label_color,
+            &req.edge_label_background,
+        ]
+        .into_iter()
+        .chain(&mind.section_colors)
+        .chain(&mind.section_label_colors)
+        .chain(&mind.section_line_colors)
+        .chain(&mind.root_fill)
+        .chain(&mind.root_text)
+        .chain(&mind.edge_color)
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[non_exhaustive]

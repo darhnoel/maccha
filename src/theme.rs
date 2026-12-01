@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 
 const MERMAID_GIT_COLORS: [&str; 8] = [
     "hsl(240, 100%, 46.2745098039%)",
@@ -83,7 +84,166 @@ pub struct Theme {
     pub theme_css: Option<String>,
 }
 
+/// `value` without the characters that would end an attribute or start
+/// markup when written into the SVG as they are: `"`, `<`, `>`, `&`, and the
+/// control characters XML cannot hold. A colour, a dash list or a font name
+/// never needs them, so a well-meant value is unchanged.
+pub(crate) fn attr_safe(value: &str) -> Cow<'_, str> {
+    let unsafe_char = |c: char| {
+        matches!(c, '"' | '<' | '>' | '&' | '\u{fffe}' | '\u{ffff}')
+            || (c.is_control() && !matches!(c, '\t' | '\n' | '\r'))
+    };
+    if value.contains(unsafe_char) {
+        Cow::Owned(value.replace(unsafe_char, ""))
+    } else {
+        Cow::Borrowed(value)
+    }
+}
+
 impl Theme {
+    /// The theme as the SVG writer may use it: every colour passed through
+    /// [`attr_safe`]. The renderer writes theme values into attributes as
+    /// they are, and a theme can come from an `%%{init}%%` directive, which
+    /// is part of a diagram someone else may have written.
+    ///
+    /// The font list keeps its quotes (`"DejaVu Sans"`); the writer strips
+    /// them per family. `theme_css` is escaped where it is written.
+    pub(crate) fn attr_safe(&self) -> Cow<'_, Theme> {
+        // Every field is named, so a new one cannot be forgotten here.
+        let Theme {
+            font_family,
+            font_size: _,
+            primary_color,
+            primary_text_color,
+            primary_border_color,
+            line_color,
+            secondary_color,
+            tertiary_color,
+            edge_label_background,
+            cluster_background,
+            cluster_border,
+            background,
+            sequence_actor_fill,
+            sequence_actor_border,
+            sequence_actor_line,
+            sequence_note_fill,
+            sequence_note_border,
+            sequence_activation_fill,
+            sequence_activation_border,
+            text_color,
+            git_colors,
+            git_inv_colors,
+            git_branch_label_colors,
+            git_commit_label_color,
+            git_commit_label_background,
+            git_tag_label_color,
+            git_tag_label_background,
+            git_tag_label_border,
+            pie_colors,
+            pie_title_text_size: _,
+            pie_title_text_color,
+            pie_section_text_size: _,
+            pie_section_text_color,
+            pie_legend_text_size: _,
+            pie_legend_text_color,
+            pie_stroke_color,
+            pie_stroke_width: _,
+            pie_outer_stroke_width: _,
+            pie_outer_stroke_color,
+            pie_opacity: _,
+            theme_css: _,
+        } = self;
+        let colors = [
+            primary_color,
+            primary_text_color,
+            primary_border_color,
+            line_color,
+            secondary_color,
+            tertiary_color,
+            edge_label_background,
+            cluster_background,
+            cluster_border,
+            background,
+            sequence_actor_fill,
+            sequence_actor_border,
+            sequence_actor_line,
+            sequence_note_fill,
+            sequence_note_border,
+            sequence_activation_fill,
+            sequence_activation_border,
+            text_color,
+            git_commit_label_color,
+            git_commit_label_background,
+            git_tag_label_color,
+            git_tag_label_background,
+            git_tag_label_border,
+            pie_title_text_color,
+            pie_section_text_color,
+            pie_legend_text_color,
+            pie_stroke_color,
+            pie_outer_stroke_color,
+        ];
+        let lists = [git_colors, git_inv_colors, git_branch_label_colors];
+        let is_safe = |value: &String| matches!(attr_safe(value), Cow::Borrowed(_));
+        let font_is_safe = !font_family.contains(['<', '>', '&']);
+        if font_is_safe
+            && colors.iter().all(|color| is_safe(color))
+            && lists.iter().all(|list| list.iter().all(is_safe))
+            && pie_colors.iter().all(is_safe)
+        {
+            return Cow::Borrowed(self);
+        }
+        let mut safe = self.clone();
+        safe.clean_attrs();
+        Cow::Owned(safe)
+    }
+
+    /// Passes every colour through [`attr_safe`]; see [`Theme::attr_safe`].
+    fn clean_attrs(&mut self) {
+        let clean = |value: &mut String| {
+            if let Cow::Owned(safe) = attr_safe(value) {
+                *value = safe;
+            }
+        };
+        self.font_family = self.font_family.replace(['<', '>', '&'], "");
+        for color in [
+            &mut self.primary_color,
+            &mut self.primary_text_color,
+            &mut self.primary_border_color,
+            &mut self.line_color,
+            &mut self.secondary_color,
+            &mut self.tertiary_color,
+            &mut self.edge_label_background,
+            &mut self.cluster_background,
+            &mut self.cluster_border,
+            &mut self.background,
+            &mut self.sequence_actor_fill,
+            &mut self.sequence_actor_border,
+            &mut self.sequence_actor_line,
+            &mut self.sequence_note_fill,
+            &mut self.sequence_note_border,
+            &mut self.sequence_activation_fill,
+            &mut self.sequence_activation_border,
+            &mut self.text_color,
+            &mut self.git_commit_label_color,
+            &mut self.git_commit_label_background,
+            &mut self.git_tag_label_color,
+            &mut self.git_tag_label_background,
+            &mut self.git_tag_label_border,
+            &mut self.pie_title_text_color,
+            &mut self.pie_section_text_color,
+            &mut self.pie_legend_text_color,
+            &mut self.pie_stroke_color,
+            &mut self.pie_outer_stroke_color,
+        ] {
+            clean(color);
+        }
+        self.git_colors.iter_mut().for_each(clean);
+        self.git_inv_colors.iter_mut().for_each(clean);
+        self.git_branch_label_colors.iter_mut().for_each(clean);
+        self.pie_colors.iter_mut().for_each(clean);
+    }
+
     pub fn mermaid_default() -> Self {
         let primary_color = "#ECECFF".to_string();
         let secondary_color = "#FFFFDE".to_string();
@@ -558,6 +718,47 @@ fn rgb_to_hsl(r: f32, g: f32, b: f32) -> (f32, f32, f32) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn attr_safe_removes_only_what_breaks_an_attribute() {
+        use std::borrow::Cow;
+        for kept in [
+            "#ff9966",
+            "hsl(240, 100%, 46.27%)",
+            "rgb(1 2 3 / 50%)",
+            "5 5",
+            "url(#g)",
+            "it's",
+        ] {
+            assert!(matches!(super::attr_safe(kept), Cow::Borrowed(_)), "{kept}");
+        }
+        assert_eq!(super::attr_safe("red\" onload=\"x"), "red onload=x");
+        assert_eq!(super::attr_safe("a<b>&c\u{1}\u{0}d"), "abcd");
+    }
+
+    #[test]
+    fn a_clean_theme_is_borrowed_and_a_hostile_one_is_cleaned() {
+        use std::borrow::Cow;
+        for theme in [
+            super::Theme::modern(),
+            super::Theme::mermaid_default(),
+            super::Theme::dark(),
+        ] {
+            assert!(matches!(theme.attr_safe(), Cow::Borrowed(_)));
+        }
+        let mut theme = super::Theme::modern();
+        theme.primary_color = "red\" onload=\"x".to_string();
+        theme.pie_colors[3] = "<b>".to_string();
+        theme.git_colors[0] = "a&b".to_string();
+        theme.font_family = "\"Noto Sans\", <x>".to_string();
+        theme.theme_css = Some(".a>.b{x:1}".to_string());
+        let safe = theme.attr_safe();
+        assert_eq!(safe.primary_color, "red onload=x");
+        assert_eq!(safe.pie_colors[3], "b");
+        assert_eq!(safe.git_colors[0], "ab");
+        assert_eq!(safe.font_family, "\"Noto Sans\", x");
+        assert_eq!(safe.theme_css.as_deref(), Some(".a>.b{x:1}"));
+    }
+
     use super::*;
 
     #[test]

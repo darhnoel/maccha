@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Security: values from a diagram could inject SVG attributes
+- A colour in the diagram source (`style`, `classDef`, `linkStyle`) or in an `%%{init}%%` directive's `themeVariables` was written into the SVG as it was. A value such as `red" onmouseover="…` ended the attribute and added one of its own, which runs script when the SVG is put inline in a web page. 0.1.0 is affected.
+- Fixed: `"`, `<`, `>`, `&` and control characters are removed from style values, theme colours, font names and the `requirement` and `mindmap` config colours before they are written. Normal values are unchanged, and so is every existing output.
+- If you render diagrams written by other people and inline the SVG, upgrade.
+
 ### CSS styling and addressable elements
 - Every drawn element is wrapped in a `<g>` with a stable ID taken from the diagram source: `data-mmdr-id="A"` for node `A`, `A->B` for an edge, plus `data-mmdr-kind`, and `data-mmdr-source`/`data-mmdr-target` on edges. All 23 diagram types.
 - Elements carry the class names mermaid.js 11.16 writes (`node default`, `cluster`, `edgeLabel`, `flowchart-link`, `messageText`, `pieCircle`, …) and flowchart nodes their `classDef` names. `docs/css.md` lists every class.

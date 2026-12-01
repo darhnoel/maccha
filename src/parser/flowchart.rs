@@ -187,6 +187,9 @@ fn extract_edge_ids(line: &str) -> (String, Vec<(usize, String)>) {
         if masked[..whole.start()].matches('|').count() % 2 == 1 {
             continue;
         }
+        if in_edge_text(&masked[..id.start()]) {
+            continue;
+        }
         out.push_str(&line[copied..id.start()]);
         ids.push((out.len(), id.as_str().to_string()));
         copied = id.end() + 1; // the `@`
@@ -196,6 +199,25 @@ fn extract_edge_ids(line: &str) -> (String, Vec<(usize, String)>) {
     }
     out.push_str(&line[copied..]);
     (out, ids)
+}
+
+/// Whether the end of `before` (bracket-masked) lies inside the text of a
+/// `A -- text --> B` edge: a text opener (`--`, `==` or `-.` on its own) has
+/// not been closed by an arrow yet.
+pub(super) fn in_edge_text(before: &str) -> bool {
+    let mut open = false;
+    for token in ARROW_TOKEN_RE.find_iter(before) {
+        let token = token.as_str();
+        let bare = token.trim_start_matches(['<', 'x', 'o']);
+        let strokes = token.bytes().filter(|b| b"-=.".contains(b)).count();
+        if !open {
+            open = matches!(bare, "--" | "==" | "-.");
+        } else if strokes >= 2 {
+            // A lone `-` (`e-mail`) is text, not the closing arrow.
+            open = false;
+        }
+    }
+    open
 }
 
 /// For each arrow token of `line` (in the order `split_edge_chain` splits
@@ -247,10 +269,14 @@ fn add_flowchart_edge(
         target_ids.push(right_id);
     }
 
-    for left_id in &source_ids {
-        for right_id in &target_ids {
+    // As in mermaid.js (`flowDb.addLink`), of an `&` expansion only the edge
+    // from the last source to the first target takes the explicit ID.
+    let last_source = source_ids.len().saturating_sub(1);
+    for (source_idx, left_id) in source_ids.iter().enumerate() {
+        for (target_idx, right_id) in target_ids.iter().enumerate() {
+            let takes_id = source_idx == last_source && target_idx == 0;
             graph.edges.push(crate::ir::Edge {
-                id: explicit_id.map(str::to_string),
+                id: explicit_id.filter(|_| takes_id).map(str::to_string),
                 from: left_id.clone(),
                 to: right_id.clone(),
                 label: label.clone(),

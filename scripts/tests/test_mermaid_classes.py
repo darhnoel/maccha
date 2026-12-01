@@ -22,6 +22,17 @@ class ExtractTest(unittest.TestCase):
 
 
 class MainTest(unittest.TestCase):
+    def test_mermaid_version_is_the_library_next_to_mmdc(self):
+        with tempfile.TemporaryDirectory() as d:
+            modules = Path(d) / "node_modules"
+            (modules / ".bin").mkdir(parents=True)
+            mmdc = modules / ".bin" / "mmdc"
+            mmdc.write_text("")
+            self.assertIsNone(mc.mermaid_version(str(mmdc)))
+            (modules / "mermaid").mkdir()
+            (modules / "mermaid" / "package.json").write_text('{"version": "9.8.7"}')
+            self.assertEqual(mc.mermaid_version(str(mmdc)), "9.8.7")
+
     def test_no_sources_exits_2(self):
         err = io.StringIO()
         with tempfile.TemporaryDirectory() as d, redirect_stderr(err):

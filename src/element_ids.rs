@@ -9,7 +9,8 @@
 //!   third `#2`, in source order.
 //! - An edge's ID is its explicit Mermaid 11 edge ID (`A e1@--> B`) when given,
 //!   otherwise `A->B`, with duplicates `A->B#1`, ... in source order. Explicit
-//!   edges do not count toward a pair's duplicates.
+//!   edges do not count toward a pair's duplicates. A second use of an
+//!   explicit ID is ignored, as mermaid.js does.
 //! - A cluster's ID is the subgraph ID, or its title, with `#n` for duplicates.
 
 #![allow(
@@ -18,7 +19,7 @@
 )]
 
 use crate::ir::{DiagramKind, Graph, SequenceFrameKind};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Elements that are not keyed in `Graph::nodes` and are looked up by index
 /// within their group, in source order.
@@ -59,20 +60,29 @@ pub(crate) struct ElementIds {
     items: HashMap<ItemGroup, Vec<String>>,
 }
 
-/// Hands out `raw`, `raw#1`, `raw#2`, ... in call order.
+/// Hands out `raw`, `raw#1`, `raw#2`, ... in call order. A suffixed ID that
+/// was already handed out (a source that names something `X#1` itself) is
+/// skipped, so no two results are equal.
 #[derive(Default)]
-struct Dedup(HashMap<String, u32>);
+struct Dedup {
+    next: HashMap<String, u32>,
+    used: HashSet<String>,
+}
 
 impl Dedup {
     fn unique(&mut self, raw: &str) -> String {
-        let n = self.0.entry(raw.to_string()).or_insert(0);
-        let out = if *n == 0 {
-            raw.to_string()
-        } else {
-            format!("{raw}#{n}")
-        };
-        *n += 1;
-        out
+        let n = self.next.entry(raw.to_string()).or_insert(0);
+        loop {
+            let out = if *n == 0 {
+                raw.to_string()
+            } else {
+                format!("{raw}#{n}")
+            };
+            *n += 1;
+            if self.used.insert(out.clone()) {
+                return out;
+            }
+        }
     }
 }
 
@@ -334,11 +344,13 @@ impl ElementIds {
             );
         }
 
-        let mut explicit = Dedup::default();
+        // As in mermaid.js, an explicit ID that is already taken is ignored:
+        // that edge is named by its pair.
+        let mut explicit: HashSet<&str> = HashSet::new();
         let mut pairs = Dedup::default();
         for (id, from, to) in raw {
-            let id = match id.filter(|i| !i.is_empty()) {
-                Some(id) => explicit.unique(id),
+            let id = match id.filter(|i| !i.is_empty() && explicit.insert(i)) {
+                Some(id) => id.to_string(),
                 None => pairs.unique(&format!("{}->{}", self.node(from), self.node(to))),
             };
             self.edges.push(id);
@@ -421,6 +433,21 @@ mod tests {
     fn explicit_edge_does_not_count_toward_pair_duplicates() {
         let ids = ids("flowchart LR\nA --> B\nA e1@--> B\nA --> B");
         assert_eq!(ids.edge_ids(), ["A->B", "e1", "A->B#1"]);
+    }
+
+    #[test]
+    fn a_repeated_explicit_edge_id_falls_back_to_the_pair_id() {
+        // mermaid.js ignores an explicit ID that is already taken.
+        let ids = ids("flowchart LR\nA e1@--> B\nB e1@--> C\nB --> C");
+        assert_eq!(ids.edge_ids(), ["e1", "B->C", "B->C#1"]);
+    }
+
+    #[test]
+    fn a_suffixed_id_never_repeats_a_literal_one() {
+        let after = ids("pie\n\"X\": 1\n\"X\": 2\n\"X#1\": 3");
+        assert_eq!(after.item_ids(ItemGroup::PieSlice), ["X", "X#1", "X#1#1"]);
+        let before = ids("pie\n\"X#1\": 1\n\"X\": 2\n\"X\": 3");
+        assert_eq!(before.item_ids(ItemGroup::PieSlice), ["X#1", "X", "X#2"]);
     }
 
     #[test]

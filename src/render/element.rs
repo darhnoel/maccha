@@ -15,7 +15,7 @@
 //! surrounds existing markup: stripping it (`scripts/element_groups.py`)
 //! must give back the SVG from before the wrapper existed.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
 /// What a wrapped element is; the `data-mmdr-kind` value.
@@ -76,23 +76,33 @@ impl<'a> ElementTag<'a> {
 #[derive(Debug, Default)]
 pub(crate) struct ElementWriter {
     seen: HashMap<(ElementKind, String), u32>,
+    /// Every `id` attribute written so far.
+    written: HashSet<String>,
 }
 
 impl ElementWriter {
     /// Append the open tag for `tag`. A repeat of the same `(kind, id)` (a
     /// multi-pass element) gets `/part-N` appended to its `id` attribute,
-    /// N counting from 2.
+    /// N counting from 2. N skips ahead when that `id` is already written
+    /// (an element whose own ID is `X/part-2`), so `id`s stay unique.
     pub(crate) fn open(&mut self, svg: &mut String, tag: &ElementTag<'_>) {
         let count = self.seen.entry((tag.kind, tag.id.to_string())).or_insert(0);
-        *count += 1;
         let kind = tag.kind.as_str();
-        let _ = write!(svg, r#"<g id="mmdr-{kind}-{}"#, escape_id(tag.id));
-        if *count > 1 {
-            let _ = write!(svg, ".2Fpart-{count}");
-        }
+        let base = format!("mmdr-{kind}-{}", escape_id(tag.id));
+        let id = loop {
+            *count += 1;
+            let candidate = if *count == 1 {
+                base.clone()
+            } else {
+                format!("{base}.2Fpart-{count}")
+            };
+            if self.written.insert(candidate.clone()) {
+                break candidate;
+            }
+        };
         let _ = write!(
             svg,
-            r#"" data-mmdr-id="{}" data-mmdr-kind="{kind}""#,
+            r#"<g id="{id}" data-mmdr-id="{}" data-mmdr-kind="{kind}""#,
             escape_attr(tag.id)
         );
         for (name, value) in [
@@ -173,6 +183,27 @@ mod tests {
         assert!(
             second.starts_with(r#"<g id="mmdr-edge-A-.3EB.2Fpart-2" "#),
             "{second}"
+        );
+    }
+
+    #[test]
+    fn a_part_suffix_never_repeats_a_literal_id() {
+        let mut writer = ElementWriter::default();
+        let mut ids = Vec::new();
+        for raw in ["X", "X", "X/part-2", "X/part-2", "X"] {
+            let mut svg = String::new();
+            writer.open(&mut svg, &ElementTag::new(ElementKind::Node, raw));
+            ids.push(svg.split('"').nth(1).unwrap().to_string());
+        }
+        assert_eq!(
+            ids,
+            [
+                "mmdr-node-X",
+                "mmdr-node-X.2Fpart-2",
+                "mmdr-node-X.2Fpart-2.2Fpart-2",
+                "mmdr-node-X.2Fpart-2.2Fpart-3",
+                "mmdr-node-X.2Fpart-3",
+            ]
         );
     }
 

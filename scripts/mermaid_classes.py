@@ -3,7 +3,8 @@
 
 Renders every `tests/css/mermaid/*.mmd` with mermaid-cli (`mmdc`) and writes
 one line per distinct `(source, tag, class value)` to
-`tests/css/mermaid-<version>-classes.txt`:
+`tests/css/mermaid-<version>-classes.txt`, where `<version>` is the mermaid
+library's (not mermaid-cli's):
 
     <source stem><TAB><tag><TAB><class value>
 
@@ -22,6 +23,7 @@ Usage: python3 scripts/mermaid_classes.py --mmdc node_modules/.bin/mmdc
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -44,9 +46,25 @@ def lines(stem: str, svg: str) -> list[str]:
 
 
 def mmdc_version(mmdc: str) -> str:
-    """`mmdc --version`, e.g. `11.12.0`."""
+    """`mmdc --version`, e.g. `11.12.0`: the fallback when the library is not found."""
     out = subprocess.run([mmdc, "--version"], check=True, capture_output=True, text=True)
     return out.stdout.strip()
+
+
+def mermaid_version(mmdc: str) -> "str | None":
+    """Version of the mermaid library installed next to `mmdc`, if found.
+
+    mermaid-cli and the mermaid library it drives are versioned apart
+    (mermaid-cli 11.12.0 can run mermaid 11.16.0); the classes come from the
+    library.
+    """
+    start = Path(mmdc).absolute()
+    for parent in [*start.parents, *start.resolve().parents]:
+        modules = parent if parent.name == "node_modules" else parent / "node_modules"
+        package = modules / "mermaid" / "package.json"
+        if package.is_file():
+            return json.loads(package.read_text(encoding="utf-8")).get("version")
+    return None
 
 
 def render(mmdc: str, source: Path, puppeteer_config: "Path | None") -> str:
@@ -73,7 +91,7 @@ def main(argv: "list[str] | None" = None) -> int:
         print(f"error: no *.mmd under {args.sources}", file=sys.stderr)
         return 2
     try:
-        version = mmdc_version(args.mmdc)
+        version = mermaid_version(args.mmdc) or mmdc_version(args.mmdc)
         inventory: list[str] = []
         for source in sources:
             found = lines(source.stem, render(args.mmdc, source, args.puppeteer_config))

@@ -66,6 +66,19 @@ class CheckTest(unittest.TestCase):
         self.assertIn("c.snap", out + err)
         self.assertIn("b.snap", out + err)
 
+    def test_a_class_token_lost_since_the_base_fails(self):
+        classed = '<svg><path class="edgePath" d="M0 0"/></svg>\n'
+        (self.snaps / "a.snap").write_text(classed)
+        git(self.root, "commit", "-q", "-am", "classed")
+        git(self.root, "tag", "classed")
+        (self.snaps / "a.snap").write_text(classed.replace("edgePath", "edgePath flowchart-link"))
+        self.assertEqual(self.run_main("classed")[0], 0)
+        (self.snaps / "a.snap").write_text(classed.replace("edgePath", "flowchart-link"))
+        code, out, err = self.run_main("classed")
+        self.assertEqual(code, 1)
+        self.assertIn("DIFF tests/snapshots/a.snap", out)
+        self.assertIn("  class token lost: edgePath", out)
+
     def test_unknown_ref_exits_2(self):
         self.assertEqual(self.run_main("no-such-ref")[0], 2)
 

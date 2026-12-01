@@ -17,7 +17,7 @@
 - `docs/superpowers/specs/2026-11-28-i18n-scene-python-design.md` §6.3 and §6.5 gate 1 (wrappers).
 - `docs/superpowers/plans/2026-11-30-m3a-element-identity.md` (on the branch). Its Tasks 3–7 are executed here as Tasks 2–5 and 9, each with the additions below. Its Global Constraints still bind, except where this plan says otherwise.
 
-**Facts measured on 2026-11-30 with mermaid-cli 11.12.0** (the reason for each rule below):
+**Facts measured on 2026-11-30 with mermaid-cli 11.12.0 driving mermaid.js 11.16.0** (the reason for each rule below):
 - Mermaid scopes all CSS, `themeCSS` included, under the root: `#my-svg .node rect{stroke-width:9px;}`.
 - A flowchart node is `<g class="node default hot" id="…"><rect class="basic label-container"/><g class="label">…`. An edge is a bare `<path class="edge-thickness-normal edge-pattern-solid flowchart-link">`. `.edgePath` is no longer written.
 - `classDef hot fill:#f96` becomes `.hot>*{fill:…!important}`; `style A fill:#bbf` becomes `style="fill:#bbf !important"`. So user styles beat `themeCSS`.
@@ -37,7 +37,7 @@
 **Which mermaid classes are mirrored.**
 - A class is mirrored when our SVG has an element with the same role. It goes on that element, or on the wrapper when mermaid's element is the group around shape and label.
 - No element is added only to carry a class. Mermaid's layer groups (`root`, `nodes`, `edgePaths`, `edgeLabels`, `clusters`) are not mirrored.
-- Tokens are copied verbatim from `tests/css/mermaid-11.12.0-classes.txt` (Task 1). Repeated tokens are written once. The tokens `undefined` and `__APA__` are mermaid bugs and are never written.
+- Tokens are copied verbatim from `tests/css/mermaid-11.16.0-classes.txt` (Task 1). Repeated tokens are written once. The tokens `undefined` and `__APA__` are mermaid bugs and are never written.
 - Numbered tokens (`section-0`, `task1`, `messageLine0`) are written only when the numbering rule is confirmed by a second source in `tests/css/mermaid/`. Otherwise the token is left out and `docs/css.md` says so.
 - Every decision is one row in `docs/css.md` (kind, our element, classes). Renderers write what the table says.
 
@@ -94,9 +94,9 @@ The task review of this task is the deferred review of M3a Tasks 1–2 (ledger r
 - Modify: `scripts/element_groups.py` and `tests/common/element_groups.rs`: add `strip_css_hooks(svg) -> str`. It removes every ` class="…"` attribute, and every ` style="…"` attribute whose value contains `!important`. Extend `tests/element_groups_vectors.txt` with pairs for both.
 - Modify: `scripts/compare_renders.py`: flag `--strip-css-hooks`. Before stripping it also checks, per fixture, that the multiset of class tokens of the base is contained in that of the head (after removing wrappers); a lost token is a difference named `class token lost: <token>`.
 - Modify: `scripts/check_element_wrappers.py` and `tests/render_golden.rs`: always apply `strip_css_hooks` after `strip`, to both sides.
-- Create: `scripts/mermaid_classes.py`: `extract(svg: str) -> list[tuple[str, str]]` returns sorted unique `(tag, class value)` pairs; `main` runs `mmdc` (`--mmdc PATH`, `--puppeteer-config PATH`) over `tests/css/mermaid/*.mmd` and writes `tests/css/mermaid-11.12.0-classes.txt`, one line `kind<TAB>tag<TAB>classes`.
+- Create: `scripts/mermaid_classes.py`: `extract(svg: str) -> list[tuple[str, str]]` returns sorted unique `(tag, class value)` pairs; `main` runs `mmdc` (`--mmdc PATH`, `--puppeteer-config PATH`) over `tests/css/mermaid/*.mmd` and writes `tests/css/mermaid-11.16.0-classes.txt`, one line `kind<TAB>tag<TAB>classes`.
 - Create: `tests/css/mermaid/<kind>.mmd`, one source that mermaid-cli 11.12.0 accepts for each of our 23 kinds except ZenUML (not in mermaid-cli), plus `flowchart2.mmd`, `sequence2.mmd`, `gantt2.mmd`, `journey2.mmd`, `mindmap2.mmd` as second sources for numbered tokens. Start from `benches/fixtures/<kind>_medium.mmd`; XY chart needs `x-axis [a, b]` and treemap needs `treemap-beta` syntax mermaid accepts.
-- Create: `tests/css/mermaid-11.12.0-classes.txt` (generated, committed).
+- Create: `tests/css/mermaid-11.16.0-classes.txt` (generated, committed).
 - Create: `docs/css.md` with the title, the mirroring rules from Global Constraints, and an empty table `| Diagram | Our element | Classes |`.
 - Test: `src/render/element.rs` inline; `scripts/tests/test_element_groups.py`; `scripts/tests/test_compare_renders.py`; `scripts/tests/test_mermaid_classes.py`.
 

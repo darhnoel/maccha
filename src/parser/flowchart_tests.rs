@@ -89,11 +89,38 @@ fn explicit_edge_ids_in_chains_and_with_shapes() {
 }
 
 #[test]
-fn explicit_edge_id_applies_to_every_edge_of_an_ampersand_expansion() {
+fn explicit_edge_id_goes_to_one_edge_of_an_ampersand_expansion() {
+    // mermaid.js `flowDb.addLink`: only the (last source, first target) edge
+    // takes the ID.
+    assert_eq!(edge_ids("flowchart LR\nA & B e1@--> C"), [None, some("e1")]);
+    assert_eq!(edge_ids("flowchart LR\nA e1@--> B & C"), [some("e1"), None]);
     assert_eq!(
-        edge_ids("flowchart LR\nA & B e1@--> C"),
-        [some("e1"), some("e1")]
+        edge_ids("flowchart LR\nA & B e1@--> C & D"),
+        [None, None, some("e1"), None]
     );
+}
+
+#[test]
+fn at_sign_in_edge_text_is_not_an_edge_id() {
+    for (input, label) in [
+        ("flowchart LR\nA -- x@-- y --> B", "x@-- y"),
+        ("flowchart LR\nA -- hi e1@-x --> B", "hi e1@-x"),
+        ("flowchart LR\nA -. hi e1@-x .-> B", "hi e1@-x"),
+    ] {
+        let graph = parse_mermaid(input).unwrap().graph;
+        assert_eq!(graph.edges.len(), 1, "{input:?}");
+        assert_eq!(graph.edges[0].id, None, "{input}");
+        assert_eq!(graph.edges[0].label.as_deref(), Some(label), "{input}");
+        let keys: Vec<&str> = graph.nodes.keys().map(String::as_str).collect();
+        assert_eq!(keys, ["A", "B"], "{input}");
+    }
+    // A lone `-` inside the text does not close it; the arrow does.
+    use super::flowchart::in_edge_text;
+    assert!(in_edge_text("A -- my e-mail "));
+    assert!(in_edge_text("A == to-do "));
+    assert!(!in_edge_text("A -- my e-mail --> B "));
+    assert!(!in_edge_text("A --- B "));
+    assert!(!in_edge_text("A --> B "));
 }
 
 #[test]

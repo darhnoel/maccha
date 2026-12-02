@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixes
+- State diagrams: the end circle sits after the state it comes from, and the start circle before the state it leads to. A long transition label used to push the last state down and leave the end circle beside it, touching its corner.
 - An XY chart title wraps only when it is wider than the chart. It used to wrap after about 22 characters, the limit for node labels.
 - `mmdr -i notes.md -o dir/` works when the Markdown file holds a single diagram: it writes `dir/diagram-1.svg`, as it does for several. It used to fail with "Is a directory".
 - Treemap items indented by four spaces (or any step other than two) are nested by their real indentation. Siblings used to be drawn inside the first sibling.

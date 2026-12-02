@@ -532,6 +532,12 @@ fn apply_flowchart_node_passes(
     // sibling compress its rank. Nudge any visible marker clear of overlaps.
     if graph.kind == crate::ir::DiagramKind::State {
         separate_state_pseudostate_markers(graph, nodes, config);
+        // Moving a marker below its state can put it inside a composite it
+        // does not belong to (a root end marker under a nested state):
+        // push it back out.
+        if !graph.subgraphs.is_empty() {
+            push_non_members_out_of_subgraphs(graph, nodes, theme, config);
+        }
     }
 }
 
@@ -641,6 +647,46 @@ fn separate_state_pseudostate_markers(
                 let new_y = oy + oh + gap;
                 if new_y > my {
                     my = new_y;
+                }
+            }
+        }
+        // A marker must also sit wholly past the states it joins: an end
+        // marker after each state that leads to it, a start marker before
+        // each state it leads to. A label that pushes a state along the
+        // main axis can leave the marker beside the state (audit row 21).
+        // When it has to move, it is centred on that state across the axis.
+        let is_end = id.starts_with("__end_");
+        for edge in &graph.edges {
+            let other = if is_end && edge.to == id {
+                &edge.from
+            } else if !is_end && edge.from == id {
+                &edge.to
+            } else {
+                continue;
+            };
+            let Some(state) = nodes.get(other).filter(|n| !n.hidden && !is_marker(&n.id)) else {
+                continue;
+            };
+            let (sx, sy, sw, sh) = (state.x, state.y, state.width, state.height);
+            if horizontal {
+                let misplaced = if is_end {
+                    mx < sx + sw + gap
+                } else {
+                    mx + mw > sx - gap
+                };
+                if misplaced {
+                    mx = if is_end { sx + sw + gap } else { sx - gap - mw };
+                    my = sy + sh / 2.0 - mh / 2.0;
+                }
+            } else {
+                let misplaced = if is_end {
+                    my < sy + sh + gap
+                } else {
+                    my + mh > sy - gap
+                };
+                if misplaced {
+                    my = if is_end { sy + sh + gap } else { sy - gap - mh };
+                    mx = sx + sw / 2.0 - mw / 2.0;
                 }
             }
         }

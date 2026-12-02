@@ -7,6 +7,7 @@ mod basics;
 mod edge_routes;
 mod fixtures;
 pub(in crate::layout) mod pair_prune_cases;
+mod state_markers;
 
 fn point_inside_node_strict(node: &NodeLayout, point: (f32, f32)) -> bool {
     let eps = 0.5;

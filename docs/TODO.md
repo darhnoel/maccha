@@ -28,7 +28,6 @@ Open work found along the way that is not in a milestone plan yet. Newest first.
 
 ## Small bugs and stale docs
 
-- **Markdown → folder with one diagram fails.** `mmdr -i notes.md -o dir/ -e svg` errors (`Is a directory`) when the file has exactly one diagram; two or more work. The cause is the single-diagram branch in `crates/mmdr/src/cli.rs`, which ignores `is_directory_output_path`.
 - **XY chart title wraps too early.** A short title on a wide chart wraps onto 2–3 lines.
 - **Our parser accepts XY axis syntax that mermaid.js rejects.** `benches/fixtures/xychart_medium.mmd` uses `x-axis Q1, Q2, Q3, Q4` without brackets; mermaid-cli 11.12 rejects it. Decide whether to keep accepting it.
 - **`docs/benchmarks.md` is stale.** It still shows the original project's February numbers; the README chart has our 2026-11-30 three-way numbers.

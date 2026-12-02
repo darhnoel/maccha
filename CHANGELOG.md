@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixes
+- `mmdr -i notes.md -o dir/` works when the Markdown file holds a single diagram: it writes `dir/diagram-1.svg`, as it does for several. It used to fail with "Is a directory".
 - Treemap items indented by four spaces (or any step other than two) are nested by their real indentation. Siblings used to be drawn inside the first sibling.
 - Lao labels are drawn with a Lao font (Noto Sans Lao, Lao Sangam MN, Lao MN, …). They used to fall back to any font that covered the characters, such as Arial Unicode MS, which cannot place Lao vowel marks, so marks like ີ floated beside their letter.
 

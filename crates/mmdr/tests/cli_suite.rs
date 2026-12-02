@@ -476,6 +476,40 @@ sequenceDiagram
 }
 
 #[test]
+fn cli_markdown_with_one_diagram_writes_into_an_existing_folder() {
+    let dir = temp_case_dir("markdown-one-diagram");
+    let out_dir = dir.join("out");
+    std::fs::create_dir_all(&out_dir).expect("create output dir");
+    let input = dir.join("notes.md");
+    std::fs::write(
+        &input,
+        "# Notes\n\n```mermaid\nflowchart LR\n  A --> B\n```\n",
+    )
+    .expect("write markdown input");
+    for (format, ext) in [("svg", "svg"), ("png", "png")] {
+        let output = mmdr()
+            .args([
+                "--input",
+                input.to_str().expect("utf-8 input path"),
+                "--output",
+                out_dir.to_str().expect("utf-8 output path"),
+                "-e",
+                format,
+            ])
+            .output()
+            .expect("failed to run mmdr");
+        assert!(
+            output.status.success(),
+            "mmdr -e {format} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let file = out_dir.join(format!("diagram-1.{ext}"));
+        assert!(file.exists(), "expected output at {}", file.display());
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn version_flag_reports_package_version() {
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_mmdr"))
         .arg("--version")

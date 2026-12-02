@@ -279,14 +279,23 @@ fn render(args: &Args) -> Result<Vec<Emit>> {
         let render_us = t_render_start.elapsed().as_micros();
         push_layout_dump(&mut emits, layout_outputs.as_ref(), 0, layout, parsed.graph);
 
+        // A folder given as the output gets `diagram-1.<ext>` inside it, as
+        // it does when there are several diagrams.
+        let output = match args.output.as_deref() {
+            Some(path) if is_directory_output_path(path) => {
+                resolve_multi_outputs(Some(path), args.output_format, 1)?
+                    .into_iter()
+                    .next()
+            }
+            _ => args.output.clone(),
+        };
         match args.output_format {
             OutputFormat::Svg => {
-                let output = args.output.clone();
                 emits.push(Box::new(move || write_output_svg(&svg, output.as_deref())));
             }
             #[cfg(feature = "png")]
             OutputFormat::Png => {
-                let output = ensure_output(&args.output, "png")?;
+                let output = ensure_output(&output, "png")?;
                 emits.push(Box::new(move || {
                     write_output_png(&svg, &output, &config.render, &config.theme)
                 }));

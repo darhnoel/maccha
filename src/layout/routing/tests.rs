@@ -361,3 +361,16 @@ fn boxes_apart_needs_a_gap_beyond_the_margin() {
         1.0
     ));
 }
+
+#[test]
+fn neighbouring_grid_cells_hash_apart() {
+    use std::hash::BuildHasher;
+    let builder = CellHashBuilder;
+    let mut seen = std::collections::HashSet::new();
+    for x in -100i32..100 {
+        for y in -100i32..100 {
+            seen.insert(builder.hash_one((x, y)));
+        }
+    }
+    assert_eq!(seen.len(), 200 * 200);
+}

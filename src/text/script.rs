@@ -218,7 +218,9 @@ mod tests {
         .collect();
         assert_eq!(
             names,
-            ["Khmer", "Thai", "Lao", "Japanese", "Chinese", "Korean", "Unknown"]
+            [
+                "Khmer", "Thai", "Lao", "Japanese", "Chinese", "Korean", "Unknown"
+            ]
         );
     }
 

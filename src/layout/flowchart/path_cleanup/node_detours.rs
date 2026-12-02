@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use super::perimeter_route_candidates;
 use crate::config::LayoutConfig;
@@ -13,23 +13,12 @@ pub(in crate::layout) fn flowchart_path_hits_non_endpoint_nodes(
     to_id: &str,
     nodes: &BTreeMap<String, NodeLayout>,
 ) -> bool {
-    for segment in path.windows(2) {
-        let a = segment[0];
-        let b = segment[1];
-        for node in nodes.values() {
-            if node.id == from_id
-                || node.id == to_id
-                || node.hidden
-                || node.anchor_subgraph.is_some()
-            {
-                continue;
-            }
-            if node_rect_hit(a, b, node) {
-                return true;
-            }
-        }
-    }
-    false
+    let others = other_nodes(nodes, from_id, to_id);
+    path.windows(2).any(|segment| {
+        others
+            .iter()
+            .any(|node| node_rect_hit(segment[0], segment[1], node))
+    })
 }
 
 pub(super) fn flowchart_path_non_endpoint_hit_count(
@@ -38,24 +27,13 @@ pub(super) fn flowchart_path_non_endpoint_hit_count(
     to_id: &str,
     nodes: &BTreeMap<String, NodeLayout>,
 ) -> usize {
-    let mut hit_ids: BTreeSet<&str> = BTreeSet::new();
-    for segment in path.windows(2) {
-        let a = segment[0];
-        let b = segment[1];
-        for node in nodes.values() {
-            if node.id == from_id
-                || node.id == to_id
-                || node.hidden
-                || node.anchor_subgraph.is_some()
-            {
-                continue;
-            }
-            if node_rect_hit(a, b, node) {
-                hit_ids.insert(node.id.as_str());
-            }
-        }
-    }
-    hit_ids.len()
+    other_nodes(nodes, from_id, to_id)
+        .into_iter()
+        .filter(|node| {
+            path.windows(2)
+                .any(|segment| node_rect_hit(segment[0], segment[1], node))
+        })
+        .count()
 }
 
 pub(super) fn first_non_endpoint_node_hit(
@@ -64,42 +42,43 @@ pub(super) fn first_non_endpoint_node_hit(
     to_id: &str,
     nodes: &BTreeMap<String, NodeLayout>,
 ) -> Option<(usize, usize, Obstacle)> {
+    let others = other_nodes(nodes, from_id, to_id);
     for (seg_idx, segment) in path.windows(2).enumerate() {
-        let a = segment[0];
-        let b = segment[1];
-        for node in nodes.values() {
-            if node.id == from_id
-                || node.id == to_id
-                || node.hidden
-                || node.anchor_subgraph.is_some()
-            {
-                continue;
-            }
-            if node_rect_hit(a, b, node) {
-                let mut merged = node_obstacle(node);
-                let mut last_idx = seg_idx;
-                for (later_idx, later_segment) in path.windows(2).enumerate().skip(seg_idx) {
-                    let la = later_segment[0];
-                    let lb = later_segment[1];
-                    for other in nodes.values() {
-                        if other.id == from_id
-                            || other.id == to_id
-                            || other.hidden
-                            || other.anchor_subgraph.is_some()
-                        {
-                            continue;
-                        }
-                        if node_rect_hit(la, lb, other) {
-                            last_idx = later_idx;
-                            merge_obstacle(&mut merged, &node_obstacle(other));
-                        }
-                    }
+        let Some(node) = others
+            .iter()
+            .find(|node| node_rect_hit(segment[0], segment[1], node))
+        else {
+            continue;
+        };
+        let mut merged = node_obstacle(node);
+        let mut last_idx = seg_idx;
+        for (later_idx, later_segment) in path.windows(2).enumerate().skip(seg_idx) {
+            for other in &others {
+                if node_rect_hit(later_segment[0], later_segment[1], other) {
+                    last_idx = later_idx;
+                    merge_obstacle(&mut merged, &node_obstacle(other));
                 }
-                return Some((seg_idx, last_idx, merged));
             }
         }
+        return Some((seg_idx, last_idx, merged));
     }
     None
+}
+
+/// The nodes an edge from `from_id` to `to_id` must keep out of, in map
+/// order: every shown node but its two ends and subgraph anchors. Filtered
+/// once per path, not once per segment.
+fn other_nodes<'a>(
+    nodes: &'a BTreeMap<String, NodeLayout>,
+    from_id: &str,
+    to_id: &str,
+) -> Vec<&'a NodeLayout> {
+    nodes
+        .values()
+        .filter(|node| {
+            node.id != from_id && node.id != to_id && !node.hidden && node.anchor_subgraph.is_none()
+        })
+        .collect()
 }
 
 /// The node's bounding-box hit test, without building a throwaway `Obstacle`.

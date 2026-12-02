@@ -279,7 +279,42 @@ struct RouteCandidateOrderKey {
 #[derive(Debug, Clone)]
 pub(super) struct EdgeOccupancy {
     cell: f32,
-    weights: HashMap<(i32, i32), u16>,
+    weights: HashMap<(i32, i32), u16, CellHashBuilder>,
+}
+
+/// A fast hash for grid cells. The standard hasher resists hash flooding,
+/// which keys computed from a diagram's own geometry do not need, and it
+/// cost a large share of routing time.
+#[derive(Clone, Copy, Default)]
+pub(super) struct CellHashBuilder;
+
+impl std::hash::BuildHasher for CellHashBuilder {
+    type Hasher = CellHasher;
+    fn build_hasher(&self) -> CellHasher {
+        CellHasher(0)
+    }
+}
+
+/// Multiply-rotate mixing (as in FxHash) of each integer written.
+#[derive(Default)]
+pub(super) struct CellHasher(u64);
+
+impl std::hash::Hasher for CellHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.write_u64(u64::from(byte));
+        }
+    }
+    fn write_i32(&mut self, value: i32) {
+        // Through u32 so -1 and u32::MAX hash alike only by mixing.
+        self.write_u64(u64::from(value as u32));
+    }
+    fn write_u64(&mut self, value: u64) {
+        self.0 = (self.0.rotate_left(5) ^ value).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+    }
+    fn finish(&self) -> u64 {
+        self.0
+    }
 }
 
 impl EdgeOccupancy {
@@ -287,7 +322,7 @@ impl EdgeOccupancy {
         let cell = cell.max(8.0);
         Self {
             cell,
-            weights: HashMap::new(),
+            weights: HashMap::default(),
         }
     }
 

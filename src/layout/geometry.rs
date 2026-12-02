@@ -262,30 +262,77 @@ pub(super) fn point_in_polygon_strict(point: (f32, f32), polygon: &[(f32, f32)])
 }
 
 pub(super) fn point_inside_node_shape_strict(node: &NodeLayout, point: (f32, f32)) -> bool {
-    match node.shape {
-        NodeShape::Circle | NodeShape::DoubleCircle => {
-            let (cx, cy) = node_center(node);
-            let rx = (node.width * 0.5 - POINT_EPS).max(1.0);
-            let ry = (node.height * 0.5 - POINT_EPS).max(1.0);
-            let nx = (point.0 - cx) / rx;
-            let ny = (point.1 - cy) / ry;
-            nx * nx + ny * ny < 1.0
+    NodeInterior::new(node).contains(point)
+}
+
+/// A node's shape, built once, for testing many points against it.
+struct NodeInterior<'a> {
+    node: &'a NodeLayout,
+    /// The outline of a polygonal shape; `None` for an ellipse or a shape
+    /// tested by its bounds.
+    polygon: Option<Vec<(f32, f32)>>,
+}
+
+impl<'a> NodeInterior<'a> {
+    fn new(node: &'a NodeLayout) -> Self {
+        let polygon = match node.shape {
+            NodeShape::Circle | NodeShape::DoubleCircle => None,
+            _ => shape_polygon_points(node),
+        };
+        Self { node, polygon }
+    }
+
+    /// Whether `point` lies strictly inside the shape (not on its border).
+    fn contains(&self, point: (f32, f32)) -> bool {
+        let node = self.node;
+        match node.shape {
+            NodeShape::Circle | NodeShape::DoubleCircle => {
+                let (cx, cy) = node_center(node);
+                let rx = (node.width * 0.5 - POINT_EPS).max(1.0);
+                let ry = (node.height * 0.5 - POINT_EPS).max(1.0);
+                let nx = (point.0 - cx) / rx;
+                let ny = (point.1 - cy) / ry;
+                nx * nx + ny * ny < 1.0
+            }
+            _ => match &self.polygon {
+                Some(polygon) => point_in_polygon_strict(point, polygon),
+                None => point_inside_node_bounds_strict(node, point),
+            },
         }
-        _ => shape_polygon_points(node)
-            .map(|polygon| point_in_polygon_strict(point, &polygon))
-            .unwrap_or_else(|| point_inside_node_bounds_strict(node, point)),
+    }
+
+    /// `(min_x, min_y, max_x, max_y)`: no point outside it is inside the
+    /// shape.
+    fn bounds(&self) -> (f32, f32, f32, f32) {
+        let node = self.node;
+        let rect = (node.x, node.y, node.x + node.width, node.y + node.height);
+        let Some(polygon) = &self.polygon else {
+            return rect;
+        };
+        polygon.iter().fold(rect, |(x0, y0, x1, y1), &(x, y)| {
+            (x0.min(x), y0.min(y), x1.max(x), y1.max(y))
+        })
     }
 }
 
+/// Whether the segment `a`-`b` passes strictly inside `node`'s shape,
+/// sampled every 4px.
 pub(super) fn segment_hits_node_shape_interior(
     a: (f32, f32),
     b: (f32, f32),
     node: &NodeLayout,
 ) -> bool {
+    let interior = NodeInterior::new(node);
+    // Every sample lies within the segment's box, so a segment whose box
+    // misses the shape's box cannot have a sample inside it.
+    let (x0, y0, x1, y1) = interior.bounds();
+    if a.0.max(b.0) < x0 || a.0.min(b.0) > x1 || a.1.max(b.1) < y0 || a.1.min(b.1) > y1 {
+        return false;
+    }
     let steps = (((b.0 - a.0).hypot(b.1 - a.1) / 4.0).ceil() as usize).max(2);
     (1..steps).any(|i| {
         let t = i as f32 / steps as f32;
-        point_inside_node_shape_strict(node, (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t))
+        interior.contains((a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t))
     })
 }
 
@@ -534,5 +581,64 @@ mod tests {
         assert_eq!(side, EdgeSide::Right);
         assert!(source_exits_outward(side, (110.0, 50.0), (120.0, 50.0)));
         assert!(!source_exits_outward(side, (110.0, 50.0), (100.0, 50.0)));
+    }
+    /// The segment test before it built the shape once per segment: every
+    /// sampled point built the shape's polygon again.
+    fn segment_hits_by_point(a: (f32, f32), b: (f32, f32), node: &NodeLayout) -> bool {
+        let steps = (((b.0 - a.0).hypot(b.1 - a.1) / 4.0).ceil() as usize).max(2);
+        (1..steps).any(|i| {
+            let t = i as f32 / steps as f32;
+            point_inside_node_shape_strict(node, (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t))
+        })
+    }
+
+    #[test]
+    fn the_segment_test_agrees_with_testing_every_point_for_every_shape() {
+        use NodeShape::*;
+        let shapes = [
+            Rectangle,
+            ForkJoin,
+            RoundRect,
+            Stadium,
+            Subroutine,
+            Cylinder,
+            ActorBox,
+            Circle,
+            DoubleCircle,
+            Diamond,
+            Hexagon,
+            Parallelogram,
+            ParallelogramAlt,
+            Trapezoid,
+            TrapezoidAlt,
+            Asymmetric,
+            MindmapDefault,
+            Text,
+        ];
+        // Ends on a grid around and inside the node (10..110 x 20..80),
+        // including points on its border and corners.
+        let xs = [
+            -20.0, 0.0, 10.0, 10.5, 35.0, 60.0, 85.0, 109.5, 110.0, 130.0,
+        ];
+        let ys = [0.0, 20.0, 20.5, 35.0, 50.0, 65.0, 79.5, 80.0, 100.0];
+        let points: Vec<(f32, f32)> = xs
+            .iter()
+            .flat_map(|&x| ys.iter().map(move |&y| (x, y)))
+            .collect();
+        let mut compared = 0;
+        for shape in shapes {
+            let n = node(shape);
+            for &a in &points {
+                for &b in &points {
+                    assert_eq!(
+                        segment_hits_node_shape_interior(a, b, &n),
+                        segment_hits_by_point(a, b, &n),
+                        "{shape:?} {a:?} -> {b:?}"
+                    );
+                    compared += 1;
+                }
+            }
+        }
+        assert!(compared > 100_000);
     }
 }

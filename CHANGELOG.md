@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixes
+- Treemap items indented by four spaces (or any step other than two) are nested by their real indentation. Siblings used to be drawn inside the first sibling.
 - Lao labels are drawn with a Lao font (Noto Sans Lao, Lao Sangam MN, Lao MN, …). They used to fall back to any font that covered the characters, such as Arial Unicode MS, which cannot place Lao vowel marks, so marks like ີ floated beside their letter.
 
 ## maccha 0.1.1 (2026-12-01)

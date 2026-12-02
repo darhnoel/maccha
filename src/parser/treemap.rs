@@ -7,8 +7,10 @@ pub(super) fn parse_treemap_diagram(input: &str) -> Result<ParseOutput> {
     graph.kind = DiagramKind::Treemap;
     graph.direction = Direction::LeftRight;
     let (lines, init_config) = preprocess_input_keep_indent(input)?;
-    let mut stack: Vec<String> = Vec::new();
-    let mut base_indent: Option<usize> = None;
+    // The open ancestors, outermost first, each with its own indent. A line
+    // belongs under the nearest ancestor indented less than it, whatever
+    // the indent step (2, 4 spaces, a tab).
+    let mut stack: Vec<(usize, String)> = Vec::new();
 
     for raw_line in lines {
         let trimmed = raw_line.trim();
@@ -20,11 +22,8 @@ pub(super) fn parse_treemap_diagram(input: &str) -> Result<ParseOutput> {
             continue;
         }
         let indent = count_indent(&raw_line);
-        let base = *base_indent.get_or_insert(indent);
-        let rel_indent = indent.saturating_sub(base);
-        let mut level = rel_indent / 2;
-        if level > stack.len() {
-            level = stack.len();
+        while stack.last().is_some_and(|(open, _)| *open >= indent) {
+            stack.pop();
         }
 
         let (label, value) = parse_treemap_item(trimmed);
@@ -48,32 +47,25 @@ pub(super) fn parse_treemap_diagram(input: &str) -> Result<ParseOutput> {
             node.value = Some(parsed);
         }
 
-        if level > 0 {
-            if stack.len() > level {
-                stack.truncate(level);
-            }
-            if let Some(parent) = stack.last().cloned() {
-                graph.edges.push(crate::ir::Edge {
-                    id: None,
-                    from: parent,
-                    to: node_id.clone(),
-                    label: None,
-                    start_label: None,
-                    end_label: None,
-                    directed: false,
-                    arrow_start: false,
-                    arrow_end: false,
-                    arrow_start_kind: None,
-                    arrow_end_kind: None,
-                    start_decoration: None,
-                    end_decoration: None,
-                    style: crate::ir::EdgeStyle::Solid,
-                });
-            }
-        } else {
-            stack.clear();
+        if let Some((_, parent)) = stack.last().cloned() {
+            graph.edges.push(crate::ir::Edge {
+                id: None,
+                from: parent,
+                to: node_id.clone(),
+                label: None,
+                start_label: None,
+                end_label: None,
+                directed: false,
+                arrow_start: false,
+                arrow_end: false,
+                arrow_start_kind: None,
+                arrow_end_kind: None,
+                start_decoration: None,
+                end_decoration: None,
+                style: crate::ir::EdgeStyle::Solid,
+            });
         }
-        stack.push(node_id);
+        stack.push((indent, node_id));
     }
 
     Ok(ParseOutput { graph, init_config })
@@ -112,5 +104,49 @@ mod tests {
         assert_eq!(parsed.graph.kind, DiagramKind::Treemap);
         assert_eq!(parsed.graph.nodes.len(), 2);
         assert_eq!(parsed.graph.edges.len(), 1);
+    }
+
+    /// `(parent label, child label)` for every edge, labels without values.
+    fn links(input: &str) -> Vec<(String, String)> {
+        let graph = parse_mermaid(input).unwrap().graph;
+        let name = |id: &str| graph.nodes[id].label.lines().next().unwrap().to_string();
+        graph
+            .edges
+            .iter()
+            .map(|e| (name(&e.from), name(&e.to)))
+            .collect()
+    }
+
+    fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn siblings_indented_by_four_are_siblings() {
+        // Audit row 22: the second and third children were nested under the
+        // first because a level was taken to be two spaces.
+        let input =
+            "treemap-beta\n    \"Root\"\n        \"A\": 60\n        \"B\": 25\n        \"C\": 15";
+        assert_eq!(
+            links(input),
+            pairs(&[("Root", "A"), ("Root", "B"), ("Root", "C")])
+        );
+    }
+
+    #[test]
+    fn levels_follow_the_indent_of_each_ancestor() {
+        let input = "treemap-beta\n\"Top\"\n   \"Mid\"\n         \"Leaf\": 1\n         \"Leaf2\": 2\n   \"Mid2\": 3\n\"Top2\"\n\t\"Under\": 4";
+        assert_eq!(
+            links(input),
+            pairs(&[
+                ("Top", "Mid"),
+                ("Mid", "Leaf"),
+                ("Mid", "Leaf2"),
+                ("Top", "Mid2"),
+                ("Top2", "Under"),
+            ])
+        );
     }
 }

@@ -45,7 +45,7 @@ Useful flags (run `mmdr --help` for all of them):
 maccha = { git = "https://github.com/darhnoel/maccha", rev = "<commit>" }
 ```
 
-After the first crates.io release this becomes `maccha = "0.1.1"`, or `maccha = { version = "0.1.1", default-features = false }` for SVG only.
+After the first crates.io release this becomes `maccha = "0.1.2"`, or `maccha = { version = "0.1.2", default-features = false }` for SVG only.
 
 ```rust
 use maccha::{render, render_with_warnings, RenderOptions};

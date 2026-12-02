@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.2 — 2026-12-02
+
+### Speed
+- Flowchart layout is about 3x faster and makes about 12x fewer heap allocations (61 benchmark diagrams: 7.2s to 2.3s). Output is unchanged.
 
 ### Fixes
 - C4: an arrow between two shapes side by side is level, and between two stacked shapes upright; every such arrow is a straight line; arrows both ways between one pair no longer lie on each other; and an arrow that goes around a shape leaves and arrives through the top (or bottom) edges with its head pointing into the shape. Arrows used to slope by a few pixels, all but the first were slightly bent, and a detour ran along the sides of the shapes it joined.

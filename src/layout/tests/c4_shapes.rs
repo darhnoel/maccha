@@ -136,3 +136,37 @@ fn an_arrow_around_a_shape_leaves_and_arrives_through_the_top_edges() {
     assert_eq!(w[1].1, w[2].1);
     assert!(w[1].1 < a.y.min(c.y));
 }
+
+#[test]
+fn a_slanted_arrow_does_not_clip_the_corner_of_a_shape_it_passes() {
+    // docs/comparison_sources/c4_container.mmd: the arrow from the API
+    // gateway up to the auth provider, drawn centre to centre, ran through
+    // the bottom right corner of the user between them.
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("docs/comparison_sources/c4_container.mmd"),
+    )
+    .unwrap();
+    let c4 = c4(&source);
+    for rel in &c4.rels {
+        for leg in rel.waypoints.windows(2) {
+            for step in 0..=400 {
+                let t = step as f32 / 400.0;
+                let x = leg[0].0 + (leg[1].0 - leg[0].0) * t;
+                let y = leg[0].1 + (leg[1].1 - leg[0].1) * t;
+                for s in c4
+                    .shapes
+                    .iter()
+                    .filter(|s| s.id != rel.from && s.id != rel.to)
+                {
+                    let inside = x > s.x && x < s.x + s.width && y > s.y && y < s.y + s.height;
+                    assert!(
+                        !inside,
+                        "{} -> {} runs through {} at ({x}, {y})",
+                        rel.from, rel.to, s.id
+                    );
+                }
+            }
+        }
+    }
+}

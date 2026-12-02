@@ -617,6 +617,9 @@ fn c4_segment_hits_rect(a: (f32, f32), b: (f32, f32), rect: &C4ShapeLayout, pad:
     t0 <= t1
 }
 
+/// Room a straight arrow keeps from every shape it does not join.
+const STRAIGHT_CLEARANCE: f32 = 2.0;
+
 /// Route a C4 relationship connector from `start` to `end`, detouring around
 /// any unrelated shape the straight line would cut through. The detour
 /// leaves through the middle of the top edge of `from`, runs above every
@@ -633,12 +636,45 @@ fn c4_route_around_shapes(
 ) -> Vec<(f32, f32)> {
     let pad = 4.0;
     let others = || shapes.iter().filter(|s| s.id != from.id && s.id != to.id);
-    let blockers: Vec<&C4ShapeLayout> = others()
-        .filter(|s| c4_segment_hits_rect(start, end, s, pad))
-        .collect();
-    if blockers.is_empty() {
+    // A straight arrow must keep clear of every other shape by a little,
+    // corners included.
+    let straight_is_clear = |a: (f32, f32), b: (f32, f32)| {
+        !others().any(|s| c4_segment_hits_rect(a, b, s, -STRAIGHT_CLEARANCE))
+    };
+    if straight_is_clear(start, end) {
         return vec![start, end];
     }
+    // Blocked centre to centre: try between the middles of the facing
+    // edges, which often passes a corner the centre line clips.
+    let (from_mid, to_mid) = (
+        (from.x + from.width / 2.0, from.y + from.height / 2.0),
+        (to.x + to.width / 2.0, to.y + to.height / 2.0),
+    );
+    let upright = if from_mid.1 > to_mid.1 {
+        ((from_mid.0, from.y), (to_mid.0, to.y + to.height))
+    } else {
+        ((from_mid.0, from.y + from.height), (to_mid.0, to.y))
+    };
+    let level = if from_mid.0 < to_mid.0 {
+        ((from.x + from.width, from_mid.1), (to.x, to_mid.1))
+    } else {
+        ((from.x, from_mid.1), (to.x + to.width, to_mid.1))
+    };
+    for (a, b) in [upright, level] {
+        // Only between shapes that are apart that way, so the arrow does
+        // not double back through the shapes it joins.
+        let apart = if (a, b) == upright {
+            (a.1 - b.1).abs() > f32::EPSILON && (a.1 > b.1) == (from_mid.1 > to_mid.1)
+        } else {
+            (a.0 - b.0).abs() > f32::EPSILON && (a.0 < b.0) == (from_mid.0 < to_mid.0)
+        };
+        if apart && straight_is_clear(a, b) {
+            return vec![a, b];
+        }
+    }
+    let blockers: Vec<&C4ShapeLayout> = others()
+        .filter(|s| c4_segment_hits_rect(start, end, s, -STRAIGHT_CLEARANCE))
+        .collect();
 
     // Vertical extent of the shapes the detour has to clear: the ones the
     // straight line crosses and the two it joins.

@@ -90,13 +90,14 @@ fn point_label_shift(
         on_its_side && clear_of_name
     };
     // Under the point, else over it, else just under the quadrant's name.
-    let under_name = name.map(|(_, cy, _, name_h)| cy + name_h + half_h);
-    let y = [Some(py + LABEL_DROP), Some(py - LABEL_DROP), under_name]
+    // Offsets from the point, so that a label left under its point is
+    // exactly `LABEL_DROP` under it.
+    let under_name = name.map(|(_, cy, _, name_h)| cy + name_h + half_h - py);
+    let dy = [Some(LABEL_DROP), Some(-LABEL_DROP), under_name]
         .into_iter()
         .flatten()
-        .find(|&y| fits(y) && y - half_h >= top)
-        .unwrap_or(py + LABEL_DROP);
-    let dy = y - py;
+        .find(|&dy| fits(py + dy) && py + dy - half_h >= top)
+        .unwrap_or(LABEL_DROP);
     (x - px, dy)
 }
 
@@ -183,7 +184,8 @@ pub(super) fn compute_quadrant_layout(
     let title = graph.quadrant.title.as_ref().map(|t| {
         measure_label_with_max_width(
             t,
-            theme.font_size,
+            // The size every label is measured at (see `measure_label`).
+            theme.font_size.max(16.0),
             base_width - padding * 2.0,
             config,
             true,
@@ -237,14 +239,15 @@ pub(super) fn compute_quadrant_layout(
     let top_overflow = measured_points
         .iter()
         .map(|(_, y, label, _, (_, dy))| {
-            (label.height / 2.0 - (base_grid_y + (1.0 - y) * grid_size + dy - LABEL_DROP)).max(0.0)
+            (label.height / 2.0 - (base_grid_y + (1.0 - y) * grid_size + (dy - LABEL_DROP)))
+                .max(0.0)
         })
         .fold(0.0, f32::max);
     let grid_y = base_grid_y + top_overflow;
     let bottom_overflow = measured_points
         .iter()
         .map(|(_, y, label, _, (_, dy))| {
-            (base_grid_y + (1.0 - y) * grid_size + dy - LABEL_DROP + label.height / 2.0
+            (base_grid_y + (1.0 - y) * grid_size + (dy - LABEL_DROP) + label.height / 2.0
                 - base_height)
                 .max(0.0)
         })

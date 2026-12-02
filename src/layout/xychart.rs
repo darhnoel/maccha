@@ -262,7 +262,8 @@ pub(super) fn compute_xychart_layout(
     let title = data.title.as_ref().map(|t| {
         measure_label_with_max_width(
             t,
-            theme.font_size,
+            // The size every label is measured at (see `measure_label`).
+            theme.font_size.max(16.0),
             width - padding * 2.0,
             config,
             true,

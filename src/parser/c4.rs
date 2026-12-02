@@ -532,29 +532,23 @@ fn kind_uses_techn(kind: crate::ir::C4ShapeKind) -> bool {
 }
 
 fn c4_rel_kind_for(func_lower: &str) -> Option<crate::ir::C4RelKind> {
-    let f = func_lower.replace('-', "_");
-    if f.starts_with("birel") {
-        return Some(crate::ir::C4RelKind::BiRel);
-    }
-    if f.starts_with("rel_u") || f.starts_with("rel_up") {
-        return Some(crate::ir::C4RelKind::RelUp);
-    }
-    if f.starts_with("rel_d") || f.starts_with("rel_down") {
-        return Some(crate::ir::C4RelKind::RelDown);
-    }
-    if f.starts_with("rel_l") || f.starts_with("rel_left") {
-        return Some(crate::ir::C4RelKind::RelLeft);
-    }
-    if f.starts_with("rel_r") || f.starts_with("rel_right") {
-        return Some(crate::ir::C4RelKind::RelRight);
-    }
-    if f.starts_with("rel_b") || f.starts_with("rel_back") {
-        return Some(crate::ir::C4RelKind::RelBack);
-    }
-    if f.starts_with("rel") || f.starts_with("relindex") {
-        return Some(crate::ir::C4RelKind::Rel);
-    }
-    None
+    use crate::ir::C4RelKind::*;
+    // Longest prefixes first: every keyword that starts with "rel_u" also
+    // starts with "rel".
+    const PREFIXES: [(&str, crate::ir::C4RelKind); 7] = [
+        ("birel", BiRel),
+        ("rel_u", RelUp),
+        ("rel_d", RelDown),
+        ("rel_l", RelLeft),
+        ("rel_r", RelRight),
+        ("rel_b", RelBack),
+        ("rel", Rel),
+    ];
+    let keyword = func_lower.replace('-', "_");
+    PREFIXES
+        .iter()
+        .find(|(prefix, _)| keyword.starts_with(prefix))
+        .map(|&(_, kind)| kind)
 }
 
 #[cfg(test)]
@@ -584,6 +578,32 @@ mod tests {
         assert_eq!(shapes[0].tags.as_deref(), Some("t1"));
         assert_eq!(shapes[1].descr.as_deref(), Some("Sells things"));
         assert_eq!(shapes[1].type_label, None);
+    }
+
+    #[test]
+    fn relation_keywords_map_to_their_kinds() {
+        use crate::ir::C4RelKind::*;
+        let cases = [
+            ("rel", Some(Rel)),
+            ("relindex", Some(Rel)),
+            ("birel", Some(BiRel)),
+            ("birel_r", Some(BiRel)),
+            ("rel_u", Some(RelUp)),
+            ("rel_up", Some(RelUp)),
+            ("rel_d", Some(RelDown)),
+            ("rel_down", Some(RelDown)),
+            ("rel_l", Some(RelLeft)),
+            ("rel_left", Some(RelLeft)),
+            ("rel_r", Some(RelRight)),
+            ("rel-right", Some(RelRight)),
+            ("rel_b", Some(RelBack)),
+            ("rel_back", Some(RelBack)),
+            ("person", None),
+            ("", None),
+        ];
+        for (keyword, kind) in cases {
+            assert_eq!(c4_rel_kind_for(keyword), kind, "{keyword}");
+        }
     }
 
     #[test]

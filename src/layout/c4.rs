@@ -508,21 +508,64 @@ fn layout_c4_shapes(
     bounds.bump_last_margin(conf.c4_shape_margin);
 }
 
+/// Where a straight arrow from `from_node` to `to_node` leaves the one and
+/// reaches the other.
+///
+/// Two shapes side by side are joined by a level arrow between their facing
+/// sides, and two stacked shapes by an upright one, placed `fraction` of
+/// the way along the height (or width) the two share: 0.5 is its middle,
+/// and several arrows between one pair take different fractions so they do
+/// not lie on each other. Any other pair is joined centre to centre.
 fn c4_intersect_points(
     from_node: &C4ShapeLayout,
     to_node: &C4ShapeLayout,
+    fraction: f32,
 ) -> ((f32, f32), (f32, f32)) {
-    let end_center = (
-        to_node.x + to_node.width / 2.0,
-        to_node.y + to_node.height / 2.0,
+    let (from_right, from_bottom) = (
+        from_node.x + from_node.width,
+        from_node.y + from_node.height,
     );
-    let start = c4_intersect_point(from_node, end_center);
-    let start_center = (
-        from_node.x + from_node.width / 2.0,
-        from_node.y + from_node.height / 2.0,
-    );
-    let end = c4_intersect_point(to_node, start_center);
-    (start, end)
+    let (to_right, to_bottom) = (to_node.x + to_node.width, to_node.y + to_node.height);
+
+    let (top, bottom) = (from_node.y.max(to_node.y), from_bottom.min(to_bottom));
+    if bottom > top {
+        let y = top + (bottom - top) * fraction;
+        return if from_node.x < to_node.x {
+            ((from_right, y), (to_node.x, y))
+        } else {
+            ((from_node.x, y), (to_right, y))
+        };
+    }
+    let (left, right) = (from_node.x.max(to_node.x), from_right.min(to_right));
+    if right > left {
+        let x = left + (right - left) * fraction;
+        return if from_node.y < to_node.y {
+            ((x, from_bottom), (x, to_node.y))
+        } else {
+            ((x, from_node.y), (x, to_bottom))
+        };
+    }
+    let centre = |node: &C4ShapeLayout| (node.x + node.width / 2.0, node.y + node.height / 2.0);
+    (
+        c4_border_point(from_node, centre(to_node)),
+        c4_border_point(to_node, centre(from_node)),
+    )
+}
+
+/// Where the line from the centre of `node` to `target` leaves `node`.
+fn c4_border_point(node: &C4ShapeLayout, target: (f32, f32)) -> (f32, f32) {
+    let (cx, cy) = (node.x + node.width / 2.0, node.y + node.height / 2.0);
+    let (dx, dy) = (target.0 - cx, target.1 - cy);
+    if dx.abs() < f32::EPSILON && dy.abs() < f32::EPSILON {
+        return (cx, cy);
+    }
+    // The line leaves through a side when it is flatter than the diagonal.
+    let scale = if dx.abs() * node.height >= dy.abs() * node.width {
+        node.width / 2.0 / dx.abs()
+    } else {
+        node.height / 2.0 / dy.abs()
+    };
+    (cx + dx * scale, cy + dy * scale)
 }
 
 /// Does the segment `a`-`b` pass through the axis-aligned rectangle `rect`,
@@ -575,110 +618,61 @@ fn c4_segment_hits_rect(a: (f32, f32), b: (f32, f32), rect: &C4ShapeLayout, pad:
 }
 
 /// Route a C4 relationship connector from `start` to `end`, detouring around
-/// any unrelated shape the straight line would cut through. The detour is a
-/// single vertical jog above or below the obstacle band, whichever is shorter
-/// and itself clear, falling back to the straight line when no clear detour
-/// exists (keeping behaviour stable on dense diagrams).
+/// any unrelated shape the straight line would cut through. The detour
+/// leaves through the middle of the top edge of `from`, runs above every
+/// shape in its way and comes down into the middle of the top edge of `to`
+/// (or the same under them, through the bottom edges), whichever is clear.
+/// It falls back to the straight line when neither is (keeping behaviour
+/// stable on dense diagrams).
 fn c4_route_around_shapes(
     start: (f32, f32),
     end: (f32, f32),
-    from_id: &str,
-    to_id: &str,
+    from: &C4ShapeLayout,
+    to: &C4ShapeLayout,
     shapes: &[C4ShapeLayout],
 ) -> Vec<(f32, f32)> {
     let pad = 4.0;
-    let blockers: Vec<&C4ShapeLayout> = shapes
-        .iter()
-        .filter(|s| s.id != from_id && s.id != to_id)
+    let others = || shapes.iter().filter(|s| s.id != from.id && s.id != to.id);
+    let blockers: Vec<&C4ShapeLayout> = others()
         .filter(|s| c4_segment_hits_rect(start, end, s, pad))
         .collect();
     if blockers.is_empty() {
         return vec![start, end];
     }
 
-    // Vertical extent of the obstacle band the straight line crosses.
-    let band_top = blockers.iter().map(|s| s.y).fold(f32::INFINITY, f32::min);
-    let band_bottom = blockers
-        .iter()
+    // Vertical extent of the shapes the detour has to clear: the ones the
+    // straight line crosses and the two it joins.
+    let band = || blockers.iter().copied().chain([from, to]);
+    let band_top = band().map(|s| s.y).fold(f32::INFINITY, f32::min);
+    let band_bottom = band()
         .map(|s| s.y + s.height)
         .fold(f32::NEG_INFINITY, f32::max);
     let clearance = 16.0;
+    let (from_x, to_x) = (from.x + from.width / 2.0, to.x + to.width / 2.0);
 
-    for detour_y in [band_top - clearance, band_bottom + clearance] {
-        let candidate = vec![start, (start.0, detour_y), (end.0, detour_y), end];
+    let above = (band_top - clearance, from.y, to.y);
+    let below = (
+        band_bottom + clearance,
+        from.y + from.height,
+        to.y + to.height,
+    );
+    for (detour_y, from_y, to_y) in [above, below] {
+        let candidate = vec![
+            (from_x, from_y),
+            (from_x, detour_y),
+            (to_x, detour_y),
+            (to_x, to_y),
+        ];
         // Accept the detour only if none of its legs re-enter a blocker.
-        let clear = candidate.windows(2).all(|seg| {
-            !shapes
-                .iter()
-                .filter(|s| s.id != from_id && s.id != to_id)
-                .any(|s| c4_segment_hits_rect(seg[0], seg[1], s, pad))
-        });
+        let clear = candidate
+            .windows(2)
+            .all(|seg| !others().any(|s| c4_segment_hits_rect(seg[0], seg[1], s, pad)));
         if clear {
             return candidate;
         }
     }
     // No clear orthogonal detour found; keep the direct line.
     vec![start, end]
-}
-
-fn c4_intersect_point(node: &C4ShapeLayout, end: (f32, f32)) -> (f32, f32) {
-    let (x1, y1) = (node.x, node.y);
-    let (x2, y2) = end;
-    let from_center_x = x1 + node.width / 2.0;
-    let from_center_y = y1 + node.height / 2.0;
-    let dx = (x1 - x2).abs();
-    let dy = (y1 - y2).abs();
-    let tan_dyx = if dx.abs() < f32::EPSILON {
-        0.0
-    } else {
-        dy / dx
-    };
-    let from_dyx = node.height / node.width;
-    if (y1 - y2).abs() < f32::EPSILON && x1 < x2 {
-        return (x1 + node.width, from_center_y);
-    }
-    if (y1 - y2).abs() < f32::EPSILON && x1 > x2 {
-        return (x1, from_center_y);
-    }
-    if (x1 - x2).abs() < f32::EPSILON && y1 < y2 {
-        return (from_center_x, y1 + node.height);
-    }
-    if (x1 - x2).abs() < f32::EPSILON && y1 > y2 {
-        return (from_center_x, y1);
-    }
-    if x1 > x2 && y1 < y2 {
-        if from_dyx >= tan_dyx {
-            (x1, from_center_y + tan_dyx * node.width / 2.0)
-        } else {
-            (
-                from_center_x - dx / dy * node.height / 2.0,
-                y1 + node.height,
-            )
-        }
-    } else if x1 < x2 && y1 < y2 {
-        if from_dyx >= tan_dyx {
-            (x1 + node.width, from_center_y + tan_dyx * node.width / 2.0)
-        } else {
-            (
-                from_center_x + dx / dy * node.height / 2.0,
-                y1 + node.height,
-            )
-        }
-    } else if x1 < x2 && y1 > y2 {
-        if from_dyx >= tan_dyx {
-            (x1 + node.width, from_center_y - tan_dyx * node.width / 2.0)
-        } else {
-            (from_center_x + node.height / 2.0 * dx / dy, y1)
-        }
-    } else if x1 > x2 && y1 > y2 {
-        if from_dyx >= tan_dyx {
-            (x1, from_center_y - node.width / 2.0 * tan_dyx)
-        } else {
-            (from_center_x - node.height / 2.0 * dx / dy, y1)
-        }
-    } else {
-        (from_center_x, from_center_y)
-    }
 }
 
 #[derive(Clone, Copy)]

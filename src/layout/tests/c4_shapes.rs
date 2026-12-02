@@ -49,3 +49,90 @@ fn a_khmer_description_of_several_lines_keeps_the_room_one_line_has_under_it() {
     let gap = room_under_last_line(&two, pitch(&two)) - room_under_last_line(&one, pitch(&one));
     assert!(gap.abs() < 0.01, "{gap}");
 }
+
+fn c4(source: &str) -> crate::layout::types::C4Layout {
+    let graph = parse_mermaid(source).unwrap().graph;
+    let layout = compute_layout(
+        &graph,
+        &crate::theme::Theme::modern(),
+        &LayoutConfig::default(),
+    );
+    let DiagramData::C4(c4) = layout.diagram else {
+        panic!("not a C4 layout");
+    };
+    c4
+}
+
+fn shape<'a>(
+    c4: &'a crate::layout::types::C4Layout,
+    id: &str,
+) -> &'a crate::layout::types::C4ShapeLayout {
+    c4.shapes.iter().find(|s| s.id == id).unwrap()
+}
+
+#[test]
+fn an_arrow_between_two_shapes_side_by_side_is_level() {
+    // A person is taller than a system. The arrow ran from a point worked
+    // out from one shape's corner, so it sloped by a few pixels.
+    let c4 = c4(
+        "C4Context\n  Person(a, \"A\", \"Tall one\")\n  System(b, \"B\")\n  Rel(a, b, \"Uses\")\n",
+    );
+    let (a, b, rel) = (shape(&c4, "a"), shape(&c4, "b"), &c4.rels[0]);
+    assert_eq!(rel.waypoints.len(), 2);
+    assert_eq!(rel.start.1, rel.end.1);
+    assert_eq!(rel.start.0, a.x + a.width);
+    assert_eq!(rel.end.0, b.x);
+    // Level with the middle of the height the two shapes share.
+    let shared_top = a.y.max(b.y);
+    let shared_bottom = (a.y + a.height).min(b.y + b.height);
+    assert_eq!(rel.start.1, (shared_top + shared_bottom) / 2.0);
+}
+
+#[test]
+fn an_arrow_between_two_stacked_shapes_is_upright() {
+    // Four shapes fill a row, so the fifth starts the next one, under the first.
+    let c4 = c4(
+        "C4Context\n  System(a, \"A\")\n  System(x, \"X\")\n  System(y, \"Y\")\n  System(z, \"Z\")\n  System(b, \"B\")\n  Rel(a, b, \"Uses\")\n",
+    );
+    let (a, b, rel) = (shape(&c4, "a"), shape(&c4, "b"), &c4.rels[0]);
+    assert!(b.y > a.y + a.height, "b is under a");
+    assert_eq!(rel.start.0, rel.end.0);
+    assert_eq!(rel.start.1, a.y + a.height);
+    assert_eq!(rel.end.1, b.y);
+    // In the middle of the width the two share.
+    let shared_left = a.x.max(b.x);
+    let shared_right = (a.x + a.width).min(b.x + b.width);
+    assert_eq!(rel.start.0, (shared_left + shared_right) / 2.0);
+}
+
+#[test]
+fn arrows_both_ways_between_two_shapes_do_not_lie_on_each_other() {
+    let c4 = c4(
+        "C4Context\n  System(a, \"A\")\n  System(b, \"B\")\n  Rel(a, b, \"Asks\")\n  Rel(b, a, \"Answers\")\n",
+    );
+    let (there, back) = (&c4.rels[0], &c4.rels[1]);
+    assert_eq!(there.start.1, there.end.1);
+    assert_eq!(back.start.1, back.end.1);
+    assert!((there.start.1 - back.start.1).abs() >= 10.0);
+}
+
+#[test]
+fn an_arrow_around_a_shape_leaves_and_arrives_through_the_top_edges() {
+    // It left from the point on the side where a straight arrow would,
+    // then ran up along that side, and came down along the target's side
+    // with its head pointing along the border.
+    let c4 = c4(
+        "C4Context\n  System(a, \"A\")\n  System(b, \"B\")\n  System(c, \"C\")\n  Rel(a, c, \"Skips B\")\n",
+    );
+    let (a, c, rel) = (shape(&c4, "a"), shape(&c4, "c"), &c4.rels[0]);
+    let w = &rel.waypoints;
+    assert_eq!(w.len(), 4, "{w:?}");
+    assert_eq!((rel.start, rel.end), (w[0], w[3]));
+    assert_eq!(w[0], (a.x + a.width / 2.0, a.y));
+    assert_eq!(w[3], (c.x + c.width / 2.0, c.y));
+    // Up, across above every shape, and down.
+    assert_eq!(w[1].0, w[0].0);
+    assert_eq!(w[2].0, w[3].0);
+    assert_eq!(w[1].1, w[2].1);
+    assert!(w[1].1 < a.y.min(c.y));
+}

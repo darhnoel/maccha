@@ -45,7 +45,7 @@ pub(super) fn render_c4(c4: &C4Layout, config: &LayoutConfig, ids: &ElementIds) 
     svg.push_str("<defs><marker id=\"filled-head\" refX=\"18\" refY=\"7\" markerWidth=\"20\" markerHeight=\"28\" orient=\"auto\"><path d=\"M 18,7 L9,13 L14,7 L9,1 Z\"/></marker></defs>");
 
     svg.push_str("<g>");
-    for (idx, rel) in c4.rels.iter().enumerate() {
+    for rel in &c4.rels {
         // The relation's line and its label, as one element.
         tags.writer.open(
             &mut svg,
@@ -56,7 +56,7 @@ pub(super) fn render_c4(c4: &C4Layout, config: &LayoutConfig, ids: &ElementIds) 
                 ..ElementTag::new(ElementKind::Edge, ids.edge(rel.index))
             },
         );
-        svg.push_str(&render_c4_rel(rel, conf, idx == 0));
+        svg.push_str(&render_c4_rel(rel, conf));
         ElementWriter::close(&mut svg);
     }
     svg.push_str("</g>");
@@ -308,7 +308,7 @@ fn render_c4_boundary(boundary: &C4BoundaryLayout, conf: &crate::config::C4Confi
     svg
 }
 
-fn render_c4_rel(rel: &C4RelLayout, conf: &crate::config::C4Config, straight: bool) -> String {
+fn render_c4_rel(rel: &C4RelLayout, conf: &crate::config::C4Config) -> String {
     let mut svg = String::new();
     let stroke = rel.line_color.as_deref().unwrap_or(&conf.boundary_stroke);
     if rel.waypoints.len() > 2 {
@@ -334,7 +334,7 @@ fn render_c4_rel(rel: &C4RelLayout, conf: &crate::config::C4Config, straight: bo
         }
         path.push_str("/>");
         svg.push_str(&path);
-    } else if straight {
+    } else {
         let mut attrs = String::new();
         if rel.kind != crate::ir::C4RelKind::RelBack {
             attrs.push_str(" marker-end=\"url(#arrowhead)\"");
@@ -353,30 +353,6 @@ fn render_c4_rel(rel: &C4RelLayout, conf: &crate::config::C4Config, straight: bo
             rel.end.1,
             escape_xml(stroke),
         ));
-    } else {
-        let control_x = rel.start.0 + (rel.end.0 - rel.start.0) / 4.0;
-        let control_y = rel.start.1 + (rel.end.1 - rel.start.1) / 2.0;
-        let mut path = format!(
-            "<path fill=\"none\" stroke-width=\"1\" stroke=\"{}\" d=\"M{:.2},{:.2} Q{:.2},{:.2} {:.2},{:.2}\"",
-            escape_xml(stroke),
-            rel.start.0,
-            rel.start.1,
-            control_x,
-            control_y,
-            rel.end.0,
-            rel.end.1
-        );
-        if rel.kind != crate::ir::C4RelKind::RelBack {
-            path.push_str(" marker-end=\"url(#arrowhead)\"");
-        }
-        if matches!(
-            rel.kind,
-            crate::ir::C4RelKind::BiRel | crate::ir::C4RelKind::RelBack
-        ) {
-            path.push_str(" marker-start=\"url(#arrowend)\"");
-        }
-        path.push_str("/>");
-        svg.push_str(&path);
     }
 
     let text_color = rel.text_color.as_deref().unwrap_or(&conf.boundary_stroke);
@@ -614,6 +590,16 @@ mod tests {
             line_y(&three, ">System<") - line_y(&three, ">Internet<"),
             32.0
         );
+    }
+
+    #[test]
+    fn every_arrow_between_neighbours_is_a_straight_line() {
+        // Only the first relation was straight; the others were drawn with
+        // a slight bend, as mermaid.js does.
+        let source = "C4Context\n  System(a, \"A\")\n  System(b, \"B\")\n  System(c, \"C\")\n  Rel(a, b, \"One\")\n  Rel(b, c, \"Two\")\n";
+        let svg = crate::render(source).unwrap();
+        assert_eq!(svg.matches("<line x1=").count(), 2);
+        assert!(!svg.contains(" Q"));
     }
 
     #[test]

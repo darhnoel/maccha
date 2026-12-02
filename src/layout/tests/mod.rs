@@ -7,6 +7,7 @@ mod basics;
 mod c4_shapes;
 mod edge_routes;
 mod fixtures;
+mod gitgraph;
 pub(in crate::layout) mod pair_prune_cases;
 mod quadrant;
 mod sankey;

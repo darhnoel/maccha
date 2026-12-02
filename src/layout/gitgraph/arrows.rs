@@ -409,3 +409,28 @@ fn find_lane(
     let diff = (y1 - y2).abs();
     find_lane(y1, y2 - diff / 5.0, lanes, config, depth + 1)
 }
+
+/// The corner points of an arrow path (`M`, `L`, and the end of each `A`):
+/// the link as a polyline, each arc cut by its chord.
+pub(super) fn arrow_polyline(path: &str) -> Vec<(f32, f32)> {
+    let tokens: Vec<&str> = path.split([' ', ',']).filter(|t| !t.is_empty()).collect();
+    let mut points = Vec::new();
+    let mut i = 0;
+    while i < tokens.len() {
+        let skip = match tokens[i] {
+            "M" | "L" => 0,
+            "A" => 5,
+            _ => {
+                i += 1;
+                continue;
+            }
+        };
+        let x = tokens.get(i + 1 + skip).and_then(|v| v.parse().ok());
+        let y = tokens.get(i + 2 + skip).and_then(|v| v.parse().ok());
+        if let (Some(x), Some(y)) = (x, y) {
+            points.push((x, y));
+        }
+        i += 3 + skip;
+    }
+    points
+}

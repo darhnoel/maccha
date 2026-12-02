@@ -189,6 +189,12 @@ fn commit_label_layout(
         };
         let bg_width = label_width + 2.0 * gg.commit_label_padding;
         let bg_height = label_height + 2.0 * gg.commit_label_padding;
+        let mut transform = transform;
+        if !ctx.is_vertical
+            && let Some(t) = transform.as_mut()
+        {
+            clear_the_dot(t, (bg_x, bg_y, bg_width, bg_height), y + gg.commit_radius);
+        }
         Some(GitGraphCommitLabelLayout {
             text: commit.id.clone(),
             text_x,
@@ -202,6 +208,107 @@ fn commit_label_layout(
     } else {
         None
     }
+}
+
+/// Room kept between a rotated commit label and its commit dot.
+const LABEL_DOT_GAP: f32 = 2.0;
+
+/// Slides a rotated label further along its own slant, down and away from
+/// its commit, until its highest corner is below `dot_bottom` (plus a
+/// gap). The usual offsets (mermaid.js's) leave a label's upper end on the
+/// dot and the branch line.
+fn clear_the_dot(t: &mut GitGraphTransform, bg: (f32, f32, f32, f32), dot_bottom: f32) {
+    let top = label_outline(t, bg, 1)
+        .map(|p| p.1)
+        .fold(f32::INFINITY, f32::min);
+    let short = dot_bottom + LABEL_DOT_GAP - top;
+    if short > 0.0 {
+        slide_along_slant(t, short / slant_back(t).1);
+    }
+}
+
+/// The unit step back along a label's text, down and away from its commit.
+fn slant_back(t: &GitGraphTransform) -> (f32, f32) {
+    let (sin, cos) = t.rotate_deg.to_radians().sin_cos();
+    (-cos, -sin)
+}
+
+fn slide_along_slant(t: &mut GitGraphTransform, distance: f32) {
+    let (bx, by) = slant_back(t);
+    t.translate_x += bx * distance;
+    t.translate_y += by * distance;
+}
+
+/// Points along a label's background outline, as drawn: `per_edge`
+/// steps along each side.
+fn label_outline(
+    t: &GitGraphTransform,
+    bg: (f32, f32, f32, f32),
+    per_edge: usize,
+) -> impl Iterator<Item = (f32, f32)> + '_ {
+    let (x0, y0, w, h) = bg;
+    let corners = [(x0, y0), (x0 + w, y0), (x0 + w, y0 + h), (x0, y0 + h)];
+    (0..4).flat_map(move |i| {
+        let (a, b) = (corners[i], corners[(i + 1) % 4]);
+        (0..=per_edge).map(move |step| {
+            let s = step as f32 / per_edge as f32;
+            super::positions::apply_transform_point(
+                a.0 + (b.0 - a.0) * s,
+                a.1 + (b.1 - a.1) * s,
+                Some(t),
+            )
+        })
+    })
+}
+
+/// How far a slid label may travel to clear the branch links.
+const MAX_SLIDE: f32 = 80.0;
+
+/// Slides each rotated label along its slant, a pixel at a time, until it
+/// keeps `clearance` from every branch link (`links`: each arrow as the
+/// points of its path). A label that no slide clears stays where it was.
+pub(super) fn clear_branch_links(
+    commits: &mut [GitGraphCommitLayout],
+    links: &[Vec<(f32, f32)>],
+    clearance: f32,
+) {
+    let clear = |t: &GitGraphTransform, bg| {
+        label_outline(t, bg, 20).all(|p| {
+            links
+                .iter()
+                .flat_map(|link| link.windows(2))
+                .all(|seg| distance_to_segment(p, seg[0], seg[1]) >= clearance)
+        })
+    };
+    for label in commits
+        .iter_mut()
+        .filter_map(|commit| commit.label.as_mut())
+    {
+        let bg = (label.bg_x, label.bg_y, label.bg_width, label.bg_height);
+        let Some(t) = label.transform.as_mut() else {
+            continue;
+        };
+        let start = t.clone();
+        let mut slid = 0.0;
+        while !clear(t, bg) && slid < MAX_SLIDE {
+            slide_along_slant(t, 1.0);
+            slid += 1.0;
+        }
+        if !clear(t, bg) {
+            *t = start;
+        }
+    }
+}
+
+fn distance_to_segment(p: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let len2 = dx * dx + dy * dy;
+    let t = if len2 > 0.0 {
+        (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
 }
 
 /// The commit's tag boxes, last tag first, stacked along the commit axis.
@@ -335,5 +442,37 @@ fn horizontal_tag_layout(
         hole_x,
         hole_y,
         transform: None,
+    }
+}
+
+/// Moves every branch name left (together, so they stay aligned) far
+/// enough that no rotated commit label runs into one. A long label of an
+/// early commit slants down past the start of the branch lines.
+pub(super) fn clear_branch_names(
+    branches: &mut [crate::layout::GitGraphBranchLayout],
+    commits: &[GitGraphCommitLayout],
+) {
+    let mut shift = 0.0f32;
+    for label in commits.iter().filter_map(|commit| commit.label.as_ref()) {
+        let Some(t) = &label.transform else {
+            continue;
+        };
+        let bg = (label.bg_x, label.bg_y, label.bg_width, label.bg_height);
+        for (px, py) in label_outline(t, bg, 20) {
+            for branch in branches.iter() {
+                let b = &branch.label;
+                let beside =
+                    py > b.bg_y - LABEL_DOT_GAP && py < b.bg_y + b.bg_height + LABEL_DOT_GAP;
+                if beside {
+                    shift = shift.max(b.bg_x + b.bg_width + LABEL_DOT_GAP - px);
+                }
+            }
+        }
+    }
+    if shift > 0.0 {
+        for branch in branches {
+            branch.label.bg_x -= shift;
+            branch.label.text_x -= shift;
+        }
     }
 }

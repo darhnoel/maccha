@@ -208,21 +208,23 @@ pub(super) fn update_bounds_points(
     }
 }
 
-fn apply_transform_point(x: f32, y: f32, transform: Option<&GitGraphTransform>) -> (f32, f32) {
-    if let Some(transform) = transform {
-        let mut px = x + transform.translate_x;
-        let mut py = y + transform.translate_y;
-        if transform.rotate_deg.abs() > f32::EPSILON {
-            let angle = transform.rotate_deg.to_radians();
-            let cos = angle.cos();
-            let sin = angle.sin();
-            let dx = px - transform.rotate_cx;
-            let dy = py - transform.rotate_cy;
-            px = transform.rotate_cx + dx * cos - dy * sin;
-            py = transform.rotate_cy + dx * sin + dy * cos;
-        }
-        (px, py)
-    } else {
-        (x, y)
+/// Where SVG draws `(x, y)` under `transform="translate(t) rotate(a, c)"`:
+/// rotated about `c` first, then translated.
+pub(super) fn apply_transform_point(
+    x: f32,
+    y: f32,
+    transform: Option<&GitGraphTransform>,
+) -> (f32, f32) {
+    let Some(transform) = transform else {
+        return (x, y);
+    };
+    let (mut px, mut py) = (x, y);
+    if transform.rotate_deg.abs() > f32::EPSILON {
+        let (sin, cos) = transform.rotate_deg.to_radians().sin_cos();
+        let dx = x - transform.rotate_cx;
+        let dy = y - transform.rotate_cy;
+        px = transform.rotate_cx + dx * cos - dy * sin;
+        py = transform.rotate_cy + dx * sin + dy * cos;
     }
+    (px + transform.translate_x, py + transform.translate_y)
 }

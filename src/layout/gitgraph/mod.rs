@@ -44,7 +44,7 @@ pub(super) fn compute_gitgraph_layout(
     };
     let branch_entries = sorted_branch_entries(graph, gg);
     let (branch_pos, mut branch_layouts) = layout_branches(&ctx, &branch_entries);
-    let (commit_layouts, commit_pos, max_pos) = layout_commits(&ctx, &branch_pos);
+    let (mut commit_layouts, commit_pos, max_pos) = layout_commits(&ctx, &branch_pos);
 
     if is_bottom_top {
         for branch in &mut branch_layouts {
@@ -54,6 +54,15 @@ pub(super) fn compute_gitgraph_layout(
     }
 
     let arrows = build_gitgraph_arrows(&ctx, &commit_pos, &branch_pos);
+    if !is_vertical {
+        let links: Vec<Vec<(f32, f32)>> = arrows
+            .iter()
+            .map(|arrow| arrows::arrow_polyline(&arrow.path))
+            .collect();
+        let clearance = gg.arrow_stroke_width / 2.0 + 1.0;
+        commits::clear_branch_links(&mut commit_layouts, &links, clearance);
+        commits::clear_branch_names(&mut branch_layouts, &commit_layouts);
+    }
     let GitGraphBounds {
         min_x,
         min_y,

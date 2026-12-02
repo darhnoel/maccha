@@ -343,12 +343,20 @@ fn cli_theme_flag_rejects_unknown_names() {
         .stderr(Stdio::piped())
         .spawn()
         .expect("failed to run mmdr");
-    child
+    // mmdr may reject the theme and exit before it reads its input, so the
+    // write can meet a closed pipe; that is not a failure of this test.
+    let written = child
         .stdin
         .as_mut()
         .expect("failed to open stdin")
-        .write_all(b"flowchart TD\n  A-->B\n")
-        .expect("failed to write stdin");
+        .write_all(b"flowchart TD\n  A-->B\n");
+    if let Err(err) = written {
+        assert_eq!(
+            err.kind(),
+            std::io::ErrorKind::BrokenPipe,
+            "failed to write stdin: {err}"
+        );
+    }
     let output = child.wait_with_output().expect("failed to wait for mmdr");
     assert!(
         !output.status.success(),

@@ -15,6 +15,7 @@ mod mindmap;
 mod nodes;
 mod pie;
 mod quadrant;
+pub(crate) use quadrant::point_label_centre;
 pub(crate) mod radar;
 mod ranking;
 mod routing;

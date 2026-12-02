@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixes
+- Quadrant chart: a point label stays on its point's side of the lines between quadrants and clear of the quadrant's name, and the title wraps only when it is wider than the chart.
 - C4: a shape title or description of several lines starts under the line above it and grows downward, and the shape grows with it. A long title used to grow upward over the `<<system>>` line and the person icon.
 - C4: the third argument of `Person(...)` and `System(...)` is the description, as in mermaid.js. It was read as a type and drawn in italics as `[text]`.
 - State diagrams: the end circle sits after the state it comes from, and the start circle before the state it leads to. A long transition label used to push the last state down and leave the end circle beside it, touching its corner.

@@ -4,7 +4,7 @@ use crate::config::LayoutConfig;
 use crate::ir::Graph;
 use crate::theme::Theme;
 
-use super::text::measure_label;
+use super::text::{measure_label, measure_label_with_max_width};
 use super::{DiagramData, Layout, QuadrantLayout, QuadrantPointLayout, TextBlock};
 
 fn quadrant_palette(_theme: &Theme) -> Vec<String> {
@@ -26,6 +26,96 @@ fn finite_unit_interval(value: f32) -> f32 {
     }
 }
 
+/// How far under its point a label's centre is drawn (and how far over it,
+/// when the label goes above).
+const LABEL_DROP: f32 = 15.0;
+/// Room kept between a point label and a line between quadrants.
+const DIVIDER_GAP: f32 = 4.0;
+
+/// Where the centre of a point's label goes, as an offset from the point at
+/// `at`. `grid` is the chart's `(left, top, size)`.
+///
+/// A label is centred under its point, as in mermaid.js. It moves sideways
+/// only as far as it needs to stay on its point's side of the vertical
+/// line between quadrants, and goes above the point when under it would
+/// cross the horizontal line or cover the quadrant's name, and just under
+/// that name when neither place is free.
+fn point_label_shift(
+    at: (f32, f32),
+    label: &TextBlock,
+    grid: (f32, f32, f32),
+    quadrant_labels: &[Option<TextBlock>; 4],
+) -> (f32, f32) {
+    let (px, py) = at;
+    let (left, top, size) = grid;
+    let (mid_x, mid_y) = (left + size / 2.0, top + size / 2.0);
+    let (half_w, half_h) = (label.width / 2.0, label.height / 2.0);
+
+    let mut x = px;
+    if px < mid_x {
+        x = x.min(mid_x - DIVIDER_GAP - half_w);
+    } else if px > mid_x {
+        x = x.max(mid_x + DIVIDER_GAP + half_w);
+    }
+
+    // The quadrant's name is centred in the quadrant's width, at its top.
+    let right_half = px > mid_x;
+    let lower_half = py > mid_y;
+    let index = match (right_half, lower_half) {
+        (true, false) => 0,
+        (false, false) => 1,
+        (false, true) => 2,
+        (true, true) => 3,
+    };
+    let name = quadrant_labels[index].as_ref().map(|name| {
+        let cx = if right_half {
+            mid_x + size / 4.0
+        } else {
+            left + size / 4.0
+        };
+        let cy = if lower_half { mid_y } else { top } + LABEL_DROP;
+        (cx, cy, name.width / 2.0, name.height / 2.0)
+    });
+    let fits = |y: f32| {
+        let on_its_side = if py < mid_y {
+            y + half_h <= mid_y - DIVIDER_GAP
+        } else if py > mid_y {
+            y - half_h >= mid_y + DIVIDER_GAP
+        } else {
+            true
+        };
+        let clear_of_name = name.is_none_or(|(cx, cy, name_w, name_h)| {
+            (x - cx).abs() >= half_w + name_w || (y - cy).abs() >= half_h + name_h
+        });
+        on_its_side && clear_of_name
+    };
+    // Under the point, else over it, else just under the quadrant's name.
+    let under_name = name.map(|(_, cy, _, name_h)| cy + name_h + half_h);
+    let y = [Some(py + LABEL_DROP), Some(py - LABEL_DROP), under_name]
+        .into_iter()
+        .flatten()
+        .find(|&y| fits(y) && y - half_h >= top)
+        .unwrap_or(py + LABEL_DROP);
+    let dy = y - py;
+    (x - px, dy)
+}
+
+/// The centre of `point`'s label in `layout`. Layout reserves room for the
+/// label there and the renderer draws it there.
+pub(crate) fn point_label_centre(
+    layout: &QuadrantLayout,
+    point: &QuadrantPointLayout,
+) -> (f32, f32) {
+    let grid = (layout.grid_x, layout.grid_y, layout.grid_width);
+    let (dx, dy) = point_label_shift(
+        (point.x, point.y),
+        &point.label,
+        grid,
+        &layout.quadrant_labels,
+    );
+    (point.x + dx, point.y + dy)
+}
+
 pub(super) fn compute_quadrant_layout(
     graph: &Graph,
     theme: &Theme,
@@ -33,14 +123,6 @@ pub(super) fn compute_quadrant_layout(
 ) -> Layout {
     let padding = theme.font_size * 1.6;
     let grid_size = 360.0;
-    // Measure title
-    let title = graph
-        .quadrant
-        .title
-        .as_ref()
-        .map(|t| measure_label(t, theme, config));
-    let title_height = title.as_ref().map(|t| t.height + padding).unwrap_or(0.0);
-
     // Measure axis labels
     let x_left = graph
         .quadrant
@@ -95,6 +177,20 @@ pub(super) fn compute_quadrant_layout(
         .unwrap_or(padding);
 
     let base_grid_x = y_axis_width + padding;
+    let base_width = base_grid_x + grid_size + padding * 2.0;
+
+    // The title wraps only when it is wider than the chart.
+    let title = graph.quadrant.title.as_ref().map(|t| {
+        measure_label_with_max_width(
+            t,
+            theme.font_size,
+            base_width - padding * 2.0,
+            config,
+            true,
+            theme.font_family.as_str(),
+        )
+    });
+    let title_height = title.as_ref().map(|t| t.height + padding).unwrap_or(0.0);
     let base_grid_y = title_height + padding;
 
     // Measure points before fixing the canvas bounds. QuadrantPointLayout has a
@@ -102,7 +198,8 @@ pub(super) fn compute_quadrant_layout(
     // overflow by translating/expanding the canvas rather than clamping that
     // anchor and changing the point's data mapping.
     let palette = quadrant_palette(theme);
-    let measured_points: Vec<(f32, f32, TextBlock, String)> = graph
+    let grid = (base_grid_x, base_grid_y, grid_size);
+    let measured_points: Vec<(f32, f32, TextBlock, String, (f32, f32))> = graph
         .quadrant
         .points
         .iter()
@@ -111,20 +208,26 @@ pub(super) fn compute_quadrant_layout(
             let x = finite_unit_interval(p.x);
             let y = finite_unit_interval(p.y);
             let label = measure_label(&p.label, theme, config);
-            (x, y, label, palette[i % palette.len()].clone())
+            let at = (
+                base_grid_x + x * grid_size,
+                base_grid_y + (1.0 - y) * grid_size,
+            );
+            let shift = point_label_shift(at, &label, grid, &q_labels);
+            (x, y, label, palette[i % palette.len()].clone(), shift)
         })
         .collect();
 
-    let base_width = base_grid_x + grid_size + padding * 2.0;
     let left_overflow = measured_points
         .iter()
-        .map(|(x, _, label, _)| (label.width / 2.0 - (base_grid_x + x * grid_size)).max(0.0))
+        .map(|(x, _, label, _, (dx, _))| {
+            (label.width / 2.0 - (base_grid_x + x * grid_size + dx)).max(0.0)
+        })
         .fold(0.0, f32::max);
     let grid_x = base_grid_x + left_overflow;
     let right_overflow = measured_points
         .iter()
-        .map(|(x, _, label, _)| {
-            (base_grid_x + x * grid_size + label.width / 2.0 - base_width).max(0.0)
+        .map(|(x, _, label, _, (dx, _))| {
+            (base_grid_x + x * grid_size + dx + label.width / 2.0 - base_width).max(0.0)
         })
         .fold(0.0, f32::max);
 
@@ -133,21 +236,23 @@ pub(super) fn compute_quadrant_layout(
     let base_height = base_grid_y + grid_size + x_axis_height + padding;
     let top_overflow = measured_points
         .iter()
-        .map(|(_, y, label, _)| {
-            (label.height / 2.0 - (base_grid_y + (1.0 - y) * grid_size)).max(0.0)
+        .map(|(_, y, label, _, (_, dy))| {
+            (label.height / 2.0 - (base_grid_y + (1.0 - y) * grid_size + dy - LABEL_DROP)).max(0.0)
         })
         .fold(0.0, f32::max);
     let grid_y = base_grid_y + top_overflow;
     let bottom_overflow = measured_points
         .iter()
-        .map(|(_, y, label, _)| {
-            (base_grid_y + (1.0 - y) * grid_size + label.height / 2.0 - base_height).max(0.0)
+        .map(|(_, y, label, _, (_, dy))| {
+            (base_grid_y + (1.0 - y) * grid_size + dy - LABEL_DROP + label.height / 2.0
+                - base_height)
+                .max(0.0)
         })
         .fold(0.0, f32::max);
 
     let points: Vec<QuadrantPointLayout> = measured_points
         .into_iter()
-        .map(|(x, y, label, color)| QuadrantPointLayout {
+        .map(|(x, y, label, color, _)| QuadrantPointLayout {
             label,
             x: grid_x + x * grid_size,
             y: grid_y + (1.0 - y) * grid_size,

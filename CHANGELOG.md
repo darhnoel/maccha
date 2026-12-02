@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixes
+- Sankey: nodes are laid out the way mermaid.js lays them out (d3-sankey): a gap between the nodes of a column, nodes moved toward the nodes they link to, links ordered so they do not cross needlessly, everything inside the canvas. Each label sits beside its own node. Nodes used to be packed edge to edge, links ran past the canvas, and labels bunched at the top of a column.
 - C4: a relation label sits just beside its arrow (above a level arrow or the middle leg of a detour, right of an upright one), and two shapes side by side move apart to make room for it. Labels used to lie on their arrow, over shapes and boundary titles, or far from the arrow.
 
 ## 0.1.2 — 2026-12-02

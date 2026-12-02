@@ -90,15 +90,7 @@ pub(super) fn render_sankey(
 
     let plan = plan_sankey_labels(layout, theme, max_rank, label_font_size);
 
-    push_sankey_node_labels(
-        &mut svg,
-        &mut tags,
-        layout,
-        theme,
-        &plan,
-        max_rank,
-        label_font_size,
-    );
+    push_sankey_node_labels(&mut svg, &mut tags, layout, theme, &plan, label_font_size);
 
     push_sankey_links(&mut svg, &mut tags, layout);
 
@@ -128,40 +120,161 @@ fn push_sankey_nodes(svg: &mut String, tags: &mut Tagger, layout: &SankeyLayout)
     svg.push_str("</g>");
 }
 
-/// Vertical label positions and the per-rank geometry the label pass reads.
+/// Where every node label goes: its anchor `x` and side, and the centre
+/// `y` of its block (label line and value line).
 struct SankeyLabelPlan {
+    x: Vec<f32>,
+    anchor: Vec<&'static str>,
     label_y: Vec<f32>,
     value_offsets: Vec<f32>,
-    rank_min_x: Vec<f32>,
 }
 
-/// Places every node label: centred on its node, then pushed apart within each rank.
+/// Places every node label beside its node, centred on it, then slides
+/// labels that would collide (in any column) the least distance apart.
 fn plan_sankey_labels(
     layout: &SankeyLayout,
     theme: &Theme,
     max_rank: usize,
     label_font_size: f32,
 ) -> SankeyLabelPlan {
-    let mut label_y: Vec<f32> = layout
+    let value_offsets = sankey_value_offsets(layout, theme, label_font_size);
+    let half_heights = sankey_label_half_heights(layout, &value_offsets, label_font_size);
+    let rank_min_x = sankey_rank_min_x(layout, max_rank);
+    let widths: Vec<f32> = layout
         .nodes
         .iter()
-        .map(|node| node.y + node.height / 2.0)
+        .map(|node| {
+            measure_line(
+                &current_font_set(),
+                &node.label,
+                LABEL_FONT_SIZE,
+                &theme.font_family,
+                NORMAL_WEIGHT,
+                false,
+            )
+        })
         .collect();
-    let value_offsets = sankey_value_offsets(layout, theme, label_font_size);
-    let label_half_heights = sankey_label_half_heights(layout, &value_offsets, label_font_size);
-    let rank_min_x = sankey_rank_min_x(layout, max_rank);
-    stack_sankey_labels(
-        layout,
-        &mut label_y,
-        &label_half_heights,
-        max_rank,
-        label_font_size,
-    );
+    let (x, anchor) = sankey_label_sides(layout, theme, &rank_min_x, &widths, max_rank);
+    let spans: Vec<(f32, f32)> = x
+        .iter()
+        .zip(&anchor)
+        .zip(&widths)
+        .map(|((&x, &anchor), &width)| {
+            if anchor == "end" {
+                (x - width, x)
+            } else {
+                (x, x + width)
+            }
+        })
+        .collect();
+    let label_y = place_sankey_labels(layout, &spans, &half_heights, label_font_size);
     SankeyLabelPlan {
+        x,
+        anchor,
         label_y,
         value_offsets,
-        rank_min_x,
     }
+}
+
+/// Each label's anchor `x` and `text-anchor`: right of its node in the
+/// first column, left of it in the others, unless a middle-column label
+/// would reach into the column before (`flipped_label_x`).
+fn sankey_label_sides(
+    layout: &SankeyLayout,
+    theme: &Theme,
+    rank_min_x: &[f32],
+    widths: &[f32],
+    max_rank: usize,
+) -> (Vec<f32>, Vec<&'static str>) {
+    // Where the rank-0 labels (drawn right of their nodes) end.
+    let rank0_label_right = layout
+        .nodes
+        .iter()
+        .zip(widths)
+        .filter(|(node, _)| node.rank == 0)
+        .map(|(node, width)| node.x + layout.node_width + 6.0 + width)
+        .fold(f32::MIN, f32::max);
+    layout
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(idx, node)| {
+            let align_left_of_node = node.rank > 0;
+            let x = if align_left_of_node {
+                let mut inward_offset = 6.0;
+                if node.rank < max_rank {
+                    let prev_x = rank_min_x[node.rank.saturating_sub(1)];
+                    let rank_gap = (node.x - prev_x).max(0.0);
+                    inward_offset = (rank_gap * 0.2).clamp(6.0, LABEL_FONT_SIZE * 3.0);
+                }
+                node.x - inward_offset
+            } else {
+                node.x + layout.node_width + 6.0
+            };
+            let flipped = flipped_label_x(
+                layout,
+                rank_min_x,
+                rank0_label_right,
+                idx,
+                x,
+                &theme.font_family,
+            );
+            match flipped {
+                Some(start) => (start, "start"),
+                None if align_left_of_node => (x, "end"),
+                None => (x, "start"),
+            }
+        })
+        .unzip()
+}
+
+/// The centre `y` of each label block: its node's middle, unless that
+/// collides with a label already placed (labels of small nodes go first,
+/// as they have the least room to move); then the nearest free height on
+/// the canvas.
+fn place_sankey_labels(
+    layout: &SankeyLayout,
+    spans: &[(f32, f32)],
+    half_heights: &[f32],
+    label_font_size: f32,
+) -> Vec<f32> {
+    let margin = label_font_size * 0.3;
+    let gap = label_font_size * 0.25;
+    let mut order: Vec<usize> = (0..layout.nodes.len()).collect();
+    order.sort_by(|&a, &b| {
+        layout.nodes[a]
+            .height
+            .total_cmp(&layout.nodes[b].height)
+            .then(a.cmp(&b))
+    });
+    let mut label_y = vec![0.0f32; layout.nodes.len()];
+    let mut placed: Vec<(f32, f32, f32, f32)> = Vec::new();
+    for idx in order {
+        let node = &layout.nodes[idx];
+        let (left, right) = spans[idx];
+        let half = half_heights[idx];
+        let (lo, hi) = (
+            margin + half,
+            (layout.height - margin - half).max(margin + half),
+        );
+        let wanted = (node.y + node.height / 2.0).clamp(lo, hi);
+        // Centre heights this label cannot take: one per placed label it
+        // shares columns with.
+        let blocked: Vec<(f32, f32)> = placed
+            .iter()
+            .filter(|&&(l, r, _, _)| left < r && l < right)
+            .map(|&(_, _, top, bottom)| (top - half - gap, bottom + half + gap))
+            .collect();
+        let free = |y: f32| blocked.iter().all(|&(a, b)| y <= a || y >= b);
+        let y = std::iter::once(wanted)
+            .chain(blocked.iter().flat_map(|&(a, b)| [a, b]))
+            .filter(|&y| (lo..=hi).contains(&y) && free(y))
+            .min_by(|a, b| (a - wanted).abs().total_cmp(&(b - wanted).abs()))
+            .unwrap_or(wanted);
+        label_y[idx] = y;
+        placed.push((left, right, y - half, y + half));
+    }
+    label_y
 }
 
 /// How far below its label each node's value line is drawn, in em.
@@ -217,61 +330,6 @@ fn sankey_rank_min_x(layout: &SankeyLayout, max_rank: usize) -> Vec<f32> {
     rank_min_x
 }
 
-/// Pushes labels of the same rank apart so their blocks neither overlap nor leave the diagram.
-fn stack_sankey_labels(
-    layout: &SankeyLayout,
-    label_y: &mut [f32],
-    label_half_heights: &[f32],
-    max_rank: usize,
-    label_font_size: f32,
-) {
-    let edge_margin = label_font_size * 0.3;
-    let preferred_gap = label_font_size * 0.25;
-    for rank in 0..=max_rank {
-        let mut indices: Vec<usize> = layout
-            .nodes
-            .iter()
-            .enumerate()
-            .filter_map(|(idx, node)| (node.rank == rank).then_some(idx))
-            .collect();
-        if indices.len() < 2 {
-            continue;
-        }
-        indices.sort_by(|a, b| {
-            label_y[*a]
-                .partial_cmp(&label_y[*b])
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-        let first_idx = indices[0];
-        let last_idx = *indices.last().unwrap_or(&first_idx);
-        let top = edge_margin + label_half_heights[first_idx];
-        let bottom = (layout.height - edge_margin - label_half_heights[last_idx]).max(top);
-
-        if indices.len() == 1 {
-            label_y[first_idx] = label_y[first_idx].clamp(top, bottom);
-            continue;
-        }
-
-        let mut half_pair_span = 0.0;
-        for pair in indices.windows(2) {
-            half_pair_span += label_half_heights[pair[0]] + label_half_heights[pair[1]];
-        }
-        let available_span = (bottom - top).max(0.0);
-        let max_gap = (available_span - half_pair_span) / (indices.len() - 1) as f32;
-        let gap = preferred_gap.min(max_gap.max(0.0));
-        let required_span = half_pair_span + gap * (indices.len() - 1) as f32;
-        let first_max = (bottom - required_span).max(top);
-
-        label_y[first_idx] = label_y[first_idx].clamp(top, first_max);
-        for pair in indices.windows(2) {
-            let prev_idx = pair[0];
-            let cur_idx = pair[1];
-            let min_gap = label_half_heights[prev_idx] + label_half_heights[cur_idx] + gap;
-            label_y[cur_idx] = label_y[prev_idx] + min_gap;
-        }
-    }
-}
-
 /// Emits the node labels, each with its value line below.
 fn push_sankey_node_labels(
     svg: &mut String,
@@ -279,58 +337,16 @@ fn push_sankey_node_labels(
     layout: &SankeyLayout,
     theme: &Theme,
     plan: &SankeyLabelPlan,
-    max_rank: usize,
     label_font_size: f32,
 ) {
     let label_y = &plan.label_y;
     let value_offsets = &plan.value_offsets;
-    let rank_min_x = &plan.rank_min_x;
     svg.push_str(&format!(
         "<g class=\"node-labels\" font-size=\"{}\" fill=\"{}\">",
         label_font_size, theme.primary_text_color
     ));
-    // Where the rank-0 labels (drawn right of their nodes) end.
-    let rank0_label_right = layout
-        .nodes
-        .iter()
-        .filter(|node| node.rank == 0)
-        .map(|node| {
-            let width = measure_line(
-                &current_font_set(),
-                &node.label,
-                LABEL_FONT_SIZE,
-                &theme.font_family,
-                NORMAL_WEIGHT,
-                false,
-            );
-            node.x + layout.node_width + 6.0 + width
-        })
-        .fold(f32::MIN, f32::max);
     for (idx, node) in layout.nodes.iter().enumerate() {
-        let align_left_of_node = node.rank > 0;
-        let text_anchor = if align_left_of_node { "end" } else { "start" };
-        let x = if align_left_of_node {
-            let mut inward_offset = 6.0;
-            if node.rank < max_rank {
-                let prev_x = rank_min_x[node.rank.saturating_sub(1)];
-                let rank_gap = (node.x - prev_x).max(0.0);
-                inward_offset = (rank_gap * 0.2).clamp(6.0, label_font_size * 3.0);
-            }
-            node.x - inward_offset
-        } else {
-            node.x + layout.node_width + 6.0
-        };
-        let (x, text_anchor) = match flipped_label_x(
-            layout,
-            rank_min_x,
-            rank0_label_right,
-            idx,
-            x,
-            &theme.font_family,
-        ) {
-            Some(start) => (start, "start"),
-            None => (x, text_anchor),
-        };
+        let (x, text_anchor) = (plan.x[idx], plan.anchor[idx]);
         let y = label_y[idx];
         // No font-family on the element: it draws with the default family,
         // which the PNG path sets from the theme list layout measured with.

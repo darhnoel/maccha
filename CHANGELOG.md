@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Fixes
+- C4: an arrow between two shapes side by side is level, and between two stacked shapes upright; every such arrow is a straight line; arrows both ways between one pair no longer lie on each other; and an arrow that goes around a shape leaves and arrives through the top (or bottom) edges with its head pointing into the shape. Arrows used to slope by a few pixels, all but the first were slightly bent, and a detour ran along the sides of the shapes it joined.
+- Sequence and ZenUML: a message of a few words stays on one line and the lifelines move apart to hold it, as in mermaid.js. Messages were wrapped at 14 characters whatever room the diagram had. A long message still wraps (at 32 characters), and a wide label on a message that crosses a lifeline stays over its arrow.
+- Quadrant chart: a point label stays on its point's side of the lines between quadrants and clear of the quadrant's name, and the title wraps only when it is wider than the chart.
+- C4: a shape title or description of several lines starts under the line above it and grows downward, and the shape grows with it. A long title used to grow upward over the `<<system>>` line and the person icon.
+- C4: the third argument of `Person(...)` and `System(...)` is the description, as in mermaid.js. It was read as a type and drawn in italics as `[text]`.
+- State diagrams: the end circle sits after the state it comes from, and the start circle before the state it leads to. A long transition label used to push the last state down and leave the end circle beside it, touching its corner.
+- An XY chart title wraps only when it is wider than the chart. It used to wrap after about 22 characters, the limit for node labels.
+- `mmdr -i notes.md -o dir/` works when the Markdown file holds a single diagram: it writes `dir/diagram-1.svg`, as it does for several. It used to fail with "Is a directory".
+- Treemap items indented by four spaces (or any step other than two) are nested by their real indentation. Siblings used to be drawn inside the first sibling.
+- Lao labels are drawn with a Lao font (Noto Sans Lao, Lao Sangam MN, Lao MN, …). They used to fall back to any font that covered the characters, such as Arial Unicode MS, which cannot place Lao vowel marks, so marks like ີ floated beside their letter.
+
 ## maccha 0.1.1 (2026-12-01)
 
 Python package on PyPI. The Rust crates are not on crates.io yet.

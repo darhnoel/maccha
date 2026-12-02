@@ -95,7 +95,7 @@ jobs:
     name: SVG snapshots (reference runner)
     runs-on: ubuntu-24.04
     steps:
-      # The wrapper check reads the snapshots at the tag css-base, so it needs
+      # The wrapper check reads the snapshots at the tag snapshots-quality-batch2, so it needs
       # full history and tags.
       - uses: actions/checkout@v6
         with:
@@ -104,7 +104,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Element wrappers are the only change to the snapshots
-        run: python3 scripts/check_element_wrappers.py --base css-base
+        run: python3 scripts/check_element_wrappers.py --base snapshots-quality-batch2
       - name: Check reference font environment
         if: ${{ !inputs.record_snapshots }}
         run: |

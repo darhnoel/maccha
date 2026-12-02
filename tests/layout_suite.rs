@@ -291,6 +291,13 @@ fn assert_sequence_label_clear_of_lifelines(layout: &Layout, fixture: &str) {
             if lifeline.id == edge.from || lifeline.id == edge.to {
                 continue;
             }
+            // A label may lie across a lifeline its own message crosses.
+            if let [(x1, _), (x2, _)] = edge.points[..]
+                && lifeline.x > x1.min(x2) + 1.0
+                && lifeline.x < x1.max(x2) - 1.0
+            {
+                continue;
+            }
             let line_rect = (
                 lifeline.x - 1.5,
                 lifeline.y1,

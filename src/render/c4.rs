@@ -45,7 +45,7 @@ pub(super) fn render_c4(c4: &C4Layout, config: &LayoutConfig, ids: &ElementIds) 
     svg.push_str("<defs><marker id=\"filled-head\" refX=\"18\" refY=\"7\" markerWidth=\"20\" markerHeight=\"28\" orient=\"auto\"><path d=\"M 18,7 L9,13 L14,7 L9,1 Z\"/></marker></defs>");
 
     svg.push_str("<g>");
-    for (idx, rel) in c4.rels.iter().enumerate() {
+    for rel in &c4.rels {
         // The relation's line and its label, as one element.
         tags.writer.open(
             &mut svg,
@@ -56,7 +56,7 @@ pub(super) fn render_c4(c4: &C4Layout, config: &LayoutConfig, ids: &ElementIds) 
                 ..ElementTag::new(ElementKind::Edge, ids.edge(rel.index))
             },
         );
-        svg.push_str(&render_c4_rel(rel, conf, idx == 0));
+        svg.push_str(&render_c4_rel(rel, conf));
         ElementWriter::close(&mut svg);
     }
     svg.push_str("</g>");
@@ -179,7 +179,7 @@ fn render_c4_shape(shape: &C4ShapeLayout, conf: &crate::config::C4Config) -> Str
     let label_font_weight = "bold";
     svg.push_str(&c4_text_svg(
         shape.x + shape.width / 2.0,
-        shape.y + shape.label.y,
+        first_line_y(shape.y + shape.label.y, &shape.label, label_font_size),
         &shape.label,
         label_font_family,
         label_font_size,
@@ -194,7 +194,7 @@ fn render_c4_shape(shape: &C4ShapeLayout, conf: &crate::config::C4Config) -> Str
         let font_size = conf.shape_font_size(shape.kind);
         svg.push_str(&c4_text_svg(
             shape.x + shape.width / 2.0,
-            shape.y + type_or_techn.y,
+            first_line_y(shape.y + type_or_techn.y, type_or_techn, font_size),
             type_or_techn,
             font_family,
             font_size,
@@ -210,7 +210,7 @@ fn render_c4_shape(shape: &C4ShapeLayout, conf: &crate::config::C4Config) -> Str
         let font_size = conf.shape_font_size(shape.kind);
         svg.push_str(&c4_text_svg(
             shape.x + shape.width / 2.0,
-            shape.y + descr.y,
+            first_line_y(shape.y + descr.y, descr, font_size),
             descr,
             font_family,
             font_size,
@@ -308,7 +308,7 @@ fn render_c4_boundary(boundary: &C4BoundaryLayout, conf: &crate::config::C4Confi
     svg
 }
 
-fn render_c4_rel(rel: &C4RelLayout, conf: &crate::config::C4Config, straight: bool) -> String {
+fn render_c4_rel(rel: &C4RelLayout, conf: &crate::config::C4Config) -> String {
     let mut svg = String::new();
     let stroke = rel.line_color.as_deref().unwrap_or(&conf.boundary_stroke);
     if rel.waypoints.len() > 2 {
@@ -334,7 +334,7 @@ fn render_c4_rel(rel: &C4RelLayout, conf: &crate::config::C4Config, straight: bo
         }
         path.push_str("/>");
         svg.push_str(&path);
-    } else if straight {
+    } else {
         let mut attrs = String::new();
         if rel.kind != crate::ir::C4RelKind::RelBack {
             attrs.push_str(" marker-end=\"url(#arrowhead)\"");
@@ -353,30 +353,6 @@ fn render_c4_rel(rel: &C4RelLayout, conf: &crate::config::C4Config, straight: bo
             rel.end.1,
             escape_xml(stroke),
         ));
-    } else {
-        let control_x = rel.start.0 + (rel.end.0 - rel.start.0) / 4.0;
-        let control_y = rel.start.1 + (rel.end.1 - rel.start.1) / 2.0;
-        let mut path = format!(
-            "<path fill=\"none\" stroke-width=\"1\" stroke=\"{}\" d=\"M{:.2},{:.2} Q{:.2},{:.2} {:.2},{:.2}\"",
-            escape_xml(stroke),
-            rel.start.0,
-            rel.start.1,
-            control_x,
-            control_y,
-            rel.end.0,
-            rel.end.1
-        );
-        if rel.kind != crate::ir::C4RelKind::RelBack {
-            path.push_str(" marker-end=\"url(#arrowhead)\"");
-        }
-        if matches!(
-            rel.kind,
-            crate::ir::C4RelKind::BiRel | crate::ir::C4RelKind::RelBack
-        ) {
-            path.push_str(" marker-start=\"url(#arrowend)\"");
-        }
-        path.push_str("/>");
-        svg.push_str(&path);
     }
 
     let text_color = rel.text_color.as_deref().unwrap_or(&conf.boundary_stroke);
@@ -447,6 +423,18 @@ fn c4_text_svg(
         ));
     }
     out
+}
+
+/// The `y` to give [`c4_text_svg`] so that the first line of `text` is drawn
+/// at `y` and the others below it, the way layout reserves a shape's text.
+/// `c4_text_svg` centres ASCII lines on its `y`, which lets a title of
+/// several lines grow up over the line above it.
+fn first_line_y(y: f32, text: &C4TextLayout, font_size: f32) -> f32 {
+    if text.lines.iter().all(|line| line.is_ascii()) {
+        y + font_size * (text.lines.len() as f32 - 1.0) / 2.0
+    } else {
+        y
+    }
 }
 
 fn c4_shape_colors(conf: &crate::config::C4Config, kind: crate::ir::C4ShapeKind) -> (&str, &str) {
@@ -577,6 +565,51 @@ mod tests {
         );
     }
 
+    /// Where the line holding `needle` is drawn: its `<text>`'s `y` plus
+    /// its `dy`.
+    fn line_y(svg: &str, needle: &str) -> f32 {
+        let at = svg
+            .find(needle)
+            .unwrap_or_else(|| panic!("{needle} not drawn"));
+        let text = svg[..at].rfind("<text ").unwrap();
+        let start = text + svg[text..].find(" y=\"").unwrap() + 4;
+        let end = start + svg[start..].find('"').unwrap();
+        let y: f32 = svg[start..end].parse().unwrap();
+        y + line_offsets(svg, &[needle])[0]
+    }
+
+    #[test]
+    fn a_shape_title_of_several_lines_starts_where_one_line_does() {
+        // Audit row 10: the title was centred on the first line's place, so
+        // a three-line title grew up over the `<<system>>` line.
+        let one = crate::render("C4Context\n  System(bank, \"Internet\")\n").unwrap();
+        let three = crate::render("C4Context\n  System(bank, \"Internet<br>Banking<br>System\")\n")
+            .unwrap();
+        assert_eq!(line_y(&three, ">Internet<"), line_y(&one, ">Internet<"));
+        assert_eq!(
+            line_y(&three, ">System<") - line_y(&three, ">Internet<"),
+            32.0
+        );
+    }
+
+    #[test]
+    fn every_arrow_between_neighbours_is_a_straight_line() {
+        // Only the first relation was straight; the others were drawn with
+        // a slight bend, as mermaid.js does.
+        let source = "C4Context\n  System(a, \"A\")\n  System(b, \"B\")\n  System(c, \"C\")\n  Rel(a, b, \"One\")\n  Rel(b, c, \"Two\")\n";
+        let svg = crate::render(source).unwrap();
+        assert_eq!(svg.matches("<line x1=").count(), 2);
+        assert!(!svg.contains(" Q"));
+    }
+
+    #[test]
+    fn a_shape_description_of_several_lines_starts_where_one_line_does() {
+        let one = crate::render("C4Context\n  System(bank, \"Bank\", \"Alpha\")\n").unwrap();
+        let two =
+            crate::render("C4Context\n  System(bank, \"Bank\", \"Alpha<br>Beta\")\n").unwrap();
+        assert_eq!(line_y(&two, ">Alpha<"), line_y(&one, ">Alpha<"));
+    }
+
     /// The run tspans of every `<text font-style="italic">`, as
     /// `(attributes, text)`.
     fn italic_runs(svg: &str) -> Vec<(String, String)> {
@@ -594,9 +627,10 @@ mod tests {
 
     #[test]
     fn khmer_runs_in_italic_text_are_upright() {
-        let source = crate::text::test_support::i18n_fixture("km/c4.mmd");
+        // A container's technology is the italic text of a shape.
+        let source = "C4Container\n  Container(api, \"API\", \"ភាសា Rust\", \"សេវា\")\n";
         let options = RenderOptions::default().with_fonts(test_font_set());
-        let svg = crate::render_with_options(&source, options).unwrap();
+        let svg = crate::render_with_options(source, options).unwrap();
         let runs = italic_runs(&svg);
         assert!(runs.iter().any(|(_, text)| !text.is_ascii()), "{runs:?}");
         for (attrs, text) in runs {

@@ -64,6 +64,15 @@ pub(super) fn validate_flowchart_invariants(
     }
 }
 
+/// Whether the straight message along `points` runs across the lifeline at
+/// `x`. Never for a message to oneself, which is a loop beside its lifeline.
+fn message_crosses(points: &[(f32, f32)], x: f32) -> bool {
+    let [(x1, _), (x2, _)] = points else {
+        return false;
+    };
+    x > x1.min(*x2) + 1.0 && x < x1.max(*x2) - 1.0
+}
+
 pub(super) fn validate_sequence_invariants(
     layout: &Layout,
     errors: &mut Vec<LayoutInvariantError>,
@@ -82,6 +91,13 @@ pub(super) fn validate_sequence_invariants(
         );
         for lifeline in &seq.lifelines {
             if lifeline.id == edge.from || lifeline.id == edge.to {
+                continue;
+            }
+            // A label may lie across a lifeline its own message crosses
+            // (mermaid.js draws every message label so): a label too wide
+            // for the room between two lifelines has no other place over
+            // its arrow. It must still keep clear of every other lifeline.
+            if message_crosses(&edge.points, lifeline.x) {
                 continue;
             }
             let line_rect = (

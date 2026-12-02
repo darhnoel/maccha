@@ -51,6 +51,16 @@ class CheckTest(unittest.TestCase):
         (self.snaps / "a.snap").write_text(hooked)
         self.assertEqual(self.run_main("base")[0], 0)
 
+    def test_a_base_that_already_has_wrappers_passes_when_unchanged(self):
+        # A base recorded after the wrappers landed (a snapshot re-record for
+        # a deliberate drawing change) has them too.
+        (self.snaps / "a.snap").write_text(WRAPPED)
+        git(self.root, "commit", "-q", "-am", "wrapped")
+        git(self.root, "tag", "wrapped-base")
+        self.assertEqual(self.run_main("wrapped-base")[0], 0)
+        (self.snaps / "a.snap").write_text(WRAPPED.replace('x="1"', 'x="2"'))
+        self.assertEqual(self.run_main("wrapped-base")[0], 1)
+
     def test_check_element_wrappers_reports_a_changed_byte(self):
         (self.snaps / "a.snap").write_text(WRAPPED.replace('x="1"', 'x="2"'))
         code, out, err = self.run_main("base")

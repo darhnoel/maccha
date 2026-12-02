@@ -3,7 +3,7 @@
 
 For every `tests/snapshots/*.snap`, the file with its element wrappers
 stripped (`scripts/element_groups.py`) must equal the same file at `--base`
-REF (`git show REF:<path>`), byte for byte, once the CSS hooks (class
+REF (`git show REF:<path>`), its wrappers stripped too, byte for byte, once the CSS hooks (class
 attributes and `!important` style attributes) are removed from both. A snapshot that exists only now or
 only at the base is a failure too, and so is a class token of the base that
 is gone now. Prints one `DIFF <path>` line per failing snapshot (followed by
@@ -60,7 +60,7 @@ def check(root: Path, ref: str) -> tuple[int, dict[str, list[str]]]:
         base_bytes = git(root, "show", f"{ref}:{rel}")
         lost = lost_class_tokens(base_bytes, current_bytes)
         stripped = strip_css_hooks_bytes(strip_bytes(current_bytes))
-        if lost or stripped != strip_css_hooks_bytes(base_bytes):
+        if lost or stripped != strip_css_hooks_bytes(strip_bytes(base_bytes)):
             failing[rel] = lost
     return len(current | base), dict(sorted(failing.items()))
 

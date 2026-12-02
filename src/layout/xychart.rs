@@ -248,14 +248,6 @@ pub(super) fn compute_xychart_layout(
             .map(|label| label.height + 10.0)
             .unwrap_or(0.0))
     .max(40.0);
-    let title = data.title.as_ref().map(|t| measure_label(t, theme, config));
-    // Size the title band from the measured (possibly wrapped) title so long
-    // titles do not overlap the plot area.
-    let title_height = title
-        .as_ref()
-        .map(|t| (t.height + 12.0).max(30.0))
-        .unwrap_or(0.0);
-
     let measured_category_width = category_blocks
         .windows(2)
         .map(|pair| pair[0].width / 2.0 + pair[1].width / 2.0 + 12.0)
@@ -264,6 +256,24 @@ pub(super) fn compute_xychart_layout(
     let plot_height = 250.0;
 
     let width = padding * 2.0 + y_axis_width + plot_width;
+    // The title wraps only when it is wider than the chart, not at the
+    // node-label limit. Size the title band from the measured (possibly
+    // wrapped) title so long titles do not overlap the plot area.
+    let title = data.title.as_ref().map(|t| {
+        measure_label_with_max_width(
+            t,
+            // The size every label is measured at (see `measure_label`).
+            theme.font_size.max(16.0),
+            width - padding * 2.0,
+            config,
+            true,
+            theme.font_family.as_str(),
+        )
+    });
+    let title_height = title
+        .as_ref()
+        .map(|t| (t.height + 12.0).max(30.0))
+        .unwrap_or(0.0);
     let height = padding * 2.0 + title_height + plot_height + x_axis_height;
 
     let plot_x = padding + y_axis_width;
@@ -324,5 +334,46 @@ pub(super) fn compute_xychart_layout(
         }),
         width,
         height,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::config::LayoutConfig;
+    use crate::layout::{DiagramData, compute_layout};
+    use crate::parser::parse_mermaid;
+    use crate::theme::Theme;
+
+    fn title_lines(source: &str) -> (Vec<String>, f32) {
+        let graph = parse_mermaid(source).unwrap().graph;
+        let layout = compute_layout(&graph, &Theme::modern(), &LayoutConfig::default());
+        let DiagramData::XYChart(chart) = layout.diagram else {
+            panic!("not an XY chart");
+        };
+        (chart.title.unwrap().lines, chart.width)
+    }
+
+    #[test]
+    fn a_title_that_fits_the_chart_stays_on_one_line() {
+        // It used to wrap at the 22-character node-label limit, whatever
+        // the chart's width.
+        let (lines, width) = title_lines(
+            "xychart-beta\n  title \"Quarterly revenue by product line in 2026\"\n  x-axis [jan, feb, mar, apr, may, jun, jul, aug, sep, oct, nov, dec]\n  bar [2, 4, 6, 8, 5, 3, 2, 4, 6, 8, 5, 3]",
+        );
+        assert_eq!(
+            lines,
+            ["Quarterly revenue by product line in 2026"],
+            "chart {width} wide"
+        );
+    }
+
+    #[test]
+    fn a_title_wider_than_the_chart_still_wraps() {
+        let long = "word ".repeat(60);
+        let (lines, _) = title_lines(&format!(
+            "xychart-beta\n  title \"{}\"\n  x-axis [a, b]\n  bar [1, 2]",
+            long.trim()
+        ));
+        assert!(lines.len() > 1, "{lines:?}");
     }
 }

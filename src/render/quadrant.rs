@@ -162,9 +162,10 @@ pub(super) fn render_quadrant(
             "<circle cx=\"{:.2}\" cy=\"{:.2}\" r=\"5\" fill=\"{}\" stroke=\"{}\" stroke-width=\"1\"/>",
             point.x, point.y, point.color, point.color
         ));
+        let (label_x, label_y) = crate::layout::point_label_centre(layout, point);
         svg.push_str(&text_block_svg(
-            point.x,
-            point.y + 15.0,
+            label_x,
+            label_y,
             &point.label,
             theme,
             config,

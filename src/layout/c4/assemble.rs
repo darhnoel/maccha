@@ -64,7 +64,19 @@ pub(super) fn layout_c4_rels(
         let Some(to_shape) = shapes_out.iter().find(|s| s.id == rel.to) else {
             continue;
         };
-        let (start, end) = c4_intersect_points(from_shape, to_shape);
+        // Arrows between one pair of shapes, either way, share the room
+        // between the two: the k-th of n sits k/(n+1) of the way along it.
+        let joins_pair = |other: &crate::ir::C4Rel| {
+            (other.from == rel.from && other.to == rel.to)
+                || (other.from == rel.to && other.to == rel.from)
+        };
+        let of_pair = c4.rels.iter().filter(|other| joins_pair(other)).count();
+        let nth = c4.rels[..index]
+            .iter()
+            .filter(|other| joins_pair(other))
+            .count();
+        let fraction = (nth + 1) as f32 / (of_pair + 1) as f32;
+        let (start, end) = c4_intersect_points(from_shape, to_shape, fraction);
         let label_font_size = conf.message_font_size;
         let rel_font_family = conf.message_font_family.as_str();
         let rel_weight = css_font_weight(&conf.message_font_weight);
@@ -101,7 +113,10 @@ pub(super) fn layout_c4_rels(
                 fast_metrics,
             )
         });
-        let waypoints = c4_route_around_shapes(start, end, &rel.from, &rel.to, shapes_out);
+        let waypoints = c4_route_around_shapes(start, end, from_shape, to_shape, shapes_out);
+        // A detour leaves and arrives elsewhere than the straight arrow.
+        let start = waypoints.first().copied().unwrap_or(start);
+        let end = waypoints.last().copied().unwrap_or(end);
         rels_out.push(C4RelLayout {
             index,
             kind: rel.kind,

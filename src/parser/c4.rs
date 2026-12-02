@@ -351,20 +351,19 @@ fn push_c4_shape(
             link = positional.get(6).cloned();
         }
     } else {
-        if type_label.is_none() {
-            type_label = positional.get(2).cloned();
-        }
+        // mermaid.js: Person(alias, label, descr, sprite, tags, link). A
+        // type comes only from `$type=`.
         if descr.is_none() {
-            descr = positional.get(3).cloned();
+            descr = positional.get(2).cloned();
         }
         if sprite.is_none() {
-            sprite = positional.get(4).cloned();
+            sprite = positional.get(3).cloned();
         }
         if tags.is_none() {
-            tags = positional.get(5).cloned();
+            tags = positional.get(4).cloned();
         }
         if link.is_none() {
-            link = positional.get(6).cloned();
+            link = positional.get(5).cloned();
         }
     }
     let parent_boundary = boundary_stack.last().cloned().unwrap_or_default();
@@ -533,29 +532,23 @@ fn kind_uses_techn(kind: crate::ir::C4ShapeKind) -> bool {
 }
 
 fn c4_rel_kind_for(func_lower: &str) -> Option<crate::ir::C4RelKind> {
-    let f = func_lower.replace('-', "_");
-    if f.starts_with("birel") {
-        return Some(crate::ir::C4RelKind::BiRel);
-    }
-    if f.starts_with("rel_u") || f.starts_with("rel_up") {
-        return Some(crate::ir::C4RelKind::RelUp);
-    }
-    if f.starts_with("rel_d") || f.starts_with("rel_down") {
-        return Some(crate::ir::C4RelKind::RelDown);
-    }
-    if f.starts_with("rel_l") || f.starts_with("rel_left") {
-        return Some(crate::ir::C4RelKind::RelLeft);
-    }
-    if f.starts_with("rel_r") || f.starts_with("rel_right") {
-        return Some(crate::ir::C4RelKind::RelRight);
-    }
-    if f.starts_with("rel_b") || f.starts_with("rel_back") {
-        return Some(crate::ir::C4RelKind::RelBack);
-    }
-    if f.starts_with("rel") || f.starts_with("relindex") {
-        return Some(crate::ir::C4RelKind::Rel);
-    }
-    None
+    use crate::ir::C4RelKind::*;
+    // Longest prefixes first: every keyword that starts with "rel_u" also
+    // starts with "rel".
+    const PREFIXES: [(&str, crate::ir::C4RelKind); 7] = [
+        ("birel", BiRel),
+        ("rel_u", RelUp),
+        ("rel_d", RelDown),
+        ("rel_l", RelLeft),
+        ("rel_r", RelRight),
+        ("rel_b", RelBack),
+        ("rel", Rel),
+    ];
+    let keyword = func_lower.replace('-', "_");
+    PREFIXES
+        .iter()
+        .find(|(prefix, _)| keyword.starts_with(prefix))
+        .map(|&(_, kind)| kind)
 }
 
 #[cfg(test)]
@@ -571,5 +564,53 @@ mod tests {
         assert!(parsed.graph.c4.shapes.len() >= 3);
         assert_eq!(parsed.graph.c4.rels.len(), 1);
         assert!(parsed.graph.c4.boundaries.len() >= 2);
+    }
+
+    #[test]
+    fn the_third_argument_of_a_person_or_system_is_its_description() {
+        // mermaid.js: Person(alias, label, descr, sprite, tags, link). It
+        // was read as a type and drawn as an italic "[text]".
+        let input = "C4Context\n  Person(user, \"User\", \"Buys things\", \"icon\", \"t1\")\n  System(shop, \"Shop\", \"Sells things\")";
+        let shapes = parse_mermaid(input).unwrap().graph.c4.shapes;
+        assert_eq!(shapes[0].descr.as_deref(), Some("Buys things"));
+        assert_eq!(shapes[0].type_label, None);
+        assert_eq!(shapes[0].sprite.as_deref(), Some("icon"));
+        assert_eq!(shapes[0].tags.as_deref(), Some("t1"));
+        assert_eq!(shapes[1].descr.as_deref(), Some("Sells things"));
+        assert_eq!(shapes[1].type_label, None);
+    }
+
+    #[test]
+    fn relation_keywords_map_to_their_kinds() {
+        use crate::ir::C4RelKind::*;
+        let cases = [
+            ("rel", Some(Rel)),
+            ("relindex", Some(Rel)),
+            ("birel", Some(BiRel)),
+            ("birel_r", Some(BiRel)),
+            ("rel_u", Some(RelUp)),
+            ("rel_up", Some(RelUp)),
+            ("rel_d", Some(RelDown)),
+            ("rel_down", Some(RelDown)),
+            ("rel_l", Some(RelLeft)),
+            ("rel_left", Some(RelLeft)),
+            ("rel_r", Some(RelRight)),
+            ("rel-right", Some(RelRight)),
+            ("rel_b", Some(RelBack)),
+            ("rel_back", Some(RelBack)),
+            ("person", None),
+            ("", None),
+        ];
+        for (keyword, kind) in cases {
+            assert_eq!(c4_rel_kind_for(keyword), kind, "{keyword}");
+        }
+    }
+
+    #[test]
+    fn a_container_keeps_technology_before_description() {
+        let input = "C4Container\n  Container(api, \"API\", \"Rust\", \"Serves data\")";
+        let shapes = parse_mermaid(input).unwrap().graph.c4.shapes;
+        assert_eq!(shapes[0].techn.as_deref(), Some("Rust"));
+        assert_eq!(shapes[0].descr.as_deref(), Some("Serves data"));
     }
 }

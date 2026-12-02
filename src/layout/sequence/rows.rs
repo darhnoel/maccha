@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use super::{
     EdgeLayout, NodeLayout, ParticipantMeasures, SequenceCtx, SequenceNoteLayout, SequenceState,
-    TextBlock, measure_sequence_text, sequence_lane_center,
+    TextBlock, measure_sequence_message, measure_sequence_text, sequence_lane_center,
 };
 use crate::ir::{Graph, SequenceNote};
 use crate::layout::nodes::{resolve_edge_style, resolve_node_style};
@@ -106,7 +106,7 @@ pub(super) fn sequence_message_row_spacing(ctx: &SequenceCtx<'_>, base_spacing: 
         .map(|edge| {
             let mut row_h = 0.0f32;
             if let Some(label) = &edge.label {
-                row_h = row_h.max(measure_sequence_text(label, theme, config).height);
+                row_h = row_h.max(measure_sequence_message(edge, label, theme, config).height);
             }
             if let Some(label) = &edge.start_label {
                 row_h = row_h.max(measure_sequence_text(label, theme, config).height);
@@ -254,7 +254,7 @@ pub(super) fn build_sequence_edges(
         let label = edge
             .label
             .as_ref()
-            .map(|l| measure_sequence_text(l, theme, config));
+            .map(|l| measure_sequence_message(edge, l, theme, config));
         let start_label = edge
             .start_label
             .as_ref()

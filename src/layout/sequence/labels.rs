@@ -134,7 +134,7 @@ fn place_sequence_label_anchors(
     let edge_paths: Vec<Vec<(f32, f32)>> = edges.iter().map(|edge| edge.points.clone()).collect();
     for idx in 0..edges.len() {
         if let Some(label) = edges[idx].label.clone() {
-            let anchor = choose_sequence_center_label_anchor(
+            let mut anchor = choose_sequence_center_label_anchor(
                 &edge_paths[idx],
                 &label,
                 &occupied,
@@ -142,6 +142,24 @@ fn place_sequence_label_anchors(
                 idx,
                 theme,
             );
+            // A label too wide for the room between two lifelines finds no
+            // free place on its arrow and ends up beside the diagram. Let
+            // it lie across the lifelines its own message crosses instead,
+            // as mermaid.js draws every message label.
+            if !label_is_over_its_message(anchor, &label, &edge_paths[idx]) {
+                let free = without_crossed_lifelines(&occupied, lifelines, &edge_paths[idx]);
+                let retry = choose_sequence_center_label_anchor(
+                    &edge_paths[idx],
+                    &label,
+                    &free,
+                    &edge_paths,
+                    idx,
+                    theme,
+                );
+                if label_is_over_its_message(retry, &label, &edge_paths[idx]) {
+                    anchor = retry;
+                }
+            }
             edges[idx].label_anchor = Some(anchor);
             occupied.push(label_rect(
                 anchor,
@@ -193,6 +211,58 @@ fn place_sequence_label_anchors(
             }
         }
     }
+}
+
+/// The left and right ends of a straight message between two lifelines;
+/// `None` for a message to oneself, which is a loop.
+fn message_extent(points: &[(f32, f32)]) -> Option<(f32, f32)> {
+    let [(x1, _), (x2, _)] = points else {
+        return None;
+    };
+    Some((x1.min(*x2), x1.max(*x2)))
+}
+
+/// Whether a label centred on `anchor` lies between the ends of its
+/// message. True for a message to oneself, whose label sits beside it.
+fn label_is_over_its_message(anchor: (f32, f32), label: &TextBlock, points: &[(f32, f32)]) -> bool {
+    let Some((left, right)) = message_extent(points) else {
+        return true;
+    };
+    let half = label.width / 2.0;
+    // A label wider than its message cannot lie inside it: its centre must.
+    if label.width > right - left {
+        return anchor.0 >= left && anchor.0 <= right;
+    }
+    anchor.0 - half >= left && anchor.0 + half <= right
+}
+
+/// `occupied` without the lifelines the message along `points` crosses.
+fn without_crossed_lifelines(
+    occupied: &[Rect],
+    lifelines: &[Lifeline],
+    points: &[(f32, f32)],
+) -> Vec<Rect> {
+    let Some((left, right)) = message_extent(points) else {
+        return occupied.to_vec();
+    };
+    let crossed = |rect: &Rect| {
+        lifelines.iter().any(|lifeline| {
+            lifeline.x > left + 1.0
+                && lifeline.x < right - 1.0
+                && *rect
+                    == (
+                        lifeline.x - 1.5,
+                        lifeline.y1,
+                        3.0,
+                        (lifeline.y2 - lifeline.y1).max(0.0),
+                    )
+        })
+    };
+    occupied
+        .iter()
+        .copied()
+        .filter(|rect| !crossed(rect))
+        .collect()
 }
 
 pub(super) fn choose_sequence_center_label_anchor(

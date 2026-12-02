@@ -74,3 +74,78 @@ fn sequence_segments_intersect_is_strict_on_touching_input() {
     assert!(!sequence_segments_intersect(a, b, c, d));
     assert!(crate::layout::geometry::segments_intersect(a, b, c, d));
 }
+
+fn sequence(source: &str) -> Layout {
+    let graph = crate::parser::parse_mermaid(source).unwrap().graph;
+    crate::layout::compute_layout(&graph, &Theme::modern(), &LayoutConfig::default())
+}
+
+/// The distance between the lifelines of `a` and `b`.
+fn lane_span(layout: &Layout, a: &str, b: &str) -> f32 {
+    (sequence_lane_center(&layout.nodes[b]) - sequence_lane_center(&layout.nodes[a])).abs()
+}
+
+#[test]
+fn a_message_of_a_few_words_stays_on_one_line() {
+    // Audit row 24: a message was wrapped at 14 characters whatever room
+    // the diagram had, so a short sentence became three narrow lines.
+    let layout = sequence("sequenceDiagram\n  A->>B: Please confirm the order today\n");
+    let label = layout.edges[0].label.as_ref().unwrap();
+    assert_eq!(label.lines, ["Please confirm the order today"]);
+}
+
+#[test]
+fn the_lifelines_part_to_hold_a_message_on_one_line() {
+    let layout = sequence("sequenceDiagram\n  A->>B: Please confirm the order today\n");
+    let label = layout.edges[0].label.as_ref().unwrap();
+    let span = lane_span(&layout, "A", "B");
+    assert!(
+        label.width + 12.0 <= span,
+        "label {} wide between lifelines {span} apart",
+        label.width
+    );
+}
+
+#[test]
+fn a_long_message_still_wraps_and_fits_between_its_lifelines() {
+    let text = "Please confirm the order today and send the invoice to the customer by mail";
+    let layout = sequence(&format!("sequenceDiagram\n  A->>B: {text}\n"));
+    let label = layout.edges[0].label.as_ref().unwrap();
+    assert!(label.lines.len() > 1, "{:?}", label.lines);
+    assert!(label.lines.len() <= 3, "{:?}", label.lines);
+    assert!(label.width + 12.0 <= lane_span(&layout, "A", "B"));
+}
+
+#[test]
+fn a_message_to_oneself_keeps_its_narrow_wrap() {
+    // It is drawn beside its loop, where the next lifeline is close.
+    let layout =
+        sequence("sequenceDiagram\n  A->>A: Please confirm the order today\n  A->>B: ok\n");
+    let label = layout.edges[0].label.as_ref().unwrap();
+    assert!(label.lines.len() > 1, "{:?}", label.lines);
+}
+
+#[test]
+fn a_wide_message_across_a_lifeline_keeps_its_label_over_its_arrow() {
+    // A label wider than the room between two lifelines found no free
+    // place on its arrow and was put beyond the last participant.
+    let layout = sequence(
+        "sequenceDiagram\n  participant A\n  participant B\n  participant C\n  A->>C: API Request + Access Token\n",
+    );
+    let edge = &layout.edges[0];
+    let label = edge.label.as_ref().unwrap();
+    assert_eq!(label.lines.len(), 1);
+    let (x, y) = edge.label_anchor.unwrap();
+    let left = sequence_lane_center(&layout.nodes["A"]);
+    let right = sequence_lane_center(&layout.nodes["C"]);
+    assert!(
+        x - label.width / 2.0 >= left && x + label.width / 2.0 <= right,
+        "label centred at {x}, {} wide, arrow from {left} to {right}",
+        label.width
+    );
+    let arrow_y = edge.points[0].1;
+    assert!(
+        y < arrow_y && arrow_y - y < label.height + 12.0,
+        "label at {y}, arrow at {arrow_y}"
+    );
+}

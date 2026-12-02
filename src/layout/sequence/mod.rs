@@ -82,9 +82,48 @@ impl SequenceGeometry {
     }
 }
 
+/// Characters a message line holds before it wraps. A short sentence stays
+/// on one line and the lifelines part to hold it, as in mermaid.js; a long
+/// one wraps instead of stretching the diagram.
+const MESSAGE_WRAP_CHARS: usize = 32;
+/// Characters a line of any other sequence text holds: an actor's name, a
+/// note, and a message to oneself, drawn beside its loop.
+const TEXT_WRAP_CHARS: usize = 14;
+/// Room kept between a message and each of the lifelines it runs between.
+const MESSAGE_SIDE_ROOM: f32 = 6.0;
+
 fn measure_sequence_text(text: &str, theme: &Theme, config: &LayoutConfig) -> TextBlock {
+    measure_sequence_text_wrapped(text, theme, config, TEXT_WRAP_CHARS)
+}
+
+/// The label of the message `edge`, wrapped for the room it has.
+fn measure_sequence_message(
+    edge: &crate::ir::Edge,
+    text: &str,
+    theme: &Theme,
+    config: &LayoutConfig,
+) -> TextBlock {
+    let chars = if edge.from == edge.to {
+        TEXT_WRAP_CHARS
+    } else {
+        MESSAGE_WRAP_CHARS
+    };
+    measure_sequence_text_wrapped(text, theme, config, chars)
+}
+
+fn measure_sequence_text_wrapped(
+    text: &str,
+    theme: &Theme,
+    config: &LayoutConfig,
+    chars: usize,
+) -> TextBlock {
     let mut sequence_config = config.clone();
-    sequence_config.max_label_width_chars = sequence_config.max_label_width_chars.min(14);
+    // A configured width narrower than any sequence text's still wins.
+    sequence_config.max_label_width_chars = if config.max_label_width_chars < TEXT_WRAP_CHARS {
+        config.max_label_width_chars
+    } else {
+        chars
+    };
     measure_label_with_font_size(
         text,
         theme.font_size.max(16.0),
@@ -148,7 +187,7 @@ fn compute_sequence_lane_centers(
         }
 
         if let Some(label) = edge.label.as_ref() {
-            let block = measure_sequence_text(label, theme, config);
+            let block = measure_sequence_message(edge, label, theme, config);
             let base_center = if left_idx == 0 {
                 geometry.actor_min_width * 0.5
             } else {
@@ -159,6 +198,7 @@ fn compute_sequence_lane_centers(
             let right_min_center = max_label_x + geometry.note_gap_x;
             let current_right_center = base_center + pitches[left_idx];
             pitches[left_idx] = pitches[left_idx].max(right_min_center - base_center);
+            pitches[left_idx] = pitches[left_idx].max(block.width + MESSAGE_SIDE_ROOM * 2.0);
             pitches[left_idx] = pitches[left_idx].max(current_right_center - base_center);
         }
     }

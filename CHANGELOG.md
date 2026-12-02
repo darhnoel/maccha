@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixes
+- Sequence and ZenUML: a message of a few words stays on one line and the lifelines move apart to hold it, as in mermaid.js. Messages were wrapped at 14 characters whatever room the diagram had. A long message still wraps (at 32 characters), and a wide label on a message that crosses a lifeline stays over its arrow.
 - Quadrant chart: a point label stays on its point's side of the lines between quadrants and clear of the quadrant's name, and the title wraps only when it is wider than the chart.
 - C4: a shape title or description of several lines starts under the line above it and grows downward, and the shape grows with it. A long title used to grow upward over the `<<system>>` line and the person icon.
 - C4: the third argument of `Person(...)` and `System(...)` is the description, as in mermaid.js. It was read as a type and drawn in italics as `[text]`.

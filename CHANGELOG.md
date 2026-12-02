@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixes
+- Sequence and ZenUML: a note wraps as wide as a message (32 characters) instead of at 14, so a sentence takes one or two lines instead of five or six.
 - Gitgraph: a rotated commit label starts below its commit dot and keeps clear of the branch links and branch names. It used to start on the dot and on a link leaving the commit. The canvas also now measures rotated labels as SVG draws them (rotated, then moved), so it fits them.
 - Gantt: a task label too long for its bar is drawn just right of the bar, or just left of it near the end of the chart, as in mermaid.js. It used to go in a column at the far left, away from its bar, and that column is gone.
 - Sankey: nodes are laid out the way mermaid.js lays them out (d3-sankey): a gap between the nodes of a column, nodes moved toward the nodes they link to, links ordered so they do not cross needlessly, everything inside the canvas. Each label sits beside its own node. Nodes used to be packed edge to edge, links ran past the canvas, and labels bunched at the top of a column.

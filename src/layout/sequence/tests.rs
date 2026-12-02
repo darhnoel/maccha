@@ -149,3 +149,28 @@ fn a_wide_message_across_a_lifeline_keeps_its_label_over_its_arrow() {
         "label at {y}, arrow at {arrow_y}"
     );
 }
+
+fn notes(layout: &Layout) -> Vec<SequenceNoteLayout> {
+    let DiagramData::Sequence(seq) = &layout.diagram else {
+        panic!("not a sequence layout");
+    };
+    seq.notes.clone()
+}
+
+#[test]
+fn a_note_of_a_few_words_stays_on_one_line() {
+    // Notes were wrapped at 14 characters, like actor names.
+    let layout =
+        sequence("sequenceDiagram\n  A->>B: hi\n  Note right of B: Alice starts here today\n");
+    assert_eq!(notes(&layout)[0].label.lines, ["Alice starts here today"]);
+}
+
+#[test]
+fn a_long_note_wraps_like_a_message() {
+    let text = "Payment must be completed within twenty four hours or the order is cancelled";
+    let layout = sequence(&format!(
+        "sequenceDiagram\n  A->>B: hi\n  Note over A,B: {text}\n"
+    ));
+    let lines = &notes(&layout)[0].label.lines;
+    assert!(lines.len() > 1 && lines.len() <= 3, "{lines:?}");
+}

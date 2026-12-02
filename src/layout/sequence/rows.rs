@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, HashMap};
 
 use super::{
-    EdgeLayout, NodeLayout, ParticipantMeasures, SequenceCtx, SequenceNoteLayout, SequenceState,
-    TextBlock, measure_sequence_message, measure_sequence_text, sequence_lane_center,
+    EdgeLayout, MESSAGE_WRAP_CHARS, NodeLayout, ParticipantMeasures, SequenceCtx,
+    SequenceNoteLayout, SequenceState, TextBlock, measure_sequence_message, measure_sequence_text,
+    measure_sequence_text_wrapped, sequence_lane_center,
 };
 use crate::ir::{Graph, SequenceNote};
 use crate::layout::nodes::{resolve_edge_style, resolve_node_style};
@@ -185,7 +186,10 @@ fn place_sequence_note(
 ) {
     let geometry = ctx.geometry;
     *message_cursor += geometry.note_gap_y;
-    let label = measure_sequence_text(&note.label, ctx.theme, ctx.config);
+    // A note wraps as wide as a message: mermaid.js draws it over the
+    // lifelines it passes.
+    let label =
+        measure_sequence_text_wrapped(&note.label, ctx.theme, ctx.config, MESSAGE_WRAP_CHARS);
     let mut width = (label.width + geometry.note_padding_x * 2.0).max(geometry.actor_min_width);
     let height = label.height + geometry.note_padding_y * 2.0;
     let mut lifeline_xs = note

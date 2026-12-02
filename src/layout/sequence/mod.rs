@@ -86,8 +86,8 @@ impl SequenceGeometry {
 /// on one line and the lifelines part to hold it, as in mermaid.js; a long
 /// one wraps instead of stretching the diagram.
 const MESSAGE_WRAP_CHARS: usize = 32;
-/// Characters a line of any other sequence text holds: an actor's name, a
-/// note, and a message to oneself, drawn beside its loop.
+/// Characters a line of an actor's name and of a message to oneself (drawn
+/// beside its loop) holds.
 const TEXT_WRAP_CHARS: usize = 14;
 /// Room kept between a message and each of the lifelines it runs between.
 const MESSAGE_SIDE_ROOM: f32 = 6.0;

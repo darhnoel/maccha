@@ -594,9 +594,10 @@ mod tests {
 
     #[test]
     fn khmer_runs_in_italic_text_are_upright() {
-        let source = crate::text::test_support::i18n_fixture("km/c4.mmd");
+        // A container's technology is the italic text of a shape.
+        let source = "C4Container\n  Container(api, \"API\", \"ភាសា Rust\", \"សេវា\")\n";
         let options = RenderOptions::default().with_fonts(test_font_set());
-        let svg = crate::render_with_options(&source, options).unwrap();
+        let svg = crate::render_with_options(source, options).unwrap();
         let runs = italic_runs(&svg);
         assert!(runs.iter().any(|(_, text)| !text.is_ascii()), "{runs:?}");
         for (attrs, text) in runs {

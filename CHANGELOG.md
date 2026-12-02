@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+- C4: a relation label sits just beside its arrow (above a level arrow or the middle leg of a detour, right of an upright one), and two shapes side by side move apart to make room for it. Labels used to lie on their arrow, over shapes and boundary titles, or far from the arrow.
+
 ## 0.1.2 — 2026-12-02
 
 ### Speed

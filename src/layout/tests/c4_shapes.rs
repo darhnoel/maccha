@@ -170,3 +170,122 @@ fn a_slanted_arrow_does_not_clip_the_corner_of_a_shape_it_passes() {
         }
     }
 }
+
+/// `(left, top, right, bottom)` of a relation's label, where the renderer
+/// draws it: centred on the middle of its two ends, moved by its offset.
+fn label_box(rel: &crate::layout::types::C4RelLayout) -> (f32, f32, f32, f32) {
+    let cx = rel.start.0.min(rel.end.0) + (rel.start.0 - rel.end.0).abs() / 2.0 + rel.offset_x;
+    let cy = rel.start.1.min(rel.end.1) + (rel.start.1 - rel.end.1).abs() / 2.0 + rel.offset_y;
+    let (w, h) = (rel.label.width, rel.label.height);
+    (cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0)
+}
+
+fn boxes_overlap(a: (f32, f32, f32, f32), s: &crate::layout::types::C4ShapeLayout) -> bool {
+    a.0 < s.x + s.width && a.2 > s.x && a.1 < s.y + s.height && a.3 > s.y
+}
+
+#[test]
+fn a_relation_label_fits_beside_its_arrow_between_two_shapes() {
+    // A label wider than the 64px gap was drawn over the shapes, or pushed
+    // far from its arrow.
+    let c4 = c4(
+        "C4Context\n  Person(a, \"A\")\n  System(b, \"B\")\n  Rel(a, b, \"Uses the system every single day\")\n",
+    );
+    let (a, b, rel) = (shape(&c4, "a"), shape(&c4, "b"), &c4.rels[0]);
+    let label = label_box(rel);
+    assert!(
+        !boxes_overlap(label, a) && !boxes_overlap(label, b),
+        "{label:?}"
+    );
+    assert!(
+        label.0 >= a.x + a.width && label.2 <= b.x,
+        "{label:?} between {} and {}",
+        a.x + a.width,
+        b.x
+    );
+    let arrow_y = rel.start.1;
+    assert!(
+        label.3 <= arrow_y && arrow_y - label.3 <= 8.0,
+        "label {label:?}, arrow at {arrow_y}"
+    );
+}
+
+#[test]
+fn a_detour_label_sits_on_its_middle_leg() {
+    let c4 = c4(
+        "C4Context\n  System(a, \"A\")\n  System(b, \"B\")\n  System(c, \"C\")\n  Rel(a, c, \"Skips B\")\n",
+    );
+    let rel = &c4.rels[0];
+    let w = &rel.waypoints;
+    assert_eq!(w.len(), 4);
+    let label = label_box(rel);
+    let leg_y = w[1].1;
+    assert!(
+        label.0 >= w[1].0.min(w[2].0) && label.2 <= w[1].0.max(w[2].0),
+        "{label:?} {w:?}"
+    );
+    assert!(
+        label.3 <= leg_y && leg_y - label.3 <= 8.0,
+        "label {label:?}, leg at {leg_y}"
+    );
+}
+
+#[test]
+fn relation_labels_do_not_cross_other_arrows_or_shapes() {
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("docs/comparison_sources/c4_container.mmd"),
+    )
+    .unwrap();
+    let c4 = c4(&source);
+    for rel in &c4.rels {
+        let label = label_box(rel);
+        for s in &c4.shapes {
+            assert!(
+                !boxes_overlap(label, s),
+                "label of {}->{} over {}",
+                rel.from,
+                rel.to,
+                s.id
+            );
+        }
+        // A boundary's name and type, centred under its top edge.
+        for b in &c4.boundaries {
+            for text in [Some(&b.label), b.boundary_type.as_ref()]
+                .into_iter()
+                .flatten()
+            {
+                let cx = b.x + b.width / 2.0;
+                let (left, right) = (cx - text.width / 2.0, cx + text.width / 2.0);
+                let (top, bottom) = (
+                    b.y + text.y - text.height / 2.0,
+                    b.y + text.y + text.height / 2.0,
+                );
+                let apart =
+                    label.2 <= left || label.0 >= right || label.3 <= top || label.1 >= bottom;
+                assert!(
+                    apart,
+                    "label of {}->{} over the title of {}",
+                    rel.from, rel.to, b.id
+                );
+            }
+        }
+        for other in c4.rels.iter().filter(|o| !std::ptr::eq(*o, rel)) {
+            for leg in other.waypoints.windows(2) {
+                let crosses = (0..=50).any(|i| {
+                    let t = i as f32 / 50.0;
+                    let (x, y) = (
+                        leg[0].0 + (leg[1].0 - leg[0].0) * t,
+                        leg[0].1 + (leg[1].1 - leg[0].1) * t,
+                    );
+                    x > label.0 && x < label.2 && y > label.1 && y < label.3
+                });
+                assert!(
+                    !crosses,
+                    "label of {}->{} crosses the arrow {}->{}",
+                    rel.from, rel.to, other.from, other.to
+                );
+            }
+        }
+    }
+}

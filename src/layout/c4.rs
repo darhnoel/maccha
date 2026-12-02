@@ -1,9 +1,11 @@
 use super::*;
 use crate::text::measure::{NORMAL_WEIGHT, css_font_weight};
 use assemble::{C4Index, build_c4_index, c4_rel_edges, c4_shape_nodes, layout_c4_rels};
+use labels::{C4RelGaps, c4_rel_label_gaps, place_c4_rel_labels};
 use text::{c4_text_layout, c4_text_line_height, estimate_text_width};
 
 mod assemble;
+mod labels;
 mod text;
 
 /// The weight the renderer draws shape and boundary labels with (`bold`).
@@ -44,8 +46,10 @@ pub(super) fn compute_c4_layout(graph: &Graph, config: &LayoutConfig) -> Layout 
         width_limit,
     );
 
+    let gaps = c4_rel_label_gaps(c4, conf, fast_metrics);
     layout_c4_boundaries(
         &mut screen_bounds,
+        &gaps,
         &root_boundaries,
         &mut shapes_out,
         &mut boundaries_out,
@@ -60,7 +64,10 @@ pub(super) fn compute_c4_layout(graph: &Graph, config: &LayoutConfig) -> Layout 
     );
 
     let mut rels_out = layout_c4_rels(c4, conf, &shapes_out, fast_metrics);
-    resolve_c4_rel_label_offsets(&mut rels_out, &shapes_out, conf);
+    let (label_right, label_bottom) =
+        place_c4_rel_labels(&mut rels_out, &shapes_out, &boundaries_out, conf);
+    global_max_x = global_max_x.max(label_right);
+    global_max_y = global_max_y.max(label_bottom);
     for rel in &mut rels_out {
         rel.index += graph.edges.len();
     }
@@ -160,12 +167,14 @@ impl C4Bounds {
         self.data.stopy += margin;
     }
 
-    fn insert(&mut self, width: f32, height: f32, margin: f32) -> (f32, f32) {
+    /// Places a shape after the last one in the row, `extra` further than
+    /// the usual gap (ignored for the first shape of a row).
+    fn insert(&mut self, width: f32, height: f32, margin: f32, extra: f32) -> (f32, f32) {
         self.next.cnt += 1;
         let mut startx = if (self.next.startx - self.next.stopx).abs() < f32::EPSILON {
             self.next.stopx + margin
         } else {
-            self.next.stopx + margin * 2.0
+            self.next.stopx + margin * 2.0 + extra
         };
         let mut stopx = startx + width;
         let mut starty = self.next.starty + margin * 2.0;
@@ -210,6 +219,7 @@ impl C4Bounds {
 #[allow(clippy::too_many_arguments)]
 fn layout_c4_boundaries(
     parent_bounds: &mut C4Bounds,
+    gaps: &C4RelGaps,
     boundary_ids: &[String],
     shapes_out: &mut Vec<C4ShapeLayout>,
     boundaries_out: &mut Vec<C4BoundaryLayout>,
@@ -313,6 +323,7 @@ fn layout_c4_boundaries(
         if let Some(shape_ids) = shapes_by_boundary.get(boundary_id) {
             layout_c4_shapes(
                 &mut current_bounds,
+                gaps,
                 shape_ids,
                 shapes_out,
                 shape_map,
@@ -324,6 +335,7 @@ fn layout_c4_boundaries(
         if let Some(child_boundaries) = boundaries_by_parent.get(boundary_id) {
             layout_c4_boundaries(
                 &mut current_bounds,
+                gaps,
                 child_boundaries,
                 shapes_out,
                 boundaries_out,
@@ -368,14 +380,17 @@ fn layout_c4_boundaries(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn layout_c4_shapes(
     bounds: &mut C4Bounds,
+    gaps: &C4RelGaps,
     shape_ids: &[String],
     shapes_out: &mut Vec<C4ShapeLayout>,
     shape_map: &std::collections::HashMap<String, &crate::ir::C4Shape>,
     conf: &crate::config::C4Config,
     fast_metrics: bool,
 ) {
+    let mut previous: Option<&str> = None;
     for shape_id in shape_ids {
         let Some(shape) = shape_map.get(shape_id) else {
             continue;
@@ -485,7 +500,13 @@ fn layout_c4_shapes(
         let width = conf.width.max(rect_width);
         let height = conf.height.max(rect_height);
         let margin = conf.c4_shape_margin;
-        let (x, y_pos) = bounds.insert(width, height, margin);
+        // Room for the labels of the relations joining this shape to the
+        // one before it in the row, beyond the usual gap.
+        let extra = previous
+            .and_then(|prev| gaps.get(prev, shape_id))
+            .map_or(0.0, |gap| (gap - margin * 2.0).max(0.0));
+        previous = Some(shape_id);
+        let (x, y_pos) = bounds.insert(width, height, margin, extra);
 
         shapes_out.push(C4ShapeLayout {
             id: shape.id.clone(),
@@ -572,10 +593,16 @@ fn c4_border_point(node: &C4ShapeLayout, target: (f32, f32)) -> (f32, f32) {
 /// shrunk by `pad` on every side so a connector merely grazing the boundary is
 /// not treated as an intrusion?
 fn c4_segment_hits_rect(a: (f32, f32), b: (f32, f32), rect: &C4ShapeLayout, pad: f32) -> bool {
-    let min_x = rect.x + pad;
-    let min_y = rect.y + pad;
-    let max_x = rect.x + rect.width - pad;
-    let max_y = rect.y + rect.height - pad;
+    c4_segment_hits_box(a, b, (rect.x, rect.y, rect.width, rect.height), pad)
+}
+
+/// [`c4_segment_hits_rect`] for a box given as `(x, y, width, height)`.
+fn c4_segment_hits_box(a: (f32, f32), b: (f32, f32), rect: (f32, f32, f32, f32), pad: f32) -> bool {
+    let (x, y, width, height) = rect;
+    let min_x = x + pad;
+    let min_y = y + pad;
+    let max_x = x + width - pad;
+    let max_y = y + height - pad;
     if max_x <= min_x || max_y <= min_y {
         return false;
     }
@@ -709,158 +736,4 @@ fn c4_route_around_shapes(
     }
     // No clear orthogonal detour found; keep the direct line.
     vec![start, end]
-}
-
-#[derive(Clone, Copy)]
-struct C4Rect {
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-}
-
-fn resolve_c4_rel_label_offsets(
-    rels: &mut [C4RelLayout],
-    shapes: &[C4ShapeLayout],
-    conf: &crate::config::C4Config,
-) {
-    if rels.is_empty() {
-        return;
-    }
-    let shape_obstacles: Vec<C4Rect> = shapes
-        .iter()
-        .map(|shape| C4Rect {
-            x: shape.x,
-            y: shape.y,
-            width: shape.width,
-            height: shape.height,
-        })
-        .collect();
-    let mut placed_labels: Vec<C4Rect> = Vec::with_capacity(rels.len());
-    let step = (conf.message_font_size * 1.2).max(10.0);
-
-    for rel in rels.iter_mut() {
-        let dx = rel.end.0 - rel.start.0;
-        let dy = rel.end.1 - rel.start.1;
-        let len = (dx * dx + dy * dy).sqrt();
-        let (tangent_x, tangent_y, normal_x, normal_y) = if len > 1e-3 {
-            let tx = dx / len;
-            let ty = dy / len;
-            (tx, ty, -ty, tx)
-        } else {
-            (1.0, 0.0, 0.0, -1.0)
-        };
-
-        let mut candidates = Vec::with_capacity(64);
-        candidates.push((0.0, 0.0));
-        for ring in 1..=6 {
-            let dist = step * ring as f32;
-            for normal_sign in [-1.0f32, 1.0f32] {
-                candidates.push((normal_x * dist * normal_sign, normal_y * dist * normal_sign));
-                if ring <= 3 {
-                    for tangent_sign in [-1.0f32, 1.0f32] {
-                        let tangent_dist = dist * 0.75 * tangent_sign;
-                        candidates.push((
-                            normal_x * dist * normal_sign + tangent_x * tangent_dist,
-                            normal_y * dist * normal_sign + tangent_y * tangent_dist,
-                        ));
-                    }
-                }
-            }
-        }
-
-        let mut best_delta = (0.0f32, 0.0f32);
-        let mut best_rect = c4_rel_label_rect(rel, conf, (0.0, 0.0));
-        let mut best_score = c4_rel_label_score(&best_rect, &shape_obstacles, &placed_labels, 0.0);
-
-        for delta in candidates.into_iter().skip(1) {
-            let rect = c4_rel_label_rect(rel, conf, delta);
-            let displacement = (delta.0 * delta.0 + delta.1 * delta.1).sqrt();
-            let score = c4_rel_label_score(&rect, &shape_obstacles, &placed_labels, displacement);
-            if score < best_score {
-                best_score = score;
-                best_delta = delta;
-                best_rect = rect;
-                if best_score < 1e-3 {
-                    break;
-                }
-            }
-        }
-
-        rel.offset_x += best_delta.0;
-        rel.offset_y += best_delta.1;
-        placed_labels.push(best_rect);
-    }
-}
-
-fn c4_rel_label_rect(
-    rel: &C4RelLayout,
-    conf: &crate::config::C4Config,
-    delta: (f32, f32),
-) -> C4Rect {
-    let center_x =
-        rel.start.0.min(rel.end.0) + (rel.start.0 - rel.end.0).abs() / 2.0 + rel.offset_x + delta.0;
-    let center_y =
-        rel.start.1.min(rel.end.1) + (rel.start.1 - rel.end.1).abs() / 2.0 + rel.offset_y + delta.1;
-    let primary_height = rel.label.height.max(conf.message_font_size);
-    let secondary_height = rel
-        .techn
-        .as_ref()
-        .map(|layout| layout.height.max(conf.message_font_size))
-        .unwrap_or(0.0);
-    let secondary_center_y = center_y + conf.message_font_size + 5.0;
-    let top = if secondary_height > 0.0 {
-        (center_y - primary_height / 2.0).min(secondary_center_y - secondary_height / 2.0)
-    } else {
-        center_y - primary_height / 2.0
-    };
-    let bottom = if secondary_height > 0.0 {
-        (center_y + primary_height / 2.0).max(secondary_center_y + secondary_height / 2.0)
-    } else {
-        center_y + primary_height / 2.0
-    };
-    let width = rel
-        .techn
-        .as_ref()
-        .map(|layout| layout.width)
-        .unwrap_or(0.0)
-        .max(rel.label.width)
-        .max(conf.message_font_size * 1.2);
-
-    C4Rect {
-        x: center_x - width / 2.0,
-        y: top,
-        width,
-        height: (bottom - top).max(primary_height),
-    }
-}
-
-fn c4_rel_label_score(
-    rect: &C4Rect,
-    shape_obstacles: &[C4Rect],
-    placed_labels: &[C4Rect],
-    displacement: f32,
-) -> f32 {
-    let shape_overlap: f32 = shape_obstacles
-        .iter()
-        .map(|obstacle| c4_rect_overlap_area(*rect, *obstacle))
-        .sum();
-    let label_overlap: f32 = placed_labels
-        .iter()
-        .map(|placed| c4_rect_overlap_area(*rect, *placed))
-        .sum();
-    shape_overlap * 6.0 + label_overlap * 9.0 + displacement * 0.015
-}
-
-fn c4_rect_overlap_area(a: C4Rect, b: C4Rect) -> f32 {
-    let ax2 = a.x + a.width;
-    let ay2 = a.y + a.height;
-    let bx2 = b.x + b.width;
-    let by2 = b.y + b.height;
-    let ix = ax2.min(bx2) - a.x.max(b.x);
-    let iy = ay2.min(by2) - a.y.max(b.y);
-    if ix <= 0.0 || iy <= 0.0 {
-        return 0.0;
-    }
-    ix * iy
 }

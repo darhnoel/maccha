@@ -4,6 +4,7 @@ use crate::layout::ranking::rank_edges_for_manual_layout;
 use crate::parser::parse_mermaid;
 
 mod basics;
+mod c4_shapes;
 mod edge_routes;
 mod fixtures;
 pub(in crate::layout) mod pair_prune_cases;

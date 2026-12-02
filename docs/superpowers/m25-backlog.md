@@ -7,7 +7,7 @@ audit's (`.superpowers/sdd/2026-11-29-m2-text/task-13-audit.md`).
 
 | # | Diagram | Defect | Root cause (file:line at audit time) | Proposed fix |
 |---|---|---|---|---|
-| 10 | c4 | A multi-line ASCII title is centred on its `y` and grows upward over the `<<system>>` stereotype line. (Non-ASCII labels are already drawn top-anchored at their ink pitch since M2 task 13.) | `src/render/c4.rs` `c4_text_svg`: `dy = idx × fs − fs·(n−1)/2` | Anchor the first line under the type line, as layout reserves it (`dy = idx × line height`). |
+| 10 ✅ | c4 | A multi-line ASCII title is centred on its `y` and grows upward over the `<<system>>` stereotype line. (Non-ASCII labels are already drawn top-anchored at their ink pitch since M2 task 13.) | `src/render/c4.rs` `c4_text_svg`: `dy = idx × fs − fs·(n−1)/2` | Anchor the first line under the type line, as layout reserves it (`dy = idx × line height`). |
 | 17 | gantt | A task label that does not fit in its bar is drawn in the task-label column at the left, far from its bar. Upstream Mermaid draws it beside the bar. | `src/render/gantt.rs` (`layout.task_label_x`); column sizing in `src/layout/gantt.rs` | Draw an outside label right of its bar (left of it near the chart's end), as Mermaid does, and drop the label column. |
 | 19 | sankey | The bottom node and its links run past the canvas bottom; the right-hand nodes touch the canvas edge. | `src/layout/sankey.rs` extents | Include every node and link in the canvas extents, with a margin. |
 | 20 | quadrant | A point label crosses the quadrant divider line. | point-label placement in `src/render/quadrant.rs` | Place the label on the side of its point away from the nearest divider, or nudge it inside its quadrant. |

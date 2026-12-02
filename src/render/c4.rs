@@ -179,7 +179,7 @@ fn render_c4_shape(shape: &C4ShapeLayout, conf: &crate::config::C4Config) -> Str
     let label_font_weight = "bold";
     svg.push_str(&c4_text_svg(
         shape.x + shape.width / 2.0,
-        shape.y + shape.label.y,
+        first_line_y(shape.y + shape.label.y, &shape.label, label_font_size),
         &shape.label,
         label_font_family,
         label_font_size,
@@ -194,7 +194,7 @@ fn render_c4_shape(shape: &C4ShapeLayout, conf: &crate::config::C4Config) -> Str
         let font_size = conf.shape_font_size(shape.kind);
         svg.push_str(&c4_text_svg(
             shape.x + shape.width / 2.0,
-            shape.y + type_or_techn.y,
+            first_line_y(shape.y + type_or_techn.y, type_or_techn, font_size),
             type_or_techn,
             font_family,
             font_size,
@@ -210,7 +210,7 @@ fn render_c4_shape(shape: &C4ShapeLayout, conf: &crate::config::C4Config) -> Str
         let font_size = conf.shape_font_size(shape.kind);
         svg.push_str(&c4_text_svg(
             shape.x + shape.width / 2.0,
-            shape.y + descr.y,
+            first_line_y(shape.y + descr.y, descr, font_size),
             descr,
             font_family,
             font_size,
@@ -449,6 +449,18 @@ fn c4_text_svg(
     out
 }
 
+/// The `y` to give [`c4_text_svg`] so that the first line of `text` is drawn
+/// at `y` and the others below it, the way layout reserves a shape's text.
+/// `c4_text_svg` centres ASCII lines on its `y`, which lets a title of
+/// several lines grow up over the line above it.
+fn first_line_y(y: f32, text: &C4TextLayout, font_size: f32) -> f32 {
+    if text.lines.iter().all(|line| line.is_ascii()) {
+        y + font_size * (text.lines.len() as f32 - 1.0) / 2.0
+    } else {
+        y
+    }
+}
+
 fn c4_shape_colors(conf: &crate::config::C4Config, kind: crate::ir::C4ShapeKind) -> (&str, &str) {
     match kind {
         crate::ir::C4ShapeKind::Person => (&conf.person_bg_color, &conf.person_border_color),
@@ -575,6 +587,41 @@ mod tests {
             line_offsets(&svg, &[">Internet<", ">Banking<", ">System<"]),
             [-16.0, 0.0, 16.0]
         );
+    }
+
+    /// Where the line holding `needle` is drawn: its `<text>`'s `y` plus
+    /// its `dy`.
+    fn line_y(svg: &str, needle: &str) -> f32 {
+        let at = svg
+            .find(needle)
+            .unwrap_or_else(|| panic!("{needle} not drawn"));
+        let text = svg[..at].rfind("<text ").unwrap();
+        let start = text + svg[text..].find(" y=\"").unwrap() + 4;
+        let end = start + svg[start..].find('"').unwrap();
+        let y: f32 = svg[start..end].parse().unwrap();
+        y + line_offsets(svg, &[needle])[0]
+    }
+
+    #[test]
+    fn a_shape_title_of_several_lines_starts_where_one_line_does() {
+        // Audit row 10: the title was centred on the first line's place, so
+        // a three-line title grew up over the `<<system>>` line.
+        let one = crate::render("C4Context\n  System(bank, \"Internet\")\n").unwrap();
+        let three = crate::render("C4Context\n  System(bank, \"Internet<br>Banking<br>System\")\n")
+            .unwrap();
+        assert_eq!(line_y(&three, ">Internet<"), line_y(&one, ">Internet<"));
+        assert_eq!(
+            line_y(&three, ">System<") - line_y(&three, ">Internet<"),
+            32.0
+        );
+    }
+
+    #[test]
+    fn a_shape_description_of_several_lines_starts_where_one_line_does() {
+        let one = crate::render("C4Context\n  System(bank, \"Bank\", \"Alpha\")\n").unwrap();
+        let two =
+            crate::render("C4Context\n  System(bank, \"Bank\", \"Alpha<br>Beta\")\n").unwrap();
+        assert_eq!(line_y(&two, ">Alpha<"), line_y(&one, ">Alpha<"));
     }
 
     /// The run tspans of every `<text font-style="italic">`, as

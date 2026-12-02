@@ -469,10 +469,16 @@ fn layout_c4_shapes(
                 css_font_weight(conf.shape_font_weight(shape.kind)),
                 fast_metrics,
             );
-            y = layout.y + layout.height;
             rect_width = rect_width.max(layout.width);
+            // The room one line has under it (mermaid.js's), below the
+            // last line. The renderer draws the first line at the
+            // description's `y`, ASCII lines a font size apart and a label
+            // with a non-ASCII line at its own pitch.
             let lines = layout.lines.len() as f32;
-            rect_height = y - lines * 5.0;
+            let first = layout.height / lines;
+            let ascii = layout.lines.iter().all(|line| line.is_ascii());
+            let pitch = if ascii { font_size } else { first };
+            rect_height = layout.y + first - 5.0 + (lines - 1.0) * pitch;
             descr_layout = Some(layout);
         }
         rect_width += conf.c4_shape_padding;

@@ -19,24 +19,30 @@ pub(in crate::layout) fn path_obstacle_intersections(
     if points.len() < 2 {
         return 0;
     }
-    let mut count = 0usize;
-    for segment in points.windows(2) {
-        let (a, b) = (segment[0], segment[1]);
-        for obstacle in obstacles {
-            if obstacle.id == from_id || obstacle.id == to_id {
-                continue;
-            }
-            if let Some(members) = &obstacle.members
-                && (members.contains(from_id) || members.contains(to_id))
-            {
-                continue;
-            }
-            if segment_intersects_rect(a, b, obstacle) {
-                count += 1;
-            }
-        }
+    // A count over every (segment, obstacle) pair: each obstacle is
+    // checked against the edge's ends once, not once per segment.
+    obstacles
+        .iter()
+        .filter(|obstacle| blocks_edge(obstacle, from_id, to_id))
+        .map(|obstacle| {
+            points
+                .windows(2)
+                .filter(|segment| segment_intersects_rect(segment[0], segment[1], obstacle))
+                .count()
+        })
+        .sum()
+}
+
+/// Whether `obstacle` stands in the way of an edge from `from_id` to
+/// `to_id`: it is neither end, nor a group holding either.
+fn blocks_edge(obstacle: &Obstacle, from_id: &str, to_id: &str) -> bool {
+    if obstacle.id == from_id || obstacle.id == to_id {
+        return false;
     }
-    count
+    !obstacle
+        .members
+        .as_ref()
+        .is_some_and(|members| members.contains(from_id) || members.contains(to_id))
 }
 
 pub(in crate::layout) fn path_label_intersections(
@@ -73,29 +79,22 @@ pub(super) fn path_obstacle_near_intersections(
         return 0;
     }
     let mut count = 0usize;
-    for segment in points.windows(2) {
-        let (a, b) = (segment[0], segment[1]);
-        for obstacle in obstacles {
-            if obstacle.id == from_id || obstacle.id == to_id {
-                continue;
-            }
-            if let Some(members) = &obstacle.members
-                && (members.contains(from_id) || members.contains(to_id))
+    for obstacle in obstacles
+        .iter()
+        .filter(|obstacle| blocks_edge(obstacle, from_id, to_id))
+    {
+        let expanded = Obstacle {
+            id: String::new(),
+            x: obstacle.x - pad,
+            y: obstacle.y - pad,
+            width: obstacle.width + pad * 2.0,
+            height: obstacle.height + pad * 2.0,
+            members: None,
+        };
+        for segment in points.windows(2) {
+            let (a, b) = (segment[0], segment[1]);
+            if !segment_intersects_rect(a, b, obstacle) && segment_intersects_rect(a, b, &expanded)
             {
-                continue;
-            }
-            if segment_intersects_rect(a, b, obstacle) {
-                continue;
-            }
-            let expanded = Obstacle {
-                id: String::new(),
-                x: obstacle.x - pad,
-                y: obstacle.y - pad,
-                width: obstacle.width + pad * 2.0,
-                height: obstacle.height + pad * 2.0,
-                members: None,
-            };
-            if segment_intersects_rect(a, b, &expanded) {
                 count += 1;
             }
         }

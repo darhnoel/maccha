@@ -12,6 +12,7 @@
 pub(crate) enum Script {
     Khmer,
     Thai,
+    Lao,
     Japanese,
     Chinese,
     Korean,
@@ -23,6 +24,7 @@ pub(crate) fn script_name(s: Script) -> &'static str {
     match s {
         Script::Khmer => "Khmer",
         Script::Thai => "Thai",
+        Script::Lao => "Lao",
         Script::Japanese => "Japanese",
         Script::Chinese => "Chinese",
         Script::Korean => "Korean",
@@ -56,6 +58,7 @@ pub(crate) fn script_of(grapheme: &str, hint: Script) -> Script {
     match ch {
         '\u{1780}'..='\u{17FF}' | '\u{19E0}'..='\u{19FF}' => Script::Khmer,
         '\u{0E00}'..='\u{0E7F}' => Script::Thai,
+        '\u{0E80}'..='\u{0EFF}' => Script::Lao,
         _ if is_kana(ch) => Script::Japanese,
         _ if is_hangul(ch) => Script::Korean,
         _ if is_han(ch) => {
@@ -116,6 +119,18 @@ pub(crate) fn preference_list(s: Script) -> &'static [&'static str] {
             "Leelawadee",
             "Tahoma",
             "Sukhumvit Set",
+        ],
+        // Lao fonts only: a font that merely covers Lao (Arial Unicode MS)
+        // cannot place its vowel marks.
+        Script::Lao => &[
+            "Noto Sans Lao",
+            "Noto Sans Lao Looped",
+            "Lao Sangam MN",
+            "Lao MN",
+            "Phetsarath OT",
+            "Saysettha OT",
+            "Lao UI",
+            "Leelawadee UI",
         ],
         Script::Other => &[],
     }
@@ -192,6 +207,7 @@ mod tests {
         let names: Vec<_> = [
             Script::Khmer,
             Script::Thai,
+            Script::Lao,
             Script::Japanese,
             Script::Chinese,
             Script::Korean,
@@ -202,7 +218,7 @@ mod tests {
         .collect();
         assert_eq!(
             names,
-            ["Khmer", "Thai", "Japanese", "Chinese", "Korean", "Unknown"]
+            ["Khmer", "Thai", "Lao", "Japanese", "Chinese", "Korean", "Unknown"]
         );
     }
 
@@ -225,6 +241,9 @@ mod tests {
         assert_eq!(script_of("ក", other), Script::Khmer);
         assert_eq!(script_of("ប្", other), Script::Khmer);
         assert_eq!(script_of("ไ", other), Script::Thai);
+        assert_eq!(script_of("ສ", other), Script::Lao);
+        assert_eq!(script_of("ດີ", other), Script::Lao);
+        assert_eq!(script_of("ໂ", other), Script::Lao);
         assert_eq!(script_of("と", other), Script::Japanese);
         assert_eq!(script_of("ア", other), Script::Japanese);
         assert_eq!(script_of("ｱ", other), Script::Japanese);
@@ -314,5 +333,22 @@ mod tests {
             ]
         );
         assert!(preference_list(Script::Other).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod lao_tests {
+    use super::*;
+
+    /// Lao goes to Lao fonts, never to whatever font merely covers it (such
+    /// as Arial Unicode MS, which has the glyphs but cannot place the vowel
+    /// marks).
+    #[test]
+    fn lao_has_its_own_preference_list() {
+        let list = preference_list(Script::Lao);
+        assert_eq!(list.first(), Some(&"Noto Sans Lao"));
+        assert!(list.contains(&"Lao Sangam MN"));
+        assert!(list.contains(&"Lao MN"));
+        assert!(!list.contains(&"Arial Unicode MS"));
     }
 }

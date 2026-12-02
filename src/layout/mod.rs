@@ -15,6 +15,7 @@ mod mindmap;
 mod nodes;
 mod pie;
 mod quadrant;
+pub(crate) use gantt::{gantt_bar_height, gantt_label_gap, gantt_outside_label, gantt_task_extent};
 pub(crate) use quadrant::point_label_centre;
 pub(crate) mod radar;
 mod ranking;

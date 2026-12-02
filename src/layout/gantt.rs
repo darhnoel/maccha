@@ -437,6 +437,47 @@ fn max_gantt_tick_half_width(ticks: &[GanttTick], theme: &Theme, config: &Layout
         .fold(0.0_f32, f32::max)
 }
 
+/// The height of a task bar in a row `row_height` tall.
+pub(crate) fn gantt_bar_height(row_height: f32, font_size: f32) -> f32 {
+    (row_height * 0.82)
+        .min(row_height - 4.0)
+        .max(font_size * 1.1)
+}
+
+/// Room between a task's bar and a label drawn beside it.
+pub(crate) fn gantt_label_gap(font_size: f32) -> f32 {
+    font_size * 0.4
+}
+
+/// The left and right ends of a task's bar, or of its milestone diamond.
+pub(crate) fn gantt_task_extent(task: &GanttTaskLayout, bar_height: f32) -> (f32, f32) {
+    if matches!(task.status, Some(crate::ir::GanttStatus::Milestone)) {
+        let size = bar_height * 0.6;
+        (task.x - size, task.x + size)
+    } else {
+        (task.x, task.x + task.width)
+    }
+}
+
+/// Where a label `width` wide goes when it does not fit in its bar (from
+/// `left` to `right`), as mermaid.js draws it: just right of the bar, or
+/// just left of it when the right would run past the chart and the left
+/// has room. Returns the anchor `x` and the `text-anchor`.
+pub(crate) fn gantt_outside_label(
+    left: f32,
+    right: f32,
+    width: f32,
+    chart_left: f32,
+    chart_right: f32,
+    gap: f32,
+) -> (f32, &'static str) {
+    if right + gap + width > chart_right && left - gap - width >= chart_left {
+        (left - gap, "end")
+    } else {
+        (right + gap, "start")
+    }
+}
+
 pub(super) fn compute_gantt_layout(graph: &Graph, theme: &Theme, config: &LayoutConfig) -> Layout {
     let padding = theme.font_size * 1.25;
     let row_height = (theme.font_size * 1.5).max(theme.font_size + 8.0);
@@ -457,7 +498,9 @@ pub(super) fn compute_gantt_layout(graph: &Graph, theme: &Theme, config: &Layout
     } else {
         0.0
     };
-    let label_width = section_label_width + section_task_gap + task_label_width;
+    // Only the section names have a column: a task's label goes in or
+    // beside its bar, as in mermaid.js.
+    let label_width = section_label_width + section_task_gap;
     let section_label_x = label_x;
     let task_label_x = label_x + section_label_width + section_task_gap;
     let chart_x = padding + label_width + label_gap;
@@ -496,6 +539,25 @@ pub(super) fn compute_gantt_layout(graph: &Graph, theme: &Theme, config: &Layout
         },
     );
 
+    // Room right of the chart for a label that fits on neither side of
+    // its bar.
+    let bar_height = gantt_bar_height(row_height, theme.font_size);
+    let chart_right = chart_x + chart_width;
+    let beside_overflow = tasks
+        .iter()
+        .map(|task| {
+            let (left, right) = gantt_task_extent(task, bar_height);
+            let gap = gantt_label_gap(theme.font_size);
+            let (x, anchor) =
+                gantt_outside_label(left, right, task.label.width, chart_x, chart_right, gap);
+            let end = if anchor == "start" {
+                x + task.label.width
+            } else {
+                x
+            };
+            end - chart_right
+        })
+        .fold(0.0_f32, f32::max);
     let max_tick_half_width = max_gantt_tick_half_width(&ticks, theme, config);
     let axis_pad = row_height * 0.9 + theme.font_size;
     let height = y + padding + axis_pad;
@@ -506,6 +568,7 @@ pub(super) fn compute_gantt_layout(graph: &Graph, theme: &Theme, config: &Layout
     };
     let right_padding = (max_tick_half_width + padding * 0.4)
         .max(label_overflow)
+        .max(beside_overflow + padding * 0.4)
         .max(padding);
     let width = chart_x + chart_width + right_padding;
 

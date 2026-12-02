@@ -18,9 +18,7 @@ pub(super) fn render_gantt(
     let chart_left = layout.chart_x;
     let chart_right = layout.chart_x + layout.chart_width;
     let full_width = chart_right + layout.label_x;
-    let bar_height = (layout.row_height * 0.82)
-        .min(layout.row_height - 4.0)
-        .max(theme.font_size * 1.1);
+    let bar_height = crate::layout::gantt_bar_height(layout.row_height, theme.font_size);
 
     // Title
     if let Some(ref title) = layout.title {
@@ -309,7 +307,15 @@ fn push_gantt_task_label(
             (task.x + task.width + gap, "start")
         }
     } else {
-        (layout.task_label_x, "start")
+        let (left, right) = crate::layout::gantt_task_extent(task, bar_height);
+        crate::layout::gantt_outside_label(
+            left,
+            right,
+            task.label.width,
+            layout.chart_x,
+            layout.chart_x + layout.chart_width,
+            crate::layout::gantt_label_gap(theme.font_size),
+        )
     };
     svg.push_str(&text_block_svg_with_font_size(
         label_x,
@@ -322,4 +328,96 @@ fn push_gantt_task_label(
         Some(theme.primary_text_color.as_str()),
         false,
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    const SOURCE: &str = "gantt\n  dateFormat YYYY-MM-DD\n  section Build\n  A rather long task label :a1, 2026-01-01, 1d\n  Base task that runs long :a2, 2026-01-01, 20d\n  Late long task label here :a3, 2026-01-19, 2d\n";
+
+    /// `(x, width)` of every task bar, in order.
+    fn bars(svg: &str) -> Vec<(f32, f32)> {
+        let re = regex::Regex::new(
+            r#"<rect x="([0-9.]+)" y="[0-9.]+" width="([0-9.]+)" height="[0-9.]+" rx="3""#,
+        )
+        .unwrap();
+        re.captures_iter(svg)
+            .map(|c| (c[1].parse().unwrap(), c[2].parse().unwrap()))
+            .collect()
+    }
+
+    /// `(x, text-anchor)` of the text that starts with `label`.
+    fn label_at(svg: &str, label: &str) -> (f32, String) {
+        let re = regex::Regex::new(&format!(
+            r#"<text x="([0-9.]+)" y="[0-9.]+" text-anchor="(start|end|middle)"[^>]*>(?:<tspan[^>]*>)?{}"#,
+            regex::escape(label)
+        ))
+        .unwrap();
+        let c = re
+            .captures(svg)
+            .unwrap_or_else(|| panic!("{label} not drawn"));
+        (c[1].parse().unwrap(), c[2].to_string())
+    }
+
+    #[test]
+    fn a_label_too_long_for_its_bar_sits_just_right_of_it() {
+        // Audit row 17: it was drawn in a column at the far left.
+        let svg = crate::render(SOURCE).unwrap();
+        let (bar_x, bar_w) = bars(&svg)[0];
+        let (x, anchor) = label_at(&svg, "A rather long");
+        assert_eq!(anchor, "start");
+        assert!(
+            x >= bar_x + bar_w && x - (bar_x + bar_w) <= 10.0,
+            "label at {x}, bar ends at {}",
+            bar_x + bar_w
+        );
+    }
+
+    #[test]
+    fn near_the_end_of_the_chart_the_label_sits_just_left_of_its_bar() {
+        let svg = crate::render(SOURCE).unwrap();
+        let (bar_x, _) = bars(&svg)[2];
+        let (x, anchor) = label_at(&svg, "Late long");
+        assert_eq!(anchor, "end");
+        assert!(
+            x <= bar_x && bar_x - x <= 10.0,
+            "label at {x}, bar starts at {bar_x}"
+        );
+    }
+
+    #[test]
+    fn a_label_that_fits_stays_inside_its_bar() {
+        let svg = crate::render(SOURCE).unwrap();
+        let (bar_x, bar_w) = bars(&svg)[1];
+        let (x, anchor) = label_at(&svg, "Base task");
+        assert_eq!(anchor, "middle");
+        assert!((x - (bar_x + bar_w / 2.0)).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_chart_starts_right_after_the_section_names() {
+        // No column of task labels between the section names and the bars.
+        let layout = crate::layout::compute_layout(
+            &crate::parser::parse_mermaid(SOURCE).unwrap().graph,
+            &crate::Theme::modern(),
+            &crate::LayoutConfig::default(),
+        );
+        let crate::layout::DiagramData::Gantt(g) = layout.diagram else {
+            panic!("not a Gantt layout");
+        };
+        assert!(
+            g.chart_x <= g.section_label_x + g.section_label_width + 40.0,
+            "chart at {}",
+            g.chart_x
+        );
+        let svg = crate::render(SOURCE).unwrap();
+        let width: f32 = regex::Regex::new(r#"<svg[^>]* width="([0-9.]+)""#)
+            .unwrap()
+            .captures(&svg)
+            .unwrap()[1]
+            .parse()
+            .unwrap();
+        let (bar_x, bar_w) = bars(&svg)[0];
+        let (x, _) = label_at(&svg, "A rather long");
+        assert!(x > bar_x + bar_w && x < width);
+    }
 }

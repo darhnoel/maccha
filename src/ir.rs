@@ -1,3 +1,5 @@
+//! The parsed diagram (the intermediate representation): what the parser produces and the layout reads.
+
 use std::collections::{BTreeMap, HashMap};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1,3 +1,5 @@
+//! Edge geometry the layout and the renderer must agree on, such as how far an arrowhead reaches past the end of its path.
+
 use crate::ir::{DiagramKind, EdgeArrowhead};
 
 /// How many pixels the arrowhead marker penetrates past the path endpoint.

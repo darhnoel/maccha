@@ -13,6 +13,31 @@
   a shared occupancy grid to reduce edge-edge overlap.
 - Rendering: generate SVG directly; rasterize PNG/PDF via `resvg`/`tiny-skia`.
 
+## Where the code lives
+
+A diagram goes through four stages, each a folder in `src/`: `parser/` reads
+the Mermaid source into the parsed diagram (`ir.rs`), `layout/` places
+everything, and `render/` writes the SVG. `text/` measures and wraps text for
+the layout and the renderer.
+
+| Path | What it holds |
+|---|---|
+| `src/lib.rs` | The public API: `render`, `render_with_options`, `render_with_warnings`, `render_strict`, `measure` and `RenderOptions`. Its tests are in `src/tests.rs`. |
+| `src/error.rs`, `src/warnings.rs` | The public error type, and the non-fatal warnings a render can report. |
+| `src/png.rs`, `src/scene.rs` | The optional outputs: `render_png` (`png` feature) and the renderer-neutral scene (`scene` feature). |
+| `src/parser/` | Mermaid source to the parsed diagram, one file per diagram type. |
+| `src/ir.rs` | The parsed diagram that the parser produces and the layout reads. |
+| `src/layout/` | Positions and sizes, one file or folder per diagram type; `dump.rs` writes `--dumpLayout`. |
+| `src/render/` | SVG output, one file per diagram type, plus the CSS and PNG rasterizing. |
+| `src/text/` | Text measuring, fonts and wrapping. |
+| `src/config/` | Render settings: defaults, config files and `%%{init}%%` directives. |
+| `src/theme.rs` | Colors and fonts: the theme presets. |
+| `src/edge_geometry.rs`, `src/element_ids.rs` | What the layout and the renderer share: arrowhead geometry, and the stable element IDs. |
+| `src/validator.rs` | The check of Mermaid source that `render_strict` runs first, to report typed parse errors. |
+| `src/pipeline.rs`, `src/internal.rs` | Entry points outside the supported API, used by the `mmdr` CLI and the tests (`maccha::__internal`). |
+| `crates/mmdr/` | The `mmdr` command-line tool. |
+| `crates/maccha-py/`, `python/` | The Python package: the Rust bindings and the Python side. |
+
 ## CLI decisions
 - `mmdc`-compatible flags where possible: `-i`, `-o`, `-t`, `-c`, `-w`, `-H`.
 - Config merge order: CLI flags > init directives > config file defaults.

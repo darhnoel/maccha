@@ -1,3 +1,5 @@
+//! Render settings: the defaults, a config file (`-c`) and `%%{init}%%` directives.
+
 mod diagrams;
 mod file;
 mod load;

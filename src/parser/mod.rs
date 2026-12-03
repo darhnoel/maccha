@@ -1,3 +1,5 @@
+//! Mermaid source to the parsed diagram ([`crate::ir`]), one module per diagram type.
+
 mod architecture;
 mod block;
 mod c4;

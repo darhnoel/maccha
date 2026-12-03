@@ -1,3 +1,5 @@
+//! The computed layout as JSON, for debugging: what `mmdr --dumpLayout` writes.
+
 use crate::ir::Graph;
 use crate::layout::Layout;
 use serde::Serialize;

@@ -36,7 +36,7 @@ The loop reuses and formalizes existing infrastructure:
 | Current hard validity | `scripts/hard_gate.py` | final compatibility veto |
 | Current regression gate | `scripts/quality_gate.py` + `tests/quality_baseline.json` | downstream strict-metric veto |
 | Mermaid comparison | `scripts/quality_bench.py --engine both` (mmdc cache) | external node-placement anchor |
-| Current layout dumps | `src/layout_dump.rs` (`LayoutDump`) | basis for the proposed stage dump |
+| Current layout dumps | `src/layout/dump.rs` (`LayoutDump`) | basis for the proposed stage dump |
 | Determinism | `tests/determinism_suite.rs` | precondition check |
 
 ### Implemented engine modes

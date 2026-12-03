@@ -50,7 +50,7 @@ pub mod layout {
 
 /// The former `maccha::layout_dump` module.
 pub mod layout_dump {
-    pub use crate::layout_dump::*;
+    pub use crate::layout::dump::*;
 }
 
 /// The former `maccha::parser` module.

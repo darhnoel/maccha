@@ -1,3 +1,5 @@
+//! Rasterizing a rendered SVG into a PNG file.
+
 use crate::config::RenderConfig;
 #[cfg(feature = "png")]
 use crate::text::scope::current_font_set;

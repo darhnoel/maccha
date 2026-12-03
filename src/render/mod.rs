@@ -1,3 +1,5 @@
+//! The laid-out diagram to SVG, one module per diagram type.
+
 mod architecture;
 mod c4;
 mod css;

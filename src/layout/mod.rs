@@ -1,6 +1,9 @@
+//! Positions and sizes for everything in a parsed diagram, one module per diagram type.
+
 mod architecture;
 mod block;
 mod c4;
+pub(crate) mod dump;
 mod error;
 mod flowchart;
 mod gantt;

@@ -1,3 +1,5 @@
+//! Colors and fonts: the theme presets (`default`, `dark`, `forest`, `neutral`, `modern`) that theme variables override.
+
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 

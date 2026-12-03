@@ -21,6 +21,9 @@ pub(super) fn compute_c4_layout(graph: &Graph, config: &LayoutConfig) -> Layout 
     if let Some(val) = c4.c4_boundary_in_row_override {
         conf.c4_boundary_in_row = val;
     }
+    // A row holds at least one shape and one boundary, whatever the config says.
+    conf.c4_shape_in_row = conf.c4_shape_in_row.max(1);
+    conf.c4_boundary_in_row = conf.c4_boundary_in_row.max(1);
     let conf = &conf;
     let mut shapes_out = Vec::new();
     let mut boundaries_out = Vec::new();
@@ -236,7 +239,7 @@ fn layout_c4_boundaries(
         return;
     }
     let mut current_bounds = C4Bounds::new(conf);
-    let limit_div = conf.c4_boundary_in_row.max(1).min(boundary_ids.len());
+    let limit_div = conf.c4_boundary_in_row.min(boundary_ids.len());
     current_bounds.data.width_limit = parent_bounds.data.width_limit / limit_div as f32;
 
     for (idx, boundary_id) in boundary_ids.iter().enumerate() {

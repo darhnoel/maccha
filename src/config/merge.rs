@@ -9,7 +9,7 @@
 //!   section still applies.
 //! - `themeCSS` is used only when it passes the untrusted-CSS check.
 //! - Flowchart layout tuning (auto spacing, grid routing, layout objectives)
-//!   is left to the config file.
+//!   is left to the config file, and the ordering passes are capped.
 
 use super::Config;
 use super::file::{
@@ -23,6 +23,12 @@ use super::load::{
 use crate::theme::Theme;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
+
+/// The most flowchart ordering passes a directive gets. Each pass walks the
+/// whole graph, so time grows with the count (three million passes take
+/// seconds even for a small diagram); ordering stops improving long before
+/// this many (the default is 4).
+const MAX_DIRECTIVE_ORDER_PASSES: usize = 100;
 
 /// Merge a parsed `%%{init: ...}%%` directive into a [`Config`].
 ///
@@ -55,10 +61,14 @@ pub fn merge_init_config(mut config: Config, init: Value) -> Config {
         apply_pie_config_file(&mut config.layout.pie, pie);
     }
     if let Some(mut flowchart) = section::<FlowchartConfig>(&init, "flowchart") {
-        // Layout tuning can make layout slow, so only the config file sets it.
+        // Layout tuning can make layout slow, so only the config file sets it,
+        // and a directive gets only so many ordering passes.
         flowchart.auto_spacing = None;
         flowchart.routing = None;
         flowchart.objective = None;
+        flowchart.order_passes = flowchart
+            .order_passes
+            .map(|passes| passes.min(MAX_DIRECTIVE_ORDER_PASSES));
         apply_flowchart(&mut config.layout, flowchart);
     }
     if let Some(timeline) = section::<TimelineConfigFile>(&init, "timeline") {
@@ -180,6 +190,20 @@ mod tests {
             defaults.auto_spacing.enabled
         );
         assert_eq!(flowchart.objective.enabled, defaults.objective.enabled);
+    }
+
+    #[test]
+    fn a_directive_gets_at_most_a_hundred_ordering_passes() {
+        let config = merged(json!({"flowchart": {"orderPasses": 1_000_000_000u64}}));
+
+        assert_eq!(config.layout.flowchart.order_passes, 100);
+    }
+
+    #[test]
+    fn a_directive_gets_the_ordering_passes_it_asks_for_up_to_the_limit() {
+        let config = merged(json!({"flowchart": {"orderPasses": 7}}));
+
+        assert_eq!(config.layout.flowchart.order_passes, 7);
     }
 
     #[test]

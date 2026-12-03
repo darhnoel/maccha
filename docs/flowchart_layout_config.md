@@ -4,7 +4,7 @@ This documents the new flowchart layout tuning options added for the layout over
 
 ## Config keys (JSON / init directives)
 
-These can be set under `flowchart` in config files or `%%{init}%%` directives.
+These can be set under `flowchart` in config files or `%%{init}%%` directives. A directive gets at most 100 `orderPasses`, since it comes from the diagram source and each pass takes time.
 
 ```json
 {

@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Fixes
+- C4: `c4BoundaryInRow: 0`, from a config file or a `%%{init}%%` directive, crashed the renderer on a diagram with two or more boundaries. A row now holds at least one boundary and one shape.
+- A `%%{init}%%` directive gets at most 100 flowchart `orderPasses`. Layout time grows with the count, so one line in a diagram (`"orderPasses": 1000000000`) could keep the renderer busy for close to an hour.
 - `%%{init}%%` directives read every setting a config file reads in their sections, with the same meaning. The pie colors and other pie theme variables (`themeVariables.pie1` to `pie12`, `pieTitleTextSize`, ...) and every mindmap setting (`padding`, `maxNodeWidth`, ...) used to be ignored in a directive; a directive could set only the mindmap's `layoutAlgorithm`. Flowchart layout tuning (`autoSpacing`, `routing`, `objective`) is still read only from a config file, since a directive comes from the diagram source.
 - A directive setting whose value has the wrong type is skipped and the rest of its section still applies. One bad `pie` setting used to drop the whole `pie` section.
 - Config file: C4 numbers may be written as text (`"c4ShapeInRow": "3"`), as directives already allowed, and the flowchart `engine` name is read in any letter case (`"Dagre"`). Either used to reject the whole file.

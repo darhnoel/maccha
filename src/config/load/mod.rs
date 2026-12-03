@@ -1,9 +1,5 @@
-/// Moves each listed `Some` field from `$src` into the same-named field of `$dst`.
-macro_rules! take_set {
-    ($dst:expr, $src:expr; $($field:ident),+ $(,)?) => {
-        $( if let Some(v) = $src.$field.take() { $dst.$field = v; } )+
-    };
-}
+#[macro_use]
+mod given;
 
 mod c4;
 mod charts;
@@ -80,7 +76,7 @@ fn config_from_json(contents: &str, cli_theme: Option<Theme>) -> anyhow::Result<
     }
 
     if let Some(vars) = parsed.theme_variables {
-        apply_theme_variables(&mut config, vars);
+        apply_theme_variables(&mut config.theme, vars);
     }
 
     // A config file is written by whoever runs the renderer, so its CSS is
@@ -106,7 +102,7 @@ fn config_from_json(contents: &str, cli_theme: Option<Theme>) -> anyhow::Result<
     }
 
     if let Some(flow) = parsed.flowchart {
-        apply_flowchart(&mut config, flow);
+        apply_flowchart(&mut config.layout, flow);
     }
 
     if let Some(timeline) = parsed.timeline
@@ -120,23 +116,23 @@ fn config_from_json(contents: &str, cli_theme: Option<Theme>) -> anyhow::Result<
     }
 
     if let Some(req) = parsed.requirement {
-        apply_requirement(&mut config, req);
+        apply_requirement(&mut config.layout.requirement, req);
     }
 
     if let Some(mm) = parsed.mindmap {
-        apply_mindmap(&mut config, mm);
+        apply_mindmap(&mut config.layout.mindmap, mm);
     }
 
     if let Some(gg) = parsed.gitgraph {
-        apply_gitgraph(&mut config, gg);
+        apply_gitgraph(&mut config.layout.gitgraph, gg);
     }
 
     if let Some(c4) = parsed.c4 {
-        apply_c4(&mut config, c4);
+        apply_c4(&mut config.layout.c4, c4);
     }
 
     if let Some(treemap) = parsed.treemap {
-        apply_treemap(&mut config, treemap);
+        apply_treemap(&mut config.layout.treemap, treemap);
     }
 
     config.render.background = config.theme.background.clone();
@@ -203,79 +199,33 @@ pub(super) fn parse_aspect_ratio_json(value: &serde_json::Value) -> Option<f32> 
     }
 }
 
-pub(super) fn apply_pie_config_file(target: &mut PieConfig, pie: PieConfigFile) {
-    if let Some(v) = pie.render_mode {
-        target.render_mode = v;
-    }
-    if let Some(v) = pie.use_max_width {
-        target.use_max_width = v;
-    }
-    if let Some(v) = pie.text_position {
-        target.text_position = v;
-    }
-    if let Some(v) = pie.height {
-        target.height = v;
-    }
-    if let Some(v) = pie.margin {
-        target.margin = v;
-    }
-    if let Some(v) = pie.legend_rect_size {
-        target.legend_rect_size = v;
-    }
-    if let Some(v) = pie.legend_spacing {
-        target.legend_spacing = v;
-    }
-    if let Some(v) = pie.legend_horizontal_multiplier {
-        target.legend_horizontal_multiplier = v;
-    }
-    if let Some(v) = pie.min_percent {
-        target.min_percent = v;
-    }
-    if let Some(v) = pie.error_message {
-        target.error_message = v;
-    }
-    if let Some(v) = pie.error_version {
-        target.error_version = v;
-    }
-    if let Some(v) = pie.error_viewbox_width {
-        target.error_viewbox_width = v;
-    }
-    if let Some(v) = pie.error_viewbox_height {
-        target.error_viewbox_height = v;
-    }
-    if let Some(v) = pie.error_render_width {
-        target.error_render_width = v;
-    }
-    if pie.error_render_height.is_some() {
-        target.error_render_height = pie.error_render_height;
-    }
-    if let Some(v) = pie.error_text_x {
-        target.error_text_x = v;
-    }
-    if let Some(v) = pie.error_text_y {
-        target.error_text_y = v;
-    }
-    if let Some(v) = pie.error_text_size {
-        target.error_text_size = v;
-    }
-    if let Some(v) = pie.error_version_x {
-        target.error_version_x = v;
-    }
-    if let Some(v) = pie.error_version_y {
-        target.error_version_y = v;
-    }
-    if let Some(v) = pie.error_version_size {
-        target.error_version_size = v;
-    }
-    if let Some(v) = pie.icon_scale {
-        target.icon_scale = v;
-    }
-    if let Some(v) = pie.icon_tx {
-        target.icon_tx = v;
-    }
-    if let Some(v) = pie.icon_ty {
-        target.icon_ty = v;
-    }
+pub(super) fn apply_pie_config_file(pie: &mut PieConfig, mut file: PieConfigFile) {
+    set_each_if_given!(pie from file:
+        render_mode,
+        use_max_width,
+        text_position,
+        height,
+        margin,
+        legend_rect_size,
+        legend_spacing,
+        legend_horizontal_multiplier,
+        min_percent,
+        error_message,
+        error_version,
+        error_viewbox_width,
+        error_viewbox_height,
+        error_render_width,
+        error_render_height,
+        error_text_x,
+        error_text_y,
+        error_text_size,
+        error_version_x,
+        error_version_y,
+        error_version_size,
+        icon_scale,
+        icon_tx,
+        icon_ty,
+    );
 }
 
 #[cfg(test)]

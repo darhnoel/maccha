@@ -11,6 +11,11 @@
 //! `target/m25/merge-golden/<base>__<init>.txt`. The recorded files are not
 //! committed. The corpus is built by `config_golden/merge_corpus.rs`, which
 //! reuses the config corpus parser in `config_golden/corpus.rs`.
+//!
+//! The corpus is derived from the source under test, so `record` also saves
+//! the inputs (`target/m25/merge-golden-inputs.json`) and `check` replays
+//! exactly those: a refactor of the merge code or of `file.rs` cannot change
+//! what it is checked against.
 
 #[allow(dead_code)]
 #[path = "config_golden/corpus.rs"]
@@ -19,7 +24,8 @@ mod corpus;
 mod merge_corpus;
 
 use maccha::__internal::Config;
-use merge_corpus::{Input, NO_INIT};
+use merge_corpus::{BaseRecipe, Input, NO_INIT};
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -27,6 +33,56 @@ const ENV: &str = "MACCHA_MERGE_GOLDEN";
 
 fn golden_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("target/m25/merge-golden")
+}
+
+fn inputs_file() -> PathBuf {
+    golden_dir().with_file_name("merge-golden-inputs.json")
+}
+
+/// Save the recorded corpus, so `check` replays exactly these inputs.
+fn save_inputs(recipes: &[BaseRecipe], inputs: &[Input]) {
+    let recipes: Vec<Value> = recipes
+        .iter()
+        .map(|r| json!({"label": r.label, "theme": r.theme, "file": r.file}))
+        .collect();
+    let inputs: Vec<Value> = inputs
+        .iter()
+        .map(|i| json!({"name": i.name, "base": i.base, "init": i.init, "key": i.key}))
+        .collect();
+    let text = serde_json::to_string(&json!({"bases": recipes, "inputs": inputs}))
+        .expect("serialize inputs");
+    std::fs::write(inputs_file(), text).expect("write inputs file");
+}
+
+/// The corpus saved by the last `record`.
+fn load_inputs() -> (Vec<BaseRecipe>, Vec<Input>) {
+    let path = inputs_file();
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|err| panic!("cannot read {}: {err}; record first", path.display()));
+    let saved: Value = serde_json::from_str(&text).expect("parse inputs file");
+    let text_of = |v: &Value| v.as_str().map(str::to_string);
+    let recipes = saved["bases"]
+        .as_array()
+        .expect("bases")
+        .iter()
+        .map(|r| BaseRecipe {
+            label: text_of(&r["label"]).expect("label"),
+            theme: text_of(&r["theme"]),
+            file: text_of(&r["file"]),
+        })
+        .collect();
+    let inputs = saved["inputs"]
+        .as_array()
+        .expect("inputs")
+        .iter()
+        .map(|i| Input {
+            name: text_of(&i["name"]).expect("name"),
+            base: i["base"].as_u64().expect("base") as usize,
+            init: i["init"].clone(),
+            key: text_of(&i["key"]),
+        })
+        .collect();
+    (recipes, inputs)
 }
 
 fn evaluate(input: &Input, bases: &[(String, Config)]) -> String {
@@ -83,7 +139,8 @@ fn merge_golden_record() {
         eprintln!("skipping: {ENV}=check");
         return;
     }
-    let (bases, inputs, reads) = merge_corpus::build();
+    let (recipes, inputs, reads) = merge_corpus::build();
+    let bases = merge_corpus::bases_from(&recipes);
     let dir = golden_dir();
     if dir.exists() {
         std::fs::remove_dir_all(&dir).expect("clear golden dir");
@@ -97,6 +154,7 @@ fn merge_golden_record() {
         outputs.push(output);
     }
     assert_every_key_has_effect(&inputs, &outputs, &bases);
+    save_inputs(&recipes, &inputs);
     let (fixtures, scanned) = merge_corpus::fixture_directives();
     let mut report = format!(
         "inputs: {} ({} bases x {} inits)\nfixture files scanned: {scanned}, with init_config: {}\n",
@@ -122,7 +180,8 @@ fn merge_refactor_matches_golden() {
         eprintln!("skipping: {ENV}=record");
         return;
     }
-    let (bases, inputs, _) = merge_corpus::build();
+    let (recipes, inputs) = load_inputs();
+    let bases = merge_corpus::bases_from(&recipes);
     let dir = golden_dir();
     let recorded: BTreeSet<String> = std::fs::read_dir(&dir)
         .unwrap_or_else(|err| panic!("cannot read {}: {err}", dir.display()))

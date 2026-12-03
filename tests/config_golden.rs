@@ -10,11 +10,16 @@
 //! Each input's `{:#?}` result (the `Config`, or the error chain's `Display`
 //! texts) goes to `target/m25/config-golden/<input>.txt`. The recorded files
 //! are not committed. The corpus is built by `config_golden/corpus.rs`.
+//!
+//! The corpus is derived from `file.rs`, which a refactor may change, so
+//! `record` also saves the inputs (`target/m25/config-golden-inputs.json`)
+//! and `check` replays exactly those.
 
 #[path = "config_golden/corpus.rs"]
 mod corpus;
 
 use corpus::{FileSpec, Input};
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -28,6 +33,50 @@ fn scratch_dir() -> PathBuf {
     let dir = std::env::temp_dir().join(format!("maccha-config-golden-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("create scratch dir");
     dir
+}
+
+fn inputs_file() -> PathBuf {
+    golden_dir().with_file_name("config-golden-inputs.json")
+}
+
+/// Save the recorded corpus, so `check` replays exactly these inputs.
+fn save_inputs(inputs: &[Input]) {
+    let inputs: Vec<Value> = inputs
+        .iter()
+        .map(|input| {
+            let file = match &input.file {
+                FileSpec::NoFile => json!(null),
+                FileSpec::Text(text) => json!({"text": text}),
+                FileSpec::Missing => json!("missing"),
+            };
+            json!({"name": input.name, "file": file, "cli_theme": input.cli_theme})
+        })
+        .collect();
+    let text = serde_json::to_string(&inputs).expect("serialize inputs");
+    std::fs::write(inputs_file(), text).expect("write inputs file");
+}
+
+/// The corpus saved by the last `record`.
+fn load_inputs() -> Vec<Input> {
+    let path = inputs_file();
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|err| panic!("cannot read {}: {err}; record first", path.display()));
+    let saved: Vec<Value> = serde_json::from_str(&text).expect("parse inputs file");
+    saved
+        .iter()
+        .map(|input| {
+            let file = match &input["file"] {
+                Value::Null => FileSpec::NoFile,
+                Value::String(missing) if missing == "missing" => FileSpec::Missing,
+                spec => FileSpec::Text(spec["text"].as_str().expect("file text").to_string()),
+            };
+            Input {
+                name: input["name"].as_str().expect("name").to_string(),
+                file,
+                cli_theme: input["cli_theme"].as_str().map(str::to_string),
+            }
+        })
+        .collect()
 }
 
 /// Run one input through the loader and render the outcome.
@@ -117,6 +166,7 @@ fn config_golden_record() {
     }
     let _ = std::fs::remove_dir_all(&scratch);
     assert_every_key_has_effect(&outputs);
+    save_inputs(&inputs);
 
     let mut table = format!(
         "inputs: {}\nfield paths: {}\n\n",
@@ -141,7 +191,7 @@ fn config_refactor_matches_golden() {
         eprintln!("skipping: {ENV}=record");
         return;
     }
-    let (inputs, _) = corpus::build();
+    let inputs = load_inputs();
     let dir = golden_dir();
     let recorded: BTreeSet<String> = std::fs::read_dir(&dir)
         .unwrap_or_else(|err| panic!("cannot read {}: {err}", dir.display()))

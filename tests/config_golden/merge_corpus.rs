@@ -742,24 +742,62 @@ pub struct Input {
     pub key: Option<String>,
 }
 
-/// The base configs, as `(label, config)`.
-pub fn bases(structs: &BTreeMap<String, StructDef>) -> Vec<(String, Config)> {
-    let mut out = vec![("config-default".to_string(), Config::default())];
+/// How to build one base config: a theme preset, a config file, or neither
+/// (the default config).
+#[derive(Debug, Clone)]
+pub struct BaseRecipe {
+    pub label: String,
+    pub theme: Option<String>,
+    pub file: Option<String>,
+}
+
+/// The recipes of the base configs.
+pub fn base_recipes(structs: &BTreeMap<String, StructDef>) -> Vec<BaseRecipe> {
+    let mut out = vec![BaseRecipe {
+        label: "config-default".to_string(),
+        theme: None,
+        file: None,
+    }];
     for name in ["default", "modern", "dark", "forest", "neutral"] {
-        let config = maccha::__internal::config::load_config_with_theme(None, Some(name))
-            .unwrap_or_else(|err| panic!("load theme {name}: {err:#}"));
-        out.push((format!("theme-{name}"), config));
+        out.push(BaseRecipe {
+            label: format!("theme-{name}"),
+            theme: Some(name.to_string()),
+            file: None,
+        });
     }
     let paths = corpus::field_paths(structs);
-    let all1 = corpus::all_fields(&paths, structs, "valid1");
+    out.push(BaseRecipe {
+        label: "all-valid1".to_string(),
+        theme: None,
+        file: Some(corpus::all_fields(&paths, structs, "valid1")),
+    });
+    out
+}
+
+/// Build the base configs from their recipes, as `(label, config)`.
+pub fn bases_from(recipes: &[BaseRecipe]) -> Vec<(String, Config)> {
     let scratch = std::env::temp_dir().join(format!("maccha-merge-golden-{}", std::process::id()));
     std::fs::create_dir_all(&scratch).expect("create scratch dir");
-    let file = scratch.join("all_fields_valid1.json");
-    std::fs::write(&file, all1).expect("write all-fields file");
-    let config = maccha::__internal::config::load_config_with_theme(Some(file.as_path()), None)
-        .unwrap_or_else(|err| panic!("load all-fields valid1: {err:#}"));
+    let mut out = Vec::new();
+    for recipe in recipes {
+        let config = match (&recipe.theme, &recipe.file) {
+            (None, None) => Config::default(),
+            (theme, file) => {
+                let path = file.as_ref().map(|text| {
+                    let path = scratch.join(format!("{}.json", recipe.label));
+                    std::fs::write(&path, text).expect("write base file");
+                    path
+                });
+                maccha::__internal::config::load_config_with_theme(
+                    path.as_deref(),
+                    theme.as_deref(),
+                )
+                .unwrap_or_else(|err| panic!("load base {}: {err:#}", recipe.label))
+            }
+        };
+        out.push((recipe.label.clone(), config));
+    }
     let _ = std::fs::remove_dir_all(&scratch);
-    out.push(("all-valid1".to_string(), config));
     out
 }
 
@@ -908,16 +946,16 @@ pub fn inits(
 pub const NO_INIT: &str = "degenerate__empty_object";
 
 /// The whole corpus: every init on every base.
-pub fn build() -> (Vec<(String, Config)>, Vec<Input>, Vec<KeyRead>) {
+pub fn build() -> (Vec<BaseRecipe>, Vec<Input>, Vec<KeyRead>) {
     let structs = corpus::parse_structs();
     let reads = scan_reads(&structs);
-    let bases = bases(&structs);
+    let recipes = base_recipes(&structs);
     let inits = inits(&structs, &reads);
     let mut inputs = Vec::new();
-    for (index, (label, _)) in bases.iter().enumerate() {
+    for (index, recipe) in recipes.iter().enumerate() {
         for (name, init, key) in &inits {
             inputs.push(Input {
-                name: format!("{label}__{name}"),
+                name: format!("{}__{name}", recipe.label),
                 base: index,
                 init: init.clone(),
                 key: key.clone(),
@@ -932,7 +970,7 @@ pub fn build() -> (Vec<(String, Config)>, Vec<Input>, Vec<KeyRead>) {
             input.name
         );
     }
-    (bases, inputs, reads)
+    (recipes, inputs, reads)
 }
 
 /// The key list and its differences from the config-file field paths, for

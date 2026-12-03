@@ -183,6 +183,8 @@ fn merge_refactor_matches_golden() {
     let (recipes, inputs) = load_inputs();
     let bases = merge_corpus::bases_from(&recipes);
     let dir = golden_dir();
+    let actual_dir = dir.with_file_name("merge-golden-actual");
+    let _ = std::fs::remove_dir_all(&actual_dir);
     let recorded: BTreeSet<String> = std::fs::read_dir(&dir)
         .unwrap_or_else(|err| panic!("cannot read {}: {err}", dir.display()))
         .map(|entry| {
@@ -203,7 +205,12 @@ fn merge_refactor_matches_golden() {
         let actual = evaluate(input, &bases);
         match std::fs::read_to_string(dir.join(&file)) {
             Ok(golden) if golden == actual => {}
-            Ok(_) => mismatches.push(input.name.clone()),
+            Ok(_) => {
+                // Keep what changed beside the recording, to diff against it.
+                std::fs::create_dir_all(&actual_dir).expect("create actual dir");
+                std::fs::write(actual_dir.join(&file), &actual).expect("write actual file");
+                mismatches.push(input.name.clone());
+            }
             Err(_) => missing.push(input.name.clone()),
         }
         outputs.push(actual);

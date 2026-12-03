@@ -10,12 +10,14 @@ mod theme;
 use super::file::{ConfigFile, NumberOrString, PieConfigFile};
 use super::{Config, PieConfig};
 use crate::theme::Theme;
-use c4::apply_c4;
+pub(super) use c4::apply_c4;
+pub(super) use charts::apply_timeline;
 use charts::apply_treemap;
-use gitgraph::apply_gitgraph;
-use graph::{apply_flowchart, apply_mindmap, apply_requirement};
+pub(super) use gitgraph::apply_gitgraph;
+use graph::apply_requirement;
+pub(super) use graph::{apply_flowchart, apply_mindmap};
 use std::path::Path;
-use theme::apply_theme_variables;
+pub(super) use theme::apply_theme_variables;
 
 pub fn load_config(path: Option<&Path>) -> anyhow::Result<Config> {
     load_config_with_theme(path, None)
@@ -105,10 +107,8 @@ fn config_from_json(contents: &str, cli_theme: Option<Theme>) -> anyhow::Result<
         apply_flowchart(&mut config.layout, flow);
     }
 
-    if let Some(timeline) = parsed.timeline
-        && let Some(direction) = timeline.default_direction.as_deref()
-    {
-        config.layout.timeline.direction = direction.to_ascii_uppercase();
+    if let Some(timeline) = parsed.timeline {
+        apply_timeline(&mut config.layout.timeline, timeline);
     }
 
     if let Some(pie) = parsed.pie {

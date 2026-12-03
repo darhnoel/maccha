@@ -4,7 +4,8 @@
 //! value, it replaces the config's value; when the file leaves a field out,
 //! the config keeps its default.
 
-use crate::config::file::NumberOrString;
+use crate::config::FlowchartLayoutEngine;
+use crate::config::file::{EngineName, NumberOrString};
 
 /// Sets `field` to the file's `value` when the file gives one, and otherwise
 /// keeps the current value. A value that cannot be used (a font size of
@@ -68,6 +69,20 @@ impl<T> FileValue<Option<T>> for T {
 impl FileValue<f32> for NumberOrString {
     fn into_config_value(self) -> Option<f32> {
         self.as_f32()
+    }
+}
+
+/// A count written as `3` or `"3"`; `2.5`, `-1` and other text are not counts.
+impl FileValue<usize> for NumberOrString<usize> {
+    fn into_config_value(self) -> Option<usize> {
+        self.as_number()
+    }
+}
+
+/// A layout engine named in any letter case.
+impl FileValue<FlowchartLayoutEngine> for EngineName {
+    fn into_config_value(self) -> Option<FlowchartLayoutEngine> {
+        Some(self.0)
     }
 }
 

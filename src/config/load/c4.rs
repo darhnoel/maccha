@@ -3,7 +3,7 @@
 use crate::config::C4Config;
 use crate::config::file::C4ConfigFile;
 
-pub(super) fn apply_c4(c4: &mut C4Config, mut file: C4ConfigFile) {
+pub(in crate::config) fn apply_c4(c4: &mut C4Config, mut file: C4ConfigFile) {
     // Layout, spacing and text wrapping.
     set_each_if_given!(c4 from file:
         use_max_width,

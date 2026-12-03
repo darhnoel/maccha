@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Fixes
+- `%%{init}%%` directives read every setting a config file reads in their sections, with the same meaning. The pie colors and other pie theme variables (`themeVariables.pie1` to `pie12`, `pieTitleTextSize`, ...) and every mindmap setting (`padding`, `maxNodeWidth`, ...) used to be ignored in a directive; a directive could set only the mindmap's `layoutAlgorithm`. Flowchart layout tuning (`autoSpacing`, `routing`, `objective`) is still read only from a config file, since a directive comes from the diagram source.
+- A directive setting whose value has the wrong type is skipped and the rest of its section still applies. One bad `pie` setting used to drop the whole `pie` section.
+- Config file: C4 numbers may be written as text (`"c4ShapeInRow": "3"`), as directives already allowed, and the flowchart `engine` name is read in any letter case (`"Dagre"`). Either used to reject the whole file.
 - Sequence and ZenUML: a note wraps as wide as a message (32 characters) instead of at 14, so a sentence takes one or two lines instead of five or six.
 - Gitgraph: a rotated commit label starts below its commit dot and keeps clear of the branch links and branch names. It used to start on the dot and on a link leaving the commit. The canvas also now measures rotated labels as SVG draws them (rotated, then moved), so it fits them.
 - Gantt: a task label too long for its bar is drawn just right of the bar, or just left of it near the end of the chart, as in mermaid.js. It used to go in a column at the far left, away from its bar, and that column is gone.

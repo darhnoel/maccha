@@ -106,13 +106,15 @@ pub fn merge_files() -> Vec<PathBuf> {
     }
 }
 
-/// The merge source with comment lines dropped and all whitespace removed,
-/// so rustfmt's line breaks do not matter.
+/// The merge source, without its unit tests, with comment lines dropped and
+/// all whitespace removed, so rustfmt's line breaks do not matter.
 fn compact_source() -> String {
     let mut out = String::new();
     for path in merge_files() {
         let text = std::fs::read_to_string(&path).expect("read merge source");
-        for raw in text.lines() {
+        // The unit tests at the end are not merge code.
+        let code = text.split("#[cfg(test)]").next().expect("merge source");
+        for raw in code.lines() {
             let line = raw.trim();
             if line.starts_with("//") {
                 continue;
@@ -243,8 +245,9 @@ pub fn scan_reads(structs: &BTreeMap<String, StructDef>) -> Vec<KeyRead> {
     for (pos, _) in s.match_indices(".get(") {
         let recv = ident_before(&s, pos).to_string();
         let arg = pos + ".get(".len();
-        if s[arg..].starts_with("key)") && recv == "map" {
-            // Inside a getter closure: the key is the closure's argument.
+        if s[arg..].starts_with("key)") && (recv == "map" || recv == "init") {
+            // Inside a getter closure or the `section` reader: the key is
+            // the function's argument.
             continue;
         }
         let Some(&lit) = lit_at.get(&arg) else {
@@ -355,6 +358,60 @@ pub fn scan_reads(structs: &BTreeMap<String, StructDef>) -> Vec<KeyRead> {
         ));
     }
 
+    // `section::<TYPE>(&init,"key")`: the `key` section is read as TYPE. When
+    // it is bound (`Some(mutVAR)=section::<…>`), each `VAR.field=None;` drops
+    // that field from what the directive can set.
+    let mut excluded: Vec<Vec<String>> = Vec::new();
+    for (pos, _) in s.match_indices("section::<") {
+        let rest = &s[pos + "section::<".len()..];
+        let ty = ident_after(rest, 0);
+        let lit_pos = pos + "section::<".len() + ty.len() + ">(&init,".len();
+        let lit = lit_at
+            .get(&lit_pos)
+            .copied()
+            .filter(|&lit| {
+                rest[ty.len()..].starts_with(">(&init,") && s[lits[lit].end..].starts_with(')')
+            })
+            .unwrap_or_else(|| panic!("merge_golden: unclassified section read: {}", context(pos)));
+        assert!(
+            structs.contains_key(ty),
+            "merge_golden: section type {ty} is not a file.rs struct"
+        );
+        consumed[lit] = true;
+        let key = lits[lit].text.clone();
+        reads.push((
+            lits[lit].start,
+            KeyRead {
+                path: vec![key.clone()],
+                kind: Kind::SerdeSection(ty.to_string()),
+                arms: Vec::new(),
+                field: None,
+            },
+        ));
+        let Some(binding) = some_binding_before(&s, pos) else {
+            continue;
+        };
+        // Whitespace is gone, so `mut flowchart` reads `mutflowchart`.
+        let var = binding.strip_prefix("mut").unwrap_or(binding);
+        for (at, _) in s.match_indices(&format!("{var}.")) {
+            if at > 0 && (is_ident(s.as_bytes()[at - 1]) || s.as_bytes()[at - 1] == b'.') {
+                continue;
+            }
+            let field = ident_after(&s, at + var.len() + 1);
+            if !s[at + var.len() + 1 + field.len()..].starts_with("=None;") {
+                continue;
+            }
+            let json_key = structs[ty]
+                .fields
+                .iter()
+                .find(|f| f.rust_name == field)
+                .unwrap_or_else(|| panic!("merge_golden: {ty} has no field {field}"))
+                .json_key
+                .clone();
+            excluded.push(vec![key.clone(), json_key]);
+        }
+    }
+
     // Getter closures: every definition must be a known getter, and every
     // call `get_x(VAR,"key")` is a read.
     for (pos, _) in s.match_indices("=|map:") {
@@ -460,6 +517,7 @@ pub fn scan_reads(structs: &BTreeMap<String, StructDef>) -> Vec<KeyRead> {
             expand_serde(structs, &ty, &path, &mut out);
         }
     }
+    out.retain(|read| !excluded.iter().any(|ex| read.path.starts_with(ex)));
     out
 }
 

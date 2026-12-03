@@ -139,6 +139,11 @@ pub fn parse_structs() -> BTreeMap<String, StructDef> {
             // A `rename`/`alias` pending here belonged to the item, not a field.
             pending_rename = None;
             pending_aliases.clear();
+            if rest.ends_with(';') {
+                // A tuple struct wraps one value (`EngineName`): no fields.
+                pending_camel = false;
+                continue;
+            }
             let name = rest.trim_end_matches('{').trim().to_string();
             current = Some((
                 StructDef {
@@ -300,12 +305,23 @@ pub fn forms(
             }
             v
         }
-        "FlowchartLayoutEngine" => vec![
+        "EngineName" => vec![
             ("valid1", json!("dagre")),
             ("valid2", json!("auto")),
             ("current", json!("current")),
-            ("badvariant", json!("Dagre")),
+            ("mixedcase", json!("Dagre")),
+            ("upper", json!("AUTO")),
+            ("badvariant", json!("bogus")),
             ("wrongtype", json!(1)),
+        ],
+        "NumberOrString<usize>" => vec![
+            ("valid1", json!(7)),
+            ("valid2", json!("3")),
+            ("padded", json!(" 2 ")),
+            ("fraction", json!(2.5)),
+            ("negative", json!(-1)),
+            ("text", json!("many")),
+            ("wrongtype", json!(true)),
         ],
         "PieRenderMode" => vec![
             ("valid1", json!("Chart")),

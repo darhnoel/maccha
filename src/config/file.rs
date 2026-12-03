@@ -1,5 +1,7 @@
 use super::{FlowchartAutoSpacingBucket, FlowchartLayoutEngine, PieRenderMode, TreemapRenderMode};
-use serde::Deserialize;
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer};
+use std::str::FromStr;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,19 +80,28 @@ pub(super) struct ThemeVariables {
     pub(super) pie_opacity: Option<NumberOrString>,
 }
 
+/// A number that may also be written as text: `14` or `"14"`. Text that is
+/// not a number (`"bold"`) is kept for settings that take either.
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
-pub(super) enum NumberOrString {
-    Number(f32),
+pub(super) enum NumberOrString<N = f32> {
+    Number(N),
     String(String),
+}
+
+impl<N: Copy + FromStr> NumberOrString<N> {
+    /// The number, or `None` for text that is not one.
+    pub(super) fn as_number(&self) -> Option<N> {
+        match self {
+            NumberOrString::Number(val) => Some(*val),
+            NumberOrString::String(val) => val.trim().parse::<N>().ok(),
+        }
+    }
 }
 
 impl NumberOrString {
     pub(super) fn as_f32(&self) -> Option<f32> {
-        match self {
-            NumberOrString::Number(val) => Some(*val),
-            NumberOrString::String(val) => val.trim().parse::<f32>().ok(),
-        }
+        self.as_number()
     }
 
     pub(super) fn as_string(&self) -> String {
@@ -101,12 +112,35 @@ impl NumberOrString {
     }
 }
 
+/// A flowchart layout engine name, in any letter case (`"dagre"` or
+/// `"Dagre"`).
+#[derive(Debug)]
+pub(super) struct EngineName(pub(super) FlowchartLayoutEngine);
+
+impl<'de> Deserialize<'de> for EngineName {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        let engine = match name.to_ascii_lowercase().as_str() {
+            "current" => FlowchartLayoutEngine::Current,
+            "dagre" => FlowchartLayoutEngine::Dagre,
+            "auto" => FlowchartLayoutEngine::Auto,
+            _ => {
+                return Err(D::Error::unknown_variant(
+                    &name,
+                    &["current", "dagre", "auto"],
+                ));
+            }
+        };
+        Ok(EngineName(engine))
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct FlowchartConfig {
     pub(super) node_spacing: Option<f32>,
     pub(super) rank_spacing: Option<f32>,
-    pub(super) engine: Option<FlowchartLayoutEngine>,
+    pub(super) engine: Option<EngineName>,
     pub(super) order_passes: Option<usize>,
     pub(super) port_pad_ratio: Option<f32>,
     pub(super) port_pad_min: Option<f32>,
@@ -334,34 +368,36 @@ pub(super) struct GitGraphConfigFile {
 
 #[derive(Debug, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
+/// Every number in the `c4` section may also be written as text (`"14"`),
+/// as mermaid's C4 config often is.
 pub(super) struct C4ConfigFile {
     pub(super) use_max_width: Option<bool>,
-    pub(super) diagram_margin_x: Option<f32>,
-    pub(super) diagram_margin_y: Option<f32>,
-    pub(super) c4_shape_margin: Option<f32>,
-    pub(super) c4_shape_padding: Option<f32>,
-    pub(super) width: Option<f32>,
-    pub(super) height: Option<f32>,
-    pub(super) box_margin: Option<f32>,
-    pub(super) c4_shape_in_row: Option<usize>,
-    pub(super) next_line_padding_x: Option<f32>,
-    pub(super) c4_boundary_in_row: Option<usize>,
+    pub(super) diagram_margin_x: Option<NumberOrString>,
+    pub(super) diagram_margin_y: Option<NumberOrString>,
+    pub(super) c4_shape_margin: Option<NumberOrString>,
+    pub(super) c4_shape_padding: Option<NumberOrString>,
+    pub(super) width: Option<NumberOrString>,
+    pub(super) height: Option<NumberOrString>,
+    pub(super) box_margin: Option<NumberOrString>,
+    pub(super) c4_shape_in_row: Option<NumberOrString<usize>>,
+    pub(super) next_line_padding_x: Option<NumberOrString>,
+    pub(super) c4_boundary_in_row: Option<NumberOrString<usize>>,
     pub(super) wrap: Option<bool>,
-    pub(super) wrap_padding: Option<f32>,
-    pub(super) text_line_height: Option<f32>,
-    pub(super) text_line_height_small_add: Option<f32>,
-    pub(super) text_line_height_small_threshold: Option<f32>,
-    pub(super) shape_corner_radius: Option<f32>,
-    pub(super) shape_stroke_width: Option<f32>,
-    pub(super) boundary_corner_radius: Option<f32>,
-    pub(super) person_icon_size: Option<f32>,
-    pub(super) db_ellipse_height: Option<f32>,
-    pub(super) queue_curve_radius: Option<f32>,
+    pub(super) wrap_padding: Option<NumberOrString>,
+    pub(super) text_line_height: Option<NumberOrString>,
+    pub(super) text_line_height_small_add: Option<NumberOrString>,
+    pub(super) text_line_height_small_threshold: Option<NumberOrString>,
+    pub(super) shape_corner_radius: Option<NumberOrString>,
+    pub(super) shape_stroke_width: Option<NumberOrString>,
+    pub(super) boundary_corner_radius: Option<NumberOrString>,
+    pub(super) person_icon_size: Option<NumberOrString>,
+    pub(super) db_ellipse_height: Option<NumberOrString>,
+    pub(super) queue_curve_radius: Option<NumberOrString>,
     pub(super) boundary_stroke: Option<String>,
     pub(super) boundary_dasharray: Option<String>,
-    pub(super) boundary_stroke_width: Option<f32>,
+    pub(super) boundary_stroke_width: Option<NumberOrString>,
     pub(super) boundary_fill: Option<String>,
-    pub(super) boundary_fill_opacity: Option<f32>,
+    pub(super) boundary_fill_opacity: Option<NumberOrString>,
     pub(super) person_font_size: Option<NumberOrString>,
     pub(super) person_font_family: Option<String>,
     pub(super) person_font_weight: Option<NumberOrString>,

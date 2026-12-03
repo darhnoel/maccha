@@ -3,7 +3,10 @@
 use crate::config::GitGraphConfig;
 use crate::config::file::GitGraphConfigFile;
 
-pub(super) fn apply_gitgraph(gitgraph: &mut GitGraphConfig, mut file: GitGraphConfigFile) {
+pub(in crate::config) fn apply_gitgraph(
+    gitgraph: &mut GitGraphConfig,
+    mut file: GitGraphConfigFile,
+) {
     // `commitSpacing` gives the commit step as spacing minus the layout offset,
     // unless the file gives `commitStep` itself.
     if file.commit_step.is_none()

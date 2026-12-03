@@ -3,7 +3,7 @@
 use crate::config::file::{FlowchartConfig, MindmapConfigFile, RequirementConfigFile};
 use crate::config::{LayoutConfig, MindmapConfig, RequirementConfig};
 
-pub(super) fn apply_flowchart(layout: &mut LayoutConfig, mut file: FlowchartConfig) {
+pub(in crate::config) fn apply_flowchart(layout: &mut LayoutConfig, mut file: FlowchartConfig) {
     set_each_if_given!(layout from file:
         node_spacing,
         rank_spacing,
@@ -85,7 +85,7 @@ pub(super) fn apply_requirement(
     );
 }
 
-pub(super) fn apply_mindmap(mindmap: &mut MindmapConfig, mut file: MindmapConfigFile) {
+pub(in crate::config) fn apply_mindmap(mindmap: &mut MindmapConfig, mut file: MindmapConfigFile) {
     set_each_if_given!(mindmap from file:
         use_max_width,
         padding,

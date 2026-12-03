@@ -20,7 +20,7 @@ bundled-fonts = ["maccha/bundled-fonts"]
 [dependencies]
 anyhow = "1.0"
 clap = { version = "4.6.1", features = ["derive"] }
-maccha = { path = "../..", version = "0.1.2", default-features = false }
+maccha = { path = "../..", version = "0.1.3", default-features = false }
 serde_json = "1.0"
 
 [[bin]]

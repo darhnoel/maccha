@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.3 — 2026-12-03
 
 ### Fixes
 - C4: `c4BoundaryInRow: 0`, from a config file or a `%%{init}%%` directive, crashed the renderer on a diagram with two or more boundaries. A row now holds at least one boundary and one shape.

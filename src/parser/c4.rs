@@ -191,53 +191,54 @@ fn push_c4_rel(
     }
 }
 
+/// Replaces `dst` with `src` when `src` is set.
+fn set_if_some<T>(dst: &mut Option<T>, src: Option<T>) {
+    if src.is_some() {
+        *dst = src;
+    }
+}
+
+/// The argument named `key`, or else the positional one at `index`.
+fn c4_arg(
+    positional: &[String],
+    kv: &std::collections::HashMap<String, String>,
+    key: &str,
+    index: usize,
+) -> Option<String> {
+    get_c4_kv(kv, key).or_else(|| positional.get(index).cloned())
+}
+
 /// `UpdateElementStyle(...)`: restyles the named shape, else the named boundary.
 fn apply_c4_element_style(
     positional: &[String],
     kv: &std::collections::HashMap<String, String>,
     c4: &mut crate::ir::C4Data,
 ) {
-    let element = positional
+    let Some(element) = positional
         .first()
         .cloned()
-        .or_else(|| get_c4_kv(kv, "element"));
-    if let Some(element) = element {
-        let bg_color = get_c4_kv(kv, "bgColor").or_else(|| positional.get(1).cloned());
-        let font_color = get_c4_kv(kv, "fontColor").or_else(|| positional.get(2).cloned());
-        let border_color = get_c4_kv(kv, "borderColor").or_else(|| positional.get(3).cloned());
-        let sprite = get_c4_kv(kv, "sprite").or_else(|| positional.get(6).cloned());
-        let techn = get_c4_kv(kv, "techn").or_else(|| positional.get(7).cloned());
-
-        if let Some(shape) = c4.shapes.iter_mut().find(|s| s.id == element) {
-            if let Some(val) = bg_color {
-                shape.bg_color = Some(val);
-            }
-            if let Some(val) = font_color {
-                shape.font_color = Some(val);
-            }
-            if let Some(val) = border_color {
-                shape.border_color = Some(val);
-            }
-            if let Some(val) = sprite {
-                shape.sprite = Some(val);
-            }
-            if let Some(val) = techn {
-                shape.techn = Some(val);
-            }
-        } else if let Some(boundary) = c4.boundaries.iter_mut().find(|b| b.id == element) {
-            if let Some(val) = bg_color {
-                boundary.bg_color = Some(val);
-            }
-            if let Some(val) = font_color {
-                boundary.font_color = Some(val);
-            }
-            if let Some(val) = border_color {
-                boundary.border_color = Some(val);
-            }
-            if let Some(val) = sprite {
-                boundary.sprite = Some(val);
-            }
-        }
+        .or_else(|| get_c4_kv(kv, "element"))
+    else {
+        return;
+    };
+    let arg = |key, index| c4_arg(positional, kv, key, index);
+    let (bg_color, font_color, border_color) = (
+        arg("bgColor", 1),
+        arg("fontColor", 2),
+        arg("borderColor", 3),
+    );
+    let sprite = arg("sprite", 6);
+    if let Some(shape) = c4.shapes.iter_mut().find(|s| s.id == element) {
+        set_if_some(&mut shape.bg_color, bg_color);
+        set_if_some(&mut shape.font_color, font_color);
+        set_if_some(&mut shape.border_color, border_color);
+        set_if_some(&mut shape.sprite, sprite);
+        set_if_some(&mut shape.techn, arg("techn", 7));
+    } else if let Some(boundary) = c4.boundaries.iter_mut().find(|b| b.id == element) {
+        set_if_some(&mut boundary.bg_color, bg_color);
+        set_if_some(&mut boundary.font_color, font_color);
+        set_if_some(&mut boundary.border_color, border_color);
+        set_if_some(&mut boundary.sprite, sprite);
     }
 }
 
@@ -247,34 +248,27 @@ fn apply_c4_rel_style(
     kv: &std::collections::HashMap<String, String>,
     c4: &mut crate::ir::C4Data,
 ) {
-    let from = positional
-        .first()
-        .cloned()
-        .or_else(|| get_c4_kv(kv, "from"));
-    let to = positional.get(1).cloned().or_else(|| get_c4_kv(kv, "to"));
-    if let (Some(from), Some(to)) = (from, to)
-        && let Some(rel) = c4.rels.iter_mut().find(|r| r.from == from && r.to == to)
-    {
-        let text_color = get_c4_kv(kv, "textColor").or_else(|| positional.get(2).cloned());
-        let line_color = get_c4_kv(kv, "lineColor").or_else(|| positional.get(3).cloned());
-        let offset_x = get_c4_kv(kv, "offsetX").or_else(|| positional.get(4).cloned());
-        let offset_y = get_c4_kv(kv, "offsetY").or_else(|| positional.get(5).cloned());
-        if let Some(val) = text_color {
-            rel.text_color = Some(val);
-        }
-        if let Some(val) = line_color {
-            rel.line_color = Some(val);
-        }
-        if let Some(val) = offset_x
-            && let Ok(num) = val.trim().parse::<f32>()
-        {
-            rel.offset_x = num;
-        }
-        if let Some(val) = offset_y
-            && let Ok(num) = val.trim().parse::<f32>()
-        {
-            rel.offset_y = num;
-        }
+    let arg = |key, index| c4_arg(positional, kv, key, index);
+    let name = |index: usize, key| {
+        positional
+            .get(index)
+            .cloned()
+            .or_else(|| get_c4_kv(kv, key))
+    };
+    let (Some(from), Some(to)) = (name(0, "from"), name(1, "to")) else {
+        return;
+    };
+    let Some(rel) = c4.rels.iter_mut().find(|r| r.from == from && r.to == to) else {
+        return;
+    };
+    let number = |key, index| arg(key, index).and_then(|v| v.trim().parse::<f32>().ok());
+    set_if_some(&mut rel.text_color, arg("textColor", 2));
+    set_if_some(&mut rel.line_color, arg("lineColor", 3));
+    if let Some(x) = number("offsetX", 4) {
+        rel.offset_x = x;
+    }
+    if let Some(y) = number("offsetY", 5) {
+        rel.offset_y = y;
     }
 }
 
@@ -284,20 +278,16 @@ fn apply_c4_layout_config(
     kv: &std::collections::HashMap<String, String>,
     c4: &mut crate::ir::C4Data,
 ) {
-    let shape_in_row = get_c4_kv(kv, "c4ShapeInRow").or_else(|| positional.first().cloned());
-    let boundary_in_row = get_c4_kv(kv, "c4BoundaryInRow").or_else(|| positional.get(1).cloned());
-    if let Some(val) = shape_in_row
-        && let Ok(num) = val.trim().parse::<usize>()
-        && num >= 1
-    {
-        c4.c4_shape_in_row_override = Some(num);
-    }
-    if let Some(val) = boundary_in_row
-        && let Ok(num) = val.trim().parse::<usize>()
-        && num >= 1
-    {
-        c4.c4_boundary_in_row_override = Some(num);
-    }
+    let count = |key, index| {
+        c4_arg(positional, kv, key, index)
+            .and_then(|v| v.trim().parse::<usize>().ok())
+            .filter(|&n| n >= 1)
+    };
+    set_if_some(&mut c4.c4_shape_in_row_override, count("c4ShapeInRow", 0));
+    set_if_some(
+        &mut c4.c4_boundary_in_row_override,
+        count("c4BoundaryInRow", 1),
+    );
 }
 
 /// `Person(...)`, `System(...)`, `Container(...)` and friends: pushes the shape.
@@ -411,9 +401,8 @@ fn parse_c4_args(args: &[String]) -> (Vec<String>, std::collections::HashMap<Str
         let trimmed = arg.trim();
         if let Some((key, value)) = trimmed.split_once('=') {
             let key = key.trim().trim_start_matches('$');
-            let value = value.trim();
             if !key.is_empty() {
-                kv.insert(key.to_string(), value.to_string());
+                kv.insert(key.to_string(), strip_quotes(value.trim()));
                 continue;
             }
         }
@@ -564,6 +553,62 @@ mod tests {
         assert!(parsed.graph.c4.shapes.len() >= 3);
         assert_eq!(parsed.graph.c4.rels.len(), 1);
         assert!(parsed.graph.c4.boundaries.len() >= 2);
+    }
+
+    #[test]
+    fn update_element_style_sets_only_the_given_fields_of_a_shape() {
+        let input = "C4Container\n  Container(api, \"API\", \"Rust\")\n  UpdateElementStyle(api, $bgColor=\"red\", $borderColor=\"blue\")";
+        let shape = &parse_mermaid(input).unwrap().graph.c4.shapes[0];
+        assert_eq!(shape.bg_color.as_deref(), Some("red"));
+        assert_eq!(shape.border_color.as_deref(), Some("blue"));
+        assert_eq!(shape.font_color, None);
+        assert_eq!(shape.techn.as_deref(), Some("Rust"));
+    }
+
+    #[test]
+    fn update_element_style_reads_positional_arguments() {
+        let input = "C4Container\n  Container(api, \"API\", \"Rust\")\n  UpdateElementStyle(api, \"red\", \"white\", \"blue\", \"a\", \"b\", \"sp\", \"Go\")";
+        let shape = &parse_mermaid(input).unwrap().graph.c4.shapes[0];
+        assert_eq!(shape.bg_color.as_deref(), Some("red"));
+        assert_eq!(shape.font_color.as_deref(), Some("white"));
+        assert_eq!(shape.border_color.as_deref(), Some("blue"));
+        assert_eq!(shape.sprite.as_deref(), Some("sp"));
+        assert_eq!(shape.techn.as_deref(), Some("Go"));
+    }
+
+    #[test]
+    fn update_element_style_restyles_a_boundary_when_no_shape_has_the_id() {
+        let input = "C4Context\n  Boundary(b0, \"B\") { Person(p, \"P\") }\n  UpdateElementStyle(b0, $fontColor=\"green\", $sprite=\"s\", $techn=\"x\")";
+        let c4 = parse_mermaid(input).unwrap().graph.c4;
+        let boundary = c4.boundaries.iter().find(|b| b.id == "b0").unwrap();
+        assert_eq!(boundary.font_color.as_deref(), Some("green"));
+        assert_eq!(boundary.sprite.as_deref(), Some("s"));
+        assert_eq!(boundary.bg_color, None);
+        assert_eq!(c4.shapes[0].font_color, None);
+    }
+
+    #[test]
+    fn update_rel_style_sets_colours_and_offsets_that_are_numbers() {
+        let input = "C4Context\n  Person(a, \"A\")\n  Person(b, \"B\")\n  Rel(a, b, \"x\")\n  Rel(b, a, \"y\")\n  UpdateRelStyle(b, a, $textColor=\"red\", $offsetX=\"12\", $offsetY=\"oops\")";
+        let rels = parse_mermaid(input).unwrap().graph.c4.rels;
+        assert_eq!(rels[1].text_color.as_deref(), Some("red"));
+        assert_eq!(rels[1].line_color, None);
+        assert_eq!(rels[1].offset_x, 12.0);
+        assert_eq!(rels[1].offset_y, 0.0);
+        assert_eq!(rels[0].text_color, None);
+        assert_eq!(rels[0].offset_x, 0.0);
+    }
+
+    #[test]
+    fn update_layout_config_keeps_only_counts_of_one_or_more() {
+        let named = "C4Context\n  UpdateLayoutConfig($c4ShapeInRow=\"2\", $c4BoundaryInRow=\"0\")";
+        let c4 = parse_mermaid(named).unwrap().graph.c4;
+        assert_eq!(c4.c4_shape_in_row_override, Some(2));
+        assert_eq!(c4.c4_boundary_in_row_override, None);
+        let positional = "C4Context\n  UpdateLayoutConfig(\"x\", \"3\")";
+        let c4 = parse_mermaid(positional).unwrap().graph.c4;
+        assert_eq!(c4.c4_shape_in_row_override, None);
+        assert_eq!(c4.c4_boundary_in_row_override, Some(3));
     }
 
     #[test]

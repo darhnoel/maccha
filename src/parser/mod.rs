@@ -84,10 +84,12 @@ pub fn parse_mermaid(input: &str) -> Result<ParseOutput> {
         bail!("unknown or missing Mermaid diagram header");
     };
     let encoded = entities::encode_escapes(input);
-    let mut output = parse_diagram(kind, &encoded)?;
-    if matches!(encoded, Cow::Owned(_)) {
-        output.graph.restore_text();
+    let parsed = parse_diagram(kind, &encoded);
+    if matches!(encoded, Cow::Borrowed(_)) {
+        return parsed;
     }
+    let mut output = parsed.map_err(entities::restore_error)?;
+    output.graph.restore_text();
     Ok(output)
 }
 

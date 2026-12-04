@@ -209,6 +209,29 @@ fn a_colour_on_a_style_line_is_not_read_as_an_escape() {
 }
 
 #[test]
+fn a_style_statement_after_a_semicolon_keeps_its_colours() {
+    let source = "flowchart LR\n\
+                  A-->B; style A fill:#333,stroke:#000;\n\
+                  B-->C; classDef x fill:#999;\n\
+                  class C x\n";
+    let svg = maccha::render(source).expect("renders");
+    for colour in ["#333", "#000", "#999"] {
+        assert!(svg.contains(colour), "{colour} missing from {svg}");
+    }
+}
+
+#[test]
+fn a_parse_error_quotes_no_placeholder() {
+    let error = maccha::render("flowchart LR\nA[x #quot; #35;] -->\n")
+        .expect_err("an edge with no target is an error")
+        .to_string();
+    assert!(
+        !error.chars().any(|ch| PLACEHOLDERS.contains(&ch)),
+        "{error}"
+    );
+}
+
+#[test]
 fn an_unknown_code_is_drawn_as_written() {
     assert_draws(
         "flowchart LR\n  A[\"#nosuch; &nosuch; #x41;\"]\n",

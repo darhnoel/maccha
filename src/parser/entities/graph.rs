@@ -52,19 +52,13 @@ impl<T: RestoreText, const N: usize> RestoreText for [T; N] {
 
 impl<V: RestoreText> RestoreText for BTreeMap<String, V> {
     fn restore_text(&mut self) {
-        *self = std::mem::take(self)
-            .into_iter()
-            .map(restored_entry)
-            .collect();
+        restore_keys_and_values(self);
     }
 }
 
 impl<V: RestoreText> RestoreText for HashMap<String, V> {
     fn restore_text(&mut self) {
-        *self = std::mem::take(self)
-            .into_iter()
-            .map(restored_entry)
-            .collect();
+        restore_keys_and_values(self);
     }
 }
 
@@ -74,10 +68,20 @@ impl<V: RestoreText> RestoreText for HashMap<usize, V> {
     }
 }
 
-fn restored_entry<V: RestoreText>((mut key, mut value): (String, V)) -> (String, V) {
-    key.restore_text();
-    value.restore_text();
-    (key, value)
+/// Rebuilds a map keyed by text, since a key's text may change.
+fn restore_keys_and_values<M, V>(map: &mut M)
+where
+    M: Default + IntoIterator<Item = (String, V)> + FromIterator<(String, V)>,
+    V: RestoreText,
+{
+    *map = std::mem::take(map)
+        .into_iter()
+        .map(|(mut key, mut value)| {
+            key.restore_text();
+            value.restore_text();
+            (key, value)
+        })
+        .collect();
 }
 
 impl RestoreText for Graph {

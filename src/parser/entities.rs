@@ -14,8 +14,9 @@
 //! undecoded.
 //!
 //! Comment and directive lines, front matter, and `style`, `classDef` and
-//! `linkStyle` lines keep their codes: there `#123;` is a colour followed by
-//! the end of the statement, as Mermaid also reads it.
+//! `linkStyle` statements, from where they start to the end of their line,
+//! keep their codes: there `#123;` is a colour followed by the end of the
+//! statement, as Mermaid also reads it.
 
 mod graph;
 mod names;
@@ -61,13 +62,16 @@ pub(super) fn encode_escapes(input: &str) -> Cow<'_, str> {
         if trimmed == "---" {
             in_frontmatter = !in_frontmatter;
         }
-        if in_frontmatter || keeps_codes(trimmed) {
+        if in_frontmatter || is_comment_or_fence(trimmed) {
             encoded.push_str(line);
             continue;
         }
-        let line_encoded = ESCAPE_RE.replace_all(line, encode_one);
-        changed |= *line_encoded != *line;
-        encoded.push_str(&line_encoded);
+        let kept_from = style_statement_start(line).unwrap_or(line.len());
+        let (text, style) = line.split_at(kept_from);
+        let text_encoded = ESCAPE_RE.replace_all(text, encode_one);
+        changed |= *text_encoded != *text;
+        encoded.push_str(&text_encoded);
+        encoded.push_str(style);
     }
     if changed {
         Cow::Owned(encoded)
@@ -76,13 +80,32 @@ pub(super) fn encode_escapes(input: &str) -> Cow<'_, str> {
     }
 }
 
-/// Whether a line keeps its codes as written.
-fn keeps_codes(trimmed: &str) -> bool {
-    if trimmed.starts_with("%%") || trimmed == "---" {
-        return true;
-    }
-    let first_word = trimmed.split_whitespace().next().unwrap_or_default();
-    STYLE_WORDS.contains(&first_word)
+/// Whether a line is a comment, a directive or a front matter fence, all of
+/// which keep their codes as written.
+fn is_comment_or_fence(trimmed: &str) -> bool {
+    trimmed.starts_with("%%") || trimmed == "---"
+}
+
+/// Where the first style statement on `line` starts, if it has one: at the
+/// start of the line or just after a `;` that ends a statement. A `;` that
+/// ends a code, as in `#59;`, ends no statement.
+fn style_statement_start(line: &str) -> Option<usize> {
+    let code_ends: Vec<usize> = ESCAPE_RE.find_iter(line).map(|code| code.end()).collect();
+    let after_semicolons = line
+        .match_indices(';')
+        .map(|(at, _)| at + 1)
+        .filter(|end| !code_ends.contains(end));
+    std::iter::once(0)
+        .chain(after_semicolons)
+        .find(|&start| is_style_statement(&line[start..]))
+}
+
+/// Whether `statement` sets a style: its first word is one of
+/// [`STYLE_WORDS`] and a property follows (`fill:#333`). A text line that
+/// merely starts with the word "style" sets none.
+fn is_style_statement(statement: &str) -> bool {
+    let first_word = statement.split_whitespace().next().unwrap_or_default();
+    STYLE_WORDS.contains(&first_word) && statement.contains(':')
 }
 
 /// The text one matched code is swapped for: its character's stand-in, or
@@ -110,15 +133,21 @@ fn character_of(code: &Captures<'_>) -> Option<char> {
 }
 
 /// The character a code point is drawn as: a tab or line break as a space,
-/// as HTML collapses it, and a control character, a surrogate or a number
-/// past Unicode as [`REPLACEMENT`], since none can be drawn or written to SVG.
+/// as HTML collapses it, and a character that cannot be drawn or written to
+/// SVG, a surrogate or a number past Unicode as [`REPLACEMENT`].
 fn shown_character(code_point: Option<u32>) -> char {
     match code_point.and_then(char::from_u32) {
         Some('\t' | '\n' | '\r') => ' ',
-        Some(ch) if ch.is_control() => REPLACEMENT,
+        Some(ch) if is_unwritable(ch) => REPLACEMENT,
         Some(ch) => ch,
         None => REPLACEMENT,
     }
+}
+
+/// A control character or a non-character XML does not allow, or one in the
+/// stand-in plane, which [`restore`] would take for a stand-in.
+fn is_unwritable(ch: char) -> bool {
+    ch.is_control() || matches!(ch, '\u{FFFE}' | '\u{FFFF}') || is_placeholder(ch)
 }
 
 /// What the source holds in place of `ch` while it is parsed.
@@ -131,6 +160,14 @@ fn stand_in(ch: char) -> char {
 
 fn is_placeholder(ch: char) -> bool {
     u32::from(ch) >= PLACEHOLDER_BASE
+}
+
+/// `error` with each stand-in in its message swapped back, since a parser
+/// quotes the line it could not read.
+pub(super) fn restore_error(error: anyhow::Error) -> anyhow::Error {
+    let mut message = error.to_string();
+    restore(&mut message);
+    anyhow::Error::msg(message)
 }
 
 /// `text` with each stand-in swapped back for its character.
@@ -193,6 +230,29 @@ mod tests {
             "\u{FFFD} \u{FFFD} \u{FFFD} \u{FFFD}"
         );
         assert_eq!(decoded("a#10;b#9;c"), "a b c");
+    }
+
+    #[test]
+    fn a_code_for_a_character_xml_forbids_or_the_stand_in_plane_is_drawn_as_the_replacement_character()
+     {
+        assert_eq!(
+            decoded("&#xFFFE; &#xFFFF; #65535; &#x100041; &#x10FFFF;"),
+            "\u{FFFD} \u{FFFD} \u{FFFD} \u{FFFD} \u{FFFD}"
+        );
+    }
+
+    #[test]
+    fn a_text_line_that_starts_with_the_word_style_is_decoded() {
+        assert_eq!(
+            decoded("    style #quot;guide#quot;"),
+            "    style \"guide\""
+        );
+    }
+
+    #[test]
+    fn a_style_statement_keeps_its_codes_wherever_it_starts_on_the_line() {
+        let line = "A[#quot;] --> B; style A fill:#333,stroke:#000;";
+        assert_eq!(decoded(line), "A[\"] --> B; style A fill:#333,stroke:#000;");
     }
 
     #[test]

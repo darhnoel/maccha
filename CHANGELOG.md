@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+- Escape codes in diagram text are drawn as the characters they name, in every diagram type: Mermaid's `#quot;`, `#35;` and `#9829;`, and HTML's `&quot;`, `&amp;`, `&#35;` and `&#x2665;`. They used to be drawn as written, and an HTML code such as `&quot;` came out as `&amp;quot;` in the SVG. A code still keeps its character from being read as syntax: `A[#91;x#93;]` is a box labelled `[x]`, and `#59;` does not end a statement. The names are those of HTML 4 plus `apos`; an unknown name is drawn as written. `style`, `classDef` and `linkStyle` lines keep their codes, so a colour such as `fill:#123;` stays a colour. One difference from mermaid.js: `#lt;br#gt;` starts a new line, where mermaid.js draws `<br>`.
+- Flowchart: an edge label in double quotes, `-->|"text"|`, is drawn without the quotes, as in mermaid.js. The quotes used to be drawn.
+
 ## 0.1.3 — 2026-12-03
 
 ### Fixes

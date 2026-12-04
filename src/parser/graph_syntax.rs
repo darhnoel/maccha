@@ -191,13 +191,13 @@ pub(super) fn parse_edge_line(line: &str) -> Option<(String, Option<String>, Str
         let arrow_match = caps.name("arrow")?;
         let left = extract(left_match).trim();
         let right = extract(right_match).trim();
-        let label_clean = extract(label_match).trim();
+        let label_clean = pipe_label_text(extract(label_match));
         if !label_clean.is_empty() && !left.is_empty() && !right.is_empty() {
             let arrow = extract(arrow_match).trim();
             let edge_meta = parse_edge_meta(arrow);
             return Some((
                 left.to_string(),
-                Some(label_clean.to_string()),
+                Some(label_clean),
                 right.to_string(),
                 edge_meta,
             ));
@@ -291,7 +291,7 @@ pub(super) fn parse_edge_line(line: &str) -> Option<(String, Option<String>, Str
 
     let (label, right_token) = if let Some(stripped) = right.strip_prefix('|') {
         if let Some(end) = stripped.find('|') {
-            let label = stripped[..end].trim().to_string();
+            let label = pipe_label_text(&stripped[..end]);
             let rest = stripped[end + 1..].trim();
             (Some(label), rest)
         } else {
@@ -307,6 +307,17 @@ pub(super) fn parse_edge_line(line: &str) -> Option<(String, Option<String>, Str
 
     let edge_meta = parse_edge_meta(&arrow);
     Some((left.to_string(), label, right_token.to_string(), edge_meta))
+}
+
+/// The text of a `|label|` on an edge. A label in double quotes, as in
+/// `-->|"text"|`, is drawn without them, as Mermaid reads a quoted string;
+/// single quotes are part of the text.
+fn pipe_label_text(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let unquoted = trimmed
+        .strip_prefix('"')
+        .and_then(|inner| inner.strip_suffix('"'));
+    unquoted.unwrap_or(trimmed).to_string()
 }
 
 #[derive(Debug, Clone, Copy)]

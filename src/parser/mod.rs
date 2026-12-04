@@ -4,6 +4,7 @@ mod architecture;
 mod block;
 mod c4;
 mod class;
+mod entities;
 mod er;
 mod flowchart;
 #[cfg(test)]
@@ -32,6 +33,7 @@ use architecture::parse_architecture_diagram;
 use block::parse_block_diagram;
 use c4::parse_c4_diagram;
 use class::parse_class_diagram;
+use entities::RestoreText;
 use er::parse_er_diagram;
 use flowchart::parse_flowchart;
 use gantt::parse_gantt_diagram;
@@ -49,6 +51,7 @@ use requirement::parse_requirement_diagram;
 use sankey::parse_sankey_diagram;
 use sequence::parse_sequence_diagram;
 use state::parse_state_diagram;
+use std::borrow::Cow;
 use timeline::parse_timeline_diagram;
 use treemap::parse_treemap_diagram;
 use xychart::parse_xy_chart_diagram;
@@ -80,6 +83,15 @@ pub fn parse_mermaid(input: &str) -> Result<ParseOutput> {
     let Some(kind) = detect_diagram_kind(input) else {
         bail!("unknown or missing Mermaid diagram header");
     };
+    let encoded = entities::encode_escapes(input);
+    let mut output = parse_diagram(kind, &encoded)?;
+    if matches!(encoded, Cow::Owned(_)) {
+        output.graph.restore_text();
+    }
+    Ok(output)
+}
+
+fn parse_diagram(kind: DiagramKind, input: &str) -> Result<ParseOutput> {
     match kind {
         DiagramKind::Class => parse_class_diagram(input),
         DiagramKind::State => parse_state_diagram(input),

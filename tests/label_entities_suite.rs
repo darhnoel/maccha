@@ -11,23 +11,32 @@
 const PLACEHOLDERS: std::ops::RangeInclusive<char> = '\u{100000}'..='\u{10FFFF}';
 
 /// The text a reader sees: the SVG with its tags dropped and its XML escapes
-/// undone. A line split into runs of different fonts reads as one string.
+/// undone. A line split into runs of different fonts reads as one string,
+/// and the lines of a wrapped label read as words with a space between them,
+/// wherever the platform's fonts made the label wrap.
 fn visible_text(svg: &str) -> String {
     let mut text = String::with_capacity(svg.len());
-    let mut in_tag = false;
-    for ch in svg.chars() {
-        match ch {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            _ if !in_tag => text.push(ch),
-            _ => {}
+    let mut rest = svg;
+    while let Some(open) = rest.find('<') {
+        text.push_str(&rest[..open]);
+        let close = open + rest[open..].find('>').expect("every tag closes");
+        if starts_a_line(&rest[open + 1..close]) {
+            text.push(' ');
         }
+        rest = &rest[close + 1..];
     }
+    text.push_str(rest);
     text.replace("&quot;", "\"")
         .replace("&apos;", "'")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&amp;", "&")
+}
+
+/// Whether `tag` opens a line of a label: each line is a `<tspan>` moved
+/// down by `dy`, while a run of another font on the same line has none.
+fn starts_a_line(tag: &str) -> bool {
+    tag.starts_with("tspan ") && tag.contains(" dy=")
 }
 
 fn assert_draws(source: &str, expected: &[&str]) {
@@ -250,5 +259,14 @@ fn escaped_text_is_measured_as_the_characters_it_shows() {
     assert_eq!(
         viewbox("flowchart LR\n  A[\"say #quot;hi#quot; #lt;b#gt;\"]\n"),
         viewbox("flowchart LR\n  A[\"say \"hi\" <b>\"]\n"),
+    );
+}
+
+#[test]
+fn a_wrapped_label_reads_as_its_words() {
+    // Long enough to wrap whatever font the platform measures with.
+    assert_draws(
+        "flowchart LR\n  A[one two three four five six seven eight nine ten #35;eleven]\n",
+        &["one two three four five six seven eight nine ten #eleven"],
     );
 }
